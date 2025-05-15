@@ -1432,7 +1432,7 @@ pub fn export_some_refs(
                     gix::refs::transaction::PreviousValue::MustExistAndMatch(
                         old_target.into_owned(),
                     ),
-                    current_oid,
+                    current_oid.map(gix::refs::Target::Object),
                 )?;
             }
         }
@@ -1887,11 +1887,11 @@ fn update_git_ref(
 fn update_git_head(
     git_repo: &gix::Repository,
     expected_ref: gix::refs::transaction::PreviousValue,
-    new_oid: Option<gix::ObjectId>,
+    new_target: Option<gix::refs::Target>,
 ) -> gix::Result<()> {
     let mut ref_edits = Vec::new();
-    let new_target = if let Some(oid) = new_oid {
-        gix::refs::Target::Object(oid)
+    let new_target = if let Some(target) = new_target {
+        target
     } else {
         // Can't detach HEAD without a commit. Use placeholder ref to nullify
         // the HEAD. The placeholder ref isn't a normal branch ref. Git CLI
@@ -2134,7 +2134,7 @@ pub async fn reset_head(
     // If the first parent of the working copy has changed, reset the Git HEAD.
     let old_head_target = mut_repo.git_head(workspace_name);
     let head_changed = *old_head_target != new_head_target;
-    if head_changed {
+    if head_changed || true {
         let expected_ref = if let Some(id) = old_head_target.as_normal() {
             // We have to check the actual HEAD state because we don't record a
             // symbolic ref as such.
@@ -2151,7 +2151,35 @@ pub async fn reset_head(
             // Just overwrite if unborn (or conflict), which is also unusual.
             gix::refs::transaction::PreviousValue::MustExist
         };
-        let new_oid = new_head_target.as_normal().map(owned_oid_from_commit_id);
+
+        let new_oid = new_head_target.as_normal().map(|id| {
+            let single_parent_bookmark = new_wc_commit
+                .single_parent()
+                .and_then(|_| {
+                    mut_repo
+                        .view()
+                        .bookmarks()
+                        .filter(|(_, bookmark)| bookmark.local_target == &new_head_target)
+                        .exactly_one()
+                        .ok()
+                })
+                .and_then(|(name, _)| {
+                    to_git_ref_name(
+                        GitRefKind::Bookmark,
+                        name.to_remote_symbol(REMOTE_NAME_FOR_LOCAL_GIT_REPO),
+                    )
+                    .and_then(|name| {
+                        gix::refs::FullName::try_from(BString::from(name.into_string())).ok()
+                    })
+                    .map(gix::refs::Target::Symbolic)
+                });
+
+            match single_parent_bookmark {
+                Some(target) => target,
+                None => gix::refs::Target::Object(owned_oid_from_commit_id(id)),
+            }
+        });
+
         update_git_head(&git_repo, expected_ref, new_oid)
             .map_err(GitResetHeadError::UpdateHeadRef)?;
         mut_repo.set_git_head_target(workspace_name, new_head_target);

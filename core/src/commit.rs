@@ -114,6 +114,15 @@ impl Commit {
         &self.data.parents
     }
 
+    /// The ID of the only parent, or `None` for root and merge commits.
+    pub fn single_parent(&self) -> Option<&CommitId> {
+        if self.data.parents.len() == 1 {
+            Some(&self.data.parents[0])
+        } else {
+            None
+        }
+    }
+
     /// Loads the commit's parents from the store.
     pub async fn parents(&self) -> BackendResult<Vec<Self>> {
         try_join_all(
