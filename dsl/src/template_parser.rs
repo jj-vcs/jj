@@ -20,6 +20,7 @@ use std::error;
 use std::mem;
 use std::sync::LazyLock;
 
+use either::Either;
 use itertools::Itertools as _;
 use jj_core::str_util::StringPattern;
 use pest::Parser as _;
@@ -1013,6 +1014,35 @@ pub fn lookup_method<'a, V>(
         Ok(value)
     } else {
         let candidates = collect_similar(function.name, table.keys());
+        Err(TemplateParseError::with_span(
+            TemplateParseErrorKind::NoSuchMethod {
+                type_name: type_name.into(),
+                name: function.name.to_owned(),
+                candidates,
+            },
+            function.name_span,
+        ))
+    }
+}
+
+/// Looks up `table1` and `table2` in that order by the given method name.
+///
+/// Typically, `table1` and `table2` are methods tables for the sub and base
+/// types respectively.
+pub fn lookup_method2<'a, 'b, V1, V2>(
+    type_name: impl Into<String>,
+    (table1, table2): (&'a HashMap<&str, V1>, &'b HashMap<&str, V2>),
+    function: &FunctionCallNode,
+) -> TemplateParseResult<Either<&'a V1, &'b V2>> {
+    if let Some(value) = table1.get(function.name) {
+        Ok(Either::Left(value))
+    } else if let Some(value) = table2.get(function.name) {
+        Ok(Either::Right(value))
+    } else {
+        let candidates = collect_similar(
+            function.name,
+            itertools::chain(table1.keys(), table2.keys()),
+        );
         Err(TemplateParseError::with_span(
             TemplateParseErrorKind::NoSuchMethod {
                 type_name: type_name.into(),
