@@ -23,8 +23,16 @@
 #![deny(unused_must_use)]
 #![deny(unsafe_code)]
 
+pub mod formatter;
 #[cfg(feature = "git")]
 pub mod git_util;
 pub mod revset_util;
 pub mod runner;
 pub mod workspace_env;
+
+#[cfg(test)]
+mod tests {
+    // Minimal TestResult to mirror all other jj libraries, copied in to not pull all dependencies
+    // of testutils.
+    pub type TestResult<T = ()> = eyre::Result<T>;
+}

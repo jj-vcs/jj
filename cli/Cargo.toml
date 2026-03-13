@@ -121,7 +121,7 @@ percent-encoding = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
-nix = { workspace = true, features = [ "signal" ] }
+
 
 [dev-dependencies]
 anstream = { workspace = true }
@@ -131,6 +131,7 @@ gix = { workspace = true }
 hegeltest = { workspace = true }
 insta = { workspace = true }
 jsonschema = { workspace = true }
+nix = { workspace = true, features = [ "signal" ] }
 test-case = { workspace = true }
 testutils = { workspace = true }
 # https://github.com/rust-lang/cargo/issues/2911#issuecomment-1483256987

@@ -22,6 +22,7 @@ use futures::TryStreamExt as _;
 use indexmap::IndexMap;
 use indoc::indoc;
 use itertools::Itertools as _;
+use jj_frontend::formatter::Formatter;
 use jj_lib::backend::ChangeId;
 use jj_lib::backend::CommitId;
 use jj_lib::backend::Signature;
@@ -56,7 +57,6 @@ use crate::command_error::user_error;
 use crate::complete;
 use crate::description_util::LineNumber;
 use crate::description_util::TextEditor;
-use crate::formatter::Formatter;
 use crate::templater::TemplateRenderer;
 use crate::ui::Ui;
 
