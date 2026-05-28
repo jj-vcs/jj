@@ -271,7 +271,7 @@ pub enum ResolvedExpression {
     /// timestamps.
     Latest {
         /// Commits to select from.
-        candidates: Box<Self>,
+        candidates: ExpressionOrFilteredRange<Box<Self>, Option<ResolvedPredicateExpression>>,
         /// Maximum number of commits to select.
         count: usize,
     },
