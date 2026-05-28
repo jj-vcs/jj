@@ -157,6 +157,37 @@ pub enum ResolvedPredicateExpression {
     Intersection(Box<Self>, Box<Self>),
 }
 
+/// Represents a range of commits to traverse from `roots` to `heads`,
+/// optionally applying a filter.
+#[derive(Clone, Debug)]
+pub struct FilteredRange<E, Filter = E> {
+    /// Commits whose ancestors are excluded.
+    pub roots: E,
+    /// Commits whose ancestors are included.
+    pub heads: E,
+    /// Range of parent indices to traverse from `heads`.
+    pub parents_range: Range<u32>,
+    /// Commits that the heads must be contained in.
+    pub filter: Filter,
+}
+
+/// Either contains a [`FilteredRange`] which can be evaluated using specialized
+/// logic for handling filtered ranges, or otherwise contains a general revset
+/// expression.
+#[derive(Clone, Debug)]
+pub enum ExpressionOrFilteredRange<E, Filter = E> {
+    /// A revset expression which is evaluated normally.
+    Expression(E),
+    /// A filtered range which can be optimized during evaluation.
+    FilteredRange(FilteredRange<E, Filter>),
+}
+
+impl<E, F> From<E> for ExpressionOrFilteredRange<E, F> {
+    fn from(value: E) -> Self {
+        Self::Expression(value)
+    }
+}
+
 /// Describes evaluation plan of revset expression.
 ///
 /// Unlike `RevsetExpression`, this doesn't contain unresolved symbols or `View`
@@ -206,19 +237,7 @@ pub enum ResolvedExpression {
         domain: Box<Self>,
     },
     /// Commits in the set that are not ancestors of other commits in the set.
-    Heads(Box<Self>),
-    /// Heads of the set of commits which are ancestors of `heads` but are not
-    /// ancestors of `roots`, and which also are contained in `filter`.
-    HeadsRange {
-        /// Commits whose ancestors are excluded.
-        roots: Box<Self>,
-        /// Commits whose ancestors are included.
-        heads: Box<Self>,
-        /// Range of parent indices to follow when traversing from `heads`.
-        parents_range: Range<u32>,
-        /// Predicate the resulting heads must match, if any.
-        filter: Option<ResolvedPredicateExpression>,
-    },
+    Heads(ExpressionOrFilteredRange<Box<Self>, Option<ResolvedPredicateExpression>>),
     /// Commits in the set that are not descendants of other commits in the
     /// set.
     Roots(Box<Self>),
