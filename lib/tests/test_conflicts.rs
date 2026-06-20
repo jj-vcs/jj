@@ -892,27 +892,31 @@ fn test_materialize_conflict_two_forward_diffs() {
     // E
     // >>>>
     let path = repo_path("file");
-    let a_id = testutils::write_file(store, path, "A\n");
-    let b_id = testutils::write_file(store, path, "B\n");
-    let c_id = testutils::write_file(store, path, "C\n");
-    let d_id = testutils::write_file(store, path, "D\n");
-    let e_id = testutils::write_file(store, path, "E\n");
+    // Add a common line and then an hunk which cannot be simplified to prevent
+    // the conflict from being simplified further.
+    let a_id = testutils::write_file(store, path, "A\ncommon\nside 1\n");
+    let b1_id = testutils::write_file(store, path, "B\ncommon\nbase\n");
+    let b2_id = testutils::write_file(store, path, "B\ncommon\nside 2\n");
+    let c1_id = testutils::write_file(store, path, "C\ncommon\nbase\n");
+    let d_id = testutils::write_file(store, path, "D\ncommon\nside 3\n");
+    let e_id = testutils::write_file(store, path, "E\ncommon\nbase\n");
+    let c2_id = testutils::write_file(store, path, "C\ncommon\nside 4\n");
 
-    let conflict = Merge::from_removes_adds(
-        vec![Some(b_id.clone()), Some(c_id.clone()), Some(e_id.clone())],
-        vec![
-            Some(a_id.clone()),
-            Some(b_id.clone()),
-            Some(d_id.clone()),
-            Some(c_id.clone()),
-        ],
-    );
+    let conflict = Merge::from_vec(vec![
+        Some(a_id.clone()),
+        Some(b1_id.clone()),
+        Some(b2_id.clone()),
+        Some(c1_id.clone()),
+        Some(d_id.clone()),
+        Some(e_id.clone()),
+        Some(c2_id.clone()),
+    ]);
     // The materialized conflict should still have exactly one snapshot despite our
     // attempted temptation.
     insta::assert_snapshot!(
         &materialize_conflict_string(store, path, &conflict, ConflictMarkerStyle::Diff),
         @r"
-    <<<<<<< conflict 1 of 1
+    <<<<<<< conflict 1 of 2
     +++++++ side #1
     A
     %%%%%%% diff from: base #1
@@ -926,7 +930,24 @@ fn test_materialize_conflict_two_forward_diffs() {
     \\\\\\\        to: side #4
     -E
     +C
-    >>>>>>> conflict 1 of 1 ends
+    >>>>>>> conflict 1 of 2 ends
+    common
+    <<<<<<< conflict 2 of 2
+    %%%%%%% diff from: base #1
+    \\\\\\\        to: side #1
+    -base
+    +side 1
+    %%%%%%% diff from: base #2
+    \\\\\\\        to: side #2
+    -base
+    +side 2
+    %%%%%%% diff from: base #3
+    \\\\\\\        to: side #3
+    -base
+    +side 3
+    +++++++ side #4
+    side 4
+    >>>>>>> conflict 2 of 2 ends
     "
     );
 }
@@ -2649,7 +2670,7 @@ fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult
             .unwrap()
     };
 
-    // FIXME: the empty diff should be simplified away
+    // The empty diff from base 1 to side 1 is simplified away.
     let materialized =
         materialize_conflict_string(store, path, &conflict, ConflictMarkerStyle::Diff);
     insta::assert_snapshot!(
@@ -2658,14 +2679,11 @@ fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult
     resolved
     base 1
     <<<<<<< conflict 1 of 1
-    %%%%%%% diff from: base #1
+    %%%%%%% diff from: base
     \\\\\\\        to: side #1
-     base 2
-    %%%%%%% diff from: base #2
-    \\\\\\\        to: side #2
     -base 2
     +left
-    +++++++ side #3
+    +++++++ side #2
     right
     >>>>>>> conflict 1 of 1 ends
     "
@@ -2683,9 +2701,7 @@ fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult
     let new_conflict_2 = parse(&new_conflict_1, new_materialized_2.as_bytes());
     assert_ne!(new_conflict_2, conflict);
     assert_ne!(new_conflict_2, new_conflict_1);
-    // FIXME: parsing fails because the number of expected sides changed since
-    // the conflict was able to be simplified after the resolved hunk was parsed.
-    assert_eq!(new_conflict_2.num_sides(), 1);
+    assert_eq!(new_conflict_2.num_sides(), 3);
 
     Ok(())
 }
