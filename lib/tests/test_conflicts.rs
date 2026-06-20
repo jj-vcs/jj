@@ -2648,7 +2648,7 @@ fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult
             .unwrap()
     };
 
-    // FIXME: the empty diff should be simplified away
+    // The empty diff from base 1 to side 1 is simplified away.
     let materialized =
         materialize_conflict_string(store, path, &conflict, ConflictMarkerStyle::Diff);
     insta::assert_snapshot!(
@@ -2657,14 +2657,11 @@ fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult
     resolved
     base 1
     <<<<<<< conflict 1 of 1
-    %%%%%%% diff from: base #1
+    %%%%%%% diff from: base
     \\\\\\\        to: side #1
-     base 2
-    %%%%%%% diff from: base #2
-    \\\\\\\        to: side #2
     -base 2
     +left
-    +++++++ side #3
+    +++++++ side #2
     right
     >>>>>>> conflict 1 of 1 ends
     "
@@ -2682,9 +2679,7 @@ fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult
     let new_conflict_2 = parse(&new_conflict_1, new_materialized_2.as_bytes());
     assert_ne!(new_conflict_2, conflict);
     assert_ne!(new_conflict_2, new_conflict_1);
-    // FIXME: parsing fails because the number of expected sides changed since
-    // the conflict was able to be simplified after the resolved hunk was parsed.
-    assert_eq!(new_conflict_2.num_sides(), 1);
+    assert_eq!(new_conflict_2.num_sides(), 3);
 
     Ok(())
 }
