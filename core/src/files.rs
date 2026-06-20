@@ -30,6 +30,7 @@ use crate::diff::DiffHunk;
 use crate::diff::DiffHunkKind;
 use crate::merge::Merge;
 use crate::merge::SameChange;
+use crate::merge::SimplificationMapping;
 
 /// A diff line which may contain small hunks originating from both sides.
 #[derive(PartialEq, Eq, Clone, Debug)]
@@ -307,6 +308,24 @@ pub enum MergeResult {
 }
 
 impl MergeResult {
+    /// Apply a `SimplificationMapping` to each conflicted hunk in the `MergeResult`.
+    pub fn simplify_with_mapping(mut self, mapping: &SimplificationMapping) -> Self {
+        let Self::Conflict(conflict) = &mut self else {
+            return self;
+        };
+
+        if mapping.is_identity() {
+            return self;
+        }
+
+        for hunk in conflict {
+            if !hunk.is_resolved() {
+                *hunk = hunk.simplify_with_mapping(mapping);
+            }
+        }
+        self
+    }
+
     /// Convert this `MergeResult` into a `Merge<BString>`.
     pub fn to_merge(&self) -> Merge<BString> {
         match self {
