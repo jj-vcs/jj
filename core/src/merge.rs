@@ -393,29 +393,16 @@ impl<T> Merge<T> {
         self.simplify_with_mapping(&mapping)
     }
 
-    /// Simplify the merge, using a function to choose which values to compare.
-    #[must_use]
-    pub fn simplify_by<'a, U>(&'a self, f: impl FnMut(&'a T) -> U) -> Self
-    where
-        T: Clone,
-        U: PartialEq,
-    {
-        let mapping = SimplificationMapping::for_merge(&self.map(f));
-        self.simplify_with_mapping(&mapping)
-    }
-
-    /// Updates the merge based on the given simplified merge.
-    pub fn update_from_simplified(mut self, simplified: Self) -> Self
-    where
-        T: PartialEq,
-    {
-        let mapping = SimplificationMapping::for_merge(&self);
-        assert_eq!(mapping.new_to_old_indices.len(), simplified.values.len());
-        for (index, value) in mapping
-            .new_to_old_indices
-            .into_iter()
-            .zip(simplified.values)
-        {
+    /// Updates the merge based on the given simplified merge using the provided
+    /// `SimplificationMapping`.
+    pub fn update_from_simplified(
+        mut self,
+        simplified: Self,
+        mapping: &SimplificationMapping,
+    ) -> Self {
+        assert_eq!(mapping.old_num_sides(), self.num_sides());
+        assert_eq!(mapping.new_num_sides(), simplified.num_sides());
+        for (&index, value) in mapping.new_to_old_indices.iter().zip(simplified.values) {
             self.values[index] = value;
         }
         self
@@ -508,16 +495,6 @@ impl<T, U> Merge<(T, U)> {
     pub fn unzip(self) -> (Merge<T>, Merge<U>) {
         let (left, right) = self.values.into_iter().unzip();
         (Merge { values: left }, Merge { values: right })
-    }
-}
-
-impl<T> Merge<&'_ T> {
-    /// Convert a `Merge<&T>` into a `Merge<T>` by cloning each term.
-    pub fn cloned(&self) -> Merge<T>
-    where
-        T: Clone,
-    {
-        self.map(|&term| term.clone())
     }
 }
 
@@ -1157,71 +1134,30 @@ mod tests {
     }
 
     #[test]
-    fn test_simplify_by() {
-        fn enumerate_and_simplify_by(merge: Merge<i32>) -> Merge<(usize, i32)> {
-            let enumerated = Merge::from_vec(merge.iter().copied().enumerate().collect_vec());
-            enumerated.simplify_by(|&(_index, value)| value)
+    fn test_update_from_simplified() {
+        fn update(unsimplified: Merge<u32>, simplified: Merge<u32>) -> Merge<u32> {
+            let mapping = SimplificationMapping::for_merge(&unsimplified);
+            unsimplified.update_from_simplified(simplified, &mapping)
         }
 
         // 1-way merge
-        assert_eq!(enumerate_and_simplify_by(c(&[0])), c(&[(0, 0)]));
+        assert_eq!(update(c(&[0]), c(&[1])), c(&[1]));
         // 3-way merge
-        assert_eq!(enumerate_and_simplify_by(c(&[1, 0, 0])), c(&[(0, 1)]));
-        assert_eq!(
-            enumerate_and_simplify_by(c(&[1, 0, 2])),
-            c(&[(0, 1), (1, 0), (2, 2)])
-        );
+        assert_eq!(update(c(&[0, 0, 0]), c(&[1])), c(&[0, 0, 1]));
+        assert_eq!(update(c(&[1, 0, 0]), c(&[2])), c(&[2, 0, 0]));
+        assert_eq!(update(c(&[1, 0, 2]), c(&[2, 1, 3])), c(&[2, 1, 3]));
         // 5-way merge
-        assert_eq!(enumerate_and_simplify_by(c(&[0, 0, 0, 0, 0])), c(&[(4, 0)]));
-        assert_eq!(enumerate_and_simplify_by(c(&[0, 0, 0, 0, 1])), c(&[(4, 1)]));
+        assert_eq!(update(c(&[0, 0, 0, 0, 0]), c(&[1])), c(&[0, 0, 0, 0, 1]));
         assert_eq!(
-            enumerate_and_simplify_by(c(&[0, 0, 0, 1, 2])),
-            c(&[(2, 0), (3, 1), (4, 2)])
-        );
-        assert_eq!(
-            enumerate_and_simplify_by(c(&[0, 1, 2, 2, 0])),
-            c(&[(0, 0), (1, 1), (4, 0)])
-        );
-        assert_eq!(
-            enumerate_and_simplify_by(c(&[0, 1, 2, 2, 2])),
-            c(&[(0, 0), (1, 1), (4, 2)])
-        );
-        assert_eq!(
-            enumerate_and_simplify_by(c(&[0, 1, 2, 2, 3])),
-            c(&[(0, 0), (1, 1), (4, 3)])
-        );
-        assert_eq!(
-            enumerate_and_simplify_by(c(&[0, 1, 2, 3, 4])),
-            c(&[(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)])
-        );
-    }
-
-    #[test]
-    fn test_update_from_simplified() {
-        // 1-way merge
-        assert_eq!(c(&[0]).update_from_simplified(c(&[1])), c(&[1]));
-        // 3-way merge
-        assert_eq!(c(&[0, 0, 0]).update_from_simplified(c(&[1])), c(&[0, 0, 1]));
-        assert_eq!(c(&[1, 0, 0]).update_from_simplified(c(&[2])), c(&[2, 0, 0]));
-        assert_eq!(
-            c(&[1, 0, 2]).update_from_simplified(c(&[2, 1, 3])),
-            c(&[2, 1, 3])
-        );
-        // 5-way merge
-        assert_eq!(
-            c(&[0, 0, 0, 0, 0]).update_from_simplified(c(&[1])),
-            c(&[0, 0, 0, 0, 1])
-        );
-        assert_eq!(
-            c(&[0, 0, 0, 1, 0]).update_from_simplified(c(&[2, 3, 1])),
+            update(c(&[0, 0, 0, 1, 0]), c(&[2, 3, 1])),
             c(&[0, 0, 2, 3, 1])
         );
         assert_eq!(
-            c(&[0, 1, 0, 0, 0]).update_from_simplified(c(&[2, 3, 1])),
+            update(c(&[0, 1, 0, 0, 0]), c(&[2, 3, 1])),
             c(&[0, 3, 1, 0, 2])
         );
         assert_eq!(
-            c(&[2, 0, 3, 1, 4]).update_from_simplified(c(&[3, 1, 4, 2, 5])),
+            update(c(&[2, 0, 3, 1, 4]), c(&[3, 1, 4, 2, 5])),
             c(&[3, 1, 4, 2, 5])
         );
 
@@ -1229,7 +1165,7 @@ mod tests {
         // Check that the `3`s are replaced correctly and that `4` ends up in the
         // correct position.
         assert_eq!(
-            c(&[0, 0, 3, 1, 3, 2, 4]).update_from_simplified(c(&[10, 1, 11, 2, 4])),
+            update(c(&[0, 0, 3, 1, 3, 2, 4]), c(&[10, 1, 11, 2, 4])),
             c(&[0, 0, 10, 1, 11, 2, 4])
         );
     }
