@@ -577,6 +577,60 @@ impl SimplifiedMapping {
         self.new_to_old_indices[new_remove_index * 2 + 1] / 2
     }
 
+    /// Returns a `SimplifiedMapping` that would sort the terms of the merge.
+    ///
+    /// Sorting a merge's terms is useful because it provides a canonical form
+    /// for the merge which is independent of term ordering. Added terms and
+    /// removed terms are sorted separately, ensuring the sorted merge is
+    /// semantically equivalent to the original merge.
+    pub fn sorted_order<T>(merge: &Merge<T>) -> Self
+    where
+        T: Ord,
+    {
+        let mut adds = (0..merge.num_sides()).collect_vec();
+        let mut removes = (0..merge.num_sides() - 1).collect_vec();
+        adds.sort_by_key(|&index| merge.get_add(index));
+        removes.sort_by_key(|&index| merge.get_remove(index));
+
+        let mut sorted_to_original_indices = Vec::with_capacity(adds.len() + removes.len());
+        for i in 0..removes.len() {
+            sorted_to_original_indices.push(2 * adds[i]);
+            sorted_to_original_indices.push(2 * removes[i] + 1);
+        }
+        sorted_to_original_indices.push(2 * adds.last().copied().expect("merge always has an add"));
+
+        let old_len = sorted_to_original_indices.len();
+        Self {
+            new_to_old_indices: sorted_to_original_indices,
+            old_len,
+        }
+    }
+
+    /// Inverts a `SimplifiedMapping`.
+    ///
+    /// Panics if `self` is not a permutation.
+    pub fn invert(&self) -> Self {
+        assert_eq!(
+            self.new_num_sides(),
+            self.old_num_sides(),
+            "must be a permutation"
+        );
+        // Use `usize::MAX` as a placeholder for an unset index.
+        let mut old_to_new_indices = vec![usize::MAX; self.old_len];
+        for (index, &old_index) in self.new_to_old_indices.iter().enumerate() {
+            let new_index = &mut old_to_new_indices[old_index];
+            assert!(
+                *new_index == usize::MAX,
+                "old index should only map to one new index"
+            );
+            *new_index = index;
+        }
+        Self {
+            new_to_old_indices: old_to_new_indices,
+            old_len: self.new_to_old_indices.len(),
+        }
+    }
+
     /// Returns a mapping which is equivalent to applying `self`, then applying `other`.
     pub fn then(&self, other: &Self) -> Self {
         assert_eq!(self.new_to_old_indices.len(), other.old_len);
@@ -1346,5 +1400,98 @@ mod tests {
                 old_len: 5,
             }
         );
+    }
+
+    #[test]
+    fn test_simplified_mapping_sorted_order() {
+        fn sorted<T: Clone + Ord>(merge: Merge<T>) -> Merge<T> {
+            let sorted = SimplifiedMapping::sorted_order(&merge);
+            merge.apply_simplified_mapping(&sorted)
+        }
+
+        // Leaves already-sorted merges as-is.
+        assert_eq!(sorted(c(&[0])), c(&[0]));
+        assert_eq!(sorted(c(&[0, 1, 2])), c(&[0, 1, 2]));
+        assert_eq!(sorted(c(&[0, 1, 2, 3, 4])), c(&[0, 1, 2, 3, 4]));
+        assert_eq!(sorted(c(&[0, 0, 1, 1, 2])), c(&[0, 0, 1, 1, 2]));
+        // Sorts adds separately from removes.
+        assert_eq!(sorted(c(&[2, 1, 0])), c(&[0, 1, 2]));
+        assert_eq!(sorted(c(&[4, 3, 2, 1, 0])), c(&[0, 1, 2, 3, 4]));
+        assert_eq!(sorted(c(&[2, 4, 1, 3, 0])), c(&[0, 3, 1, 4, 2]));
+        assert_eq!(sorted(c(&[1, 3, 2, 4, 0])), c(&[0, 3, 1, 4, 2]));
+        assert_eq!(sorted(c(&[0, 3, 1, 4, 2])), c(&[0, 3, 1, 4, 2]));
+        assert_eq!(sorted(c(&[2, 0, 3, 1, 4])), c(&[2, 0, 3, 1, 4]));
+        assert_eq!(sorted(c(&[2, 3, 0, 2, 0])), c(&[0, 2, 0, 3, 2]));
+        // Equivalent merges give the same sorted order.
+        assert_eq!(sorted(c(&[0, 1, 2])), sorted(c(&[2, 1, 0])));
+        assert_eq!(sorted(c(&[0, 2, 1])), sorted(c(&[1, 2, 0])));
+        assert_eq!(sorted(c(&[3, 1, 0, 2, 0])), sorted(c(&[0, 2, 3, 1, 0])));
+        assert_eq!(sorted(c(&[3, 0, 1, 0, 2])), sorted(c(&[2, 0, 3, 0, 1])));
+    }
+
+    #[test]
+    fn test_simplified_mapping_invert() {
+        // Inverting a no-op mapping is a no-op.
+        assert_eq!(
+            SimplifiedMapping::no_op(1).invert(),
+            SimplifiedMapping::no_op(1)
+        );
+        assert_eq!(
+            SimplifiedMapping::no_op(2).invert(),
+            SimplifiedMapping::no_op(2)
+        );
+        assert_eq!(
+            SimplifiedMapping::no_op(3).invert(),
+            SimplifiedMapping::no_op(3)
+        );
+
+        // Perform a series of tests using the mappings that would sort the
+        // following merges (sorting always produces an invertible mapping).
+        let test_merges = &[
+            c(&[0]),
+            c(&[0, 1, 2]),
+            c(&[0, 2, 1]),
+            c(&[2, 1, 0]),
+            c(&[0, 0, 1, 1, 2]),
+            c(&[0, 1, 2, 3, 4]),
+            c(&[0, 3, 1, 4, 2]),
+            c(&[1, 3, 2, 4, 0]),
+            c(&[2, 0, 3, 1, 4]),
+            c(&[2, 3, 0, 2, 0]),
+            c(&[2, 4, 1, 3, 0]),
+            c(&[3, 0, 1, 0, 2]),
+            c(&[3, 1, 0, 2, 0]),
+            c(&[4, 3, 2, 1, 0]),
+        ];
+        for merge in test_merges {
+            let mapping = SimplifiedMapping::sorted_order(merge);
+
+            // Inverting a mapping twice returns the same mapping.
+            assert_eq!(mapping.invert().invert(), mapping);
+
+            // A mapping combined with its inverse returns a no-op.
+            assert_eq!(
+                mapping.then(&mapping.invert()),
+                SimplifiedMapping::no_op(merge.num_sides())
+            );
+            assert_eq!(
+                mapping.invert().then(&mapping),
+                SimplifiedMapping::no_op(merge.num_sides())
+            );
+
+            // Applying a mapping and an inverted mapping returns the original merge.
+            assert_eq!(
+                &merge
+                    .apply_simplified_mapping(&mapping)
+                    .apply_simplified_mapping(&mapping.invert()),
+                merge
+            );
+            assert_eq!(
+                &merge
+                    .apply_simplified_mapping(&mapping.invert())
+                    .apply_simplified_mapping(&mapping),
+                merge
+            );
+        }
     }
 }
