@@ -22,6 +22,7 @@ use hegel::generators;
 use hegel::generators::Generator as _;
 use itertools::Itertools as _;
 use jj_core::backend::CommitId;
+use jj_core::backend::CopyId;
 use jj_core::merged_tree::MergedTree;
 use jj_core::repo_path::RepoPath;
 use jj_core::repo_path::RepoPathBuf;
@@ -138,7 +139,10 @@ impl WorkingCopyModel {
                         contents,
                         executable,
                     } => {
-                        builder.file(path, contents).executable(executable);
+                        builder
+                            .file(path, contents)
+                            .executable(executable)
+                            .copy_id(CopyId::placeholder());
                     }
                     DirEntry::Symlink { target } => builder.symlink(path, &target),
                     DirEntry::GitSubmodule { commit } => builder.submodule(path, commit),
