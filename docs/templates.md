@@ -554,6 +554,39 @@ Types convertible to `Boolean` (e.g. `String` and `List`) lack support for
 it. Instead, unset values of these types are converted to their empty
 equivalents.
 
+### `RefDiffEntry` type
+
+_Conversion: `Boolean`: no, `Serialize`: no, `Template`: yes_
+
+The state of a bookmark/tag before and after a fetch from or push to a remote.
+
+The following methods are defined.
+
+* `.name() -> String`: Bookmark or tag name.
+* `.kind() -> String`: "bookmark" or "tag".
+* `.change_type() -> String`: "new" if the ref didn't exist before, "deleted"
+  if it doesn't exist anymore, or "updated" otherwise.
+* `.before() -> RefDiffSide`: The ref's state before the fetch/push.
+* `.after() -> RefDiffSide`: The ref's state after the fetch/push.
+* `.move_direction() -> String`: "forward", "backward" or "sideways" if the ref
+  moved during the fetch/push, or the empty string otherwise (e.g. it was
+  created or deleted).
+
+### `RefDiffSide` type
+
+_Conversion: `Boolean`: no, `Serialize`: no, `Template`: no_
+
+One side (`.before()` or `.after()`) of a [`RefDiffEntry`](#refdiffentry-type).
+
+The following methods are defined.
+
+* `.present() -> Boolean`: True if this side points to any commit.
+* `.tracked() -> Boolean`: True if this side is tracked by a local ref. For a
+  push, both sides are always tracked (if present); for a fetch, only
+  `.after().tracked()` is meaningful (`.before.tracked()` is false for a new
+  fetch, and matches `.after().tracked()` otherwise).
+* `.commit_id() -> Option<CommitId>`: The commit this side points to, if any.
+
 ### `RefSymbol` type
 
 _Conversion: `Boolean`: no, `Serialize`: yes, `Template`: yes_
