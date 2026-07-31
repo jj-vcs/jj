@@ -33,8 +33,8 @@ use jj_lib::config::ConfigGetResultExt as _;
 use jj_lib::git;
 use jj_lib::git::GitPushOptions;
 use jj_lib::git::GitPushRefTargets;
+use jj_lib::git::GitRefKind;
 use jj_lib::git::GitSettings;
-use jj_lib::index::IndexResult;
 use jj_lib::merge::Diff;
 use jj_lib::op_store::RefTarget;
 use jj_lib::operation::Operation;
@@ -77,10 +77,12 @@ use crate::commands::git::get_single_remote;
 use crate::complete;
 use crate::formatter::Formatter;
 use crate::git_util::GitSubprocessUi;
+use crate::git_util::RefDiffEntry;
 use crate::git_util::print_push_stats;
 use crate::progress::ProgressWriter;
 use crate::revset_util::parse_bookmark_name;
 use crate::revset_util::parse_union_name_patterns;
+use crate::templater::TemplateRenderer;
 use crate::ui::Ui;
 
 /// Push to a Git remote
@@ -268,13 +270,6 @@ fn make_updates_term<'a>(ref_updates: impl IntoIterator<Item = &'a GitPushRefTar
 const DEFAULT_REMOTE: &RemoteName = RemoteName::new("origin");
 
 const TX_DESC_PUSH: &str = "push ";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum BookmarkMoveDirection {
-    Forward,
-    Backward,
-    Sideways,
-}
 
 pub async fn cmd_git_push(
     ui: &mut Ui,
@@ -561,18 +556,21 @@ pub async fn cmd_git_push(
     }
 
     let mut total_ref_updates = 0;
-    for (remote, ref_updates) in &by_remote {
-        if let Some(mut formatter) = ui.status_formatter() {
-            writeln!(
-                formatter,
-                "Changes to push to {remote}:",
-                remote = remote.as_symbol()
-            )?;
-            print_commits_ready_to_push(formatter.as_mut(), tx.repo(), ref_updates).await?;
-        }
+    {
+        let push_template = tx.push_summary_template(ui)?;
+        for (remote, ref_updates) in &by_remote {
+            if let Some(mut formatter) = ui.status_formatter() {
+                writeln!(
+                    formatter,
+                    "Changes to push to {remote}:",
+                    remote = remote.as_symbol()
+                )?;
+                print_ref_diffs_ready_to_push(formatter.as_mut(), ref_updates, &push_template)?;
+            }
 
-        total_ref_updates += ref_updates.bookmarks.len();
-        total_ref_updates += ref_updates.tags.len();
+            total_ref_updates += ref_updates.bookmarks.len();
+            total_ref_updates += ref_updates.tags.len();
+        }
     }
 
     if args.dry_run {
@@ -1048,68 +1046,18 @@ async fn sign_commits_before_push<'a>(
     Ok((by_remote, commit_ids.len()))
 }
 
-async fn print_commits_ready_to_push(
+fn print_ref_diffs_ready_to_push(
     formatter: &mut dyn Formatter,
-    repo: &dyn Repo,
     ref_updates: &GitPushRefTargets,
+    template: &TemplateRenderer<'_, RefDiffEntry>,
 ) -> Result<(), CommandError> {
-    let to_direction = async |old_target: &CommitId,
-                              new_target: &CommitId|
-           -> IndexResult<BookmarkMoveDirection> {
-        assert_ne!(old_target, new_target);
-        if repo.index().is_ancestor(old_target, new_target).await? {
-            Ok(BookmarkMoveDirection::Forward)
-        } else if repo.index().is_ancestor(new_target, old_target).await? {
-            Ok(BookmarkMoveDirection::Backward)
-        } else {
-            Ok(BookmarkMoveDirection::Sideways)
-        }
-    };
-    let describe_update = async |update: &Diff<Option<CommitId>>| -> IndexResult<String> {
-        let desc = match (&update.before, &update.after) {
-            (Some(old_target), Some(new_target)) => {
-                let old = short_commit_hash(old_target);
-                let new = short_commit_hash(new_target);
-                // TODO: People on Discord suggest "... forward by n commits",
-                // possibly "... sideways (X forward, Y back)".
-                match to_direction(old_target, new_target).await? {
-                    BookmarkMoveDirection::Forward => {
-                        format!("move forward from {old} to {new}")
-                    }
-                    BookmarkMoveDirection::Backward => {
-                        format!("move backward from {old} to {new}")
-                    }
-                    BookmarkMoveDirection::Sideways => {
-                        format!("move sideways from {old} to {new}")
-                    }
-                }
-            }
-            (Some(old_target), None) => {
-                format!("delete from {old}", old = short_commit_hash(old_target))
-            }
-            (None, Some(new_target)) => {
-                format!("add to {new}", new = short_commit_hash(new_target))
-            }
-            (None, None) => {
-                panic!("Not pushing any change");
-            }
-        };
-        Ok(desc)
-    };
-
-    // TODO: Add color
-    let kind_updates = [
-        ("bookmark", &ref_updates.bookmarks),
-        ("tag", &ref_updates.tags),
-    ];
-    for (kind, updates) in kind_updates {
-        for (name, update) in updates {
-            let desc = describe_update(update).await?;
-            writeln!(
-                formatter,
-                "  {kind}: {name} [{desc}]",
-                name = name.as_symbol()
-            )?;
+    for (kind, updates) in [
+        (GitRefKind::Bookmark, &ref_updates.bookmarks),
+        (GitRefKind::Tag, &ref_updates.tags),
+    ] {
+        for (name, diff) in updates {
+            let ref_diff = RefDiffEntry::from_push(kind, name.as_symbol().to_string(), diff);
+            template.format(&ref_diff, formatter)?;
         }
     }
     Ok(())

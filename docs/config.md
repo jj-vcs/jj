@@ -2041,6 +2041,44 @@ jj config set --repo git.push "regex:'^(remote|upstream)'"
 jj config set --repo git.push '["remote*", "upstream*"]'
 ```
 
+### Default templates for `jj git fetch` and `jj git push`
+
+You can configure the ref change summaries printed by `jj git fetch` (and
+`jj git clone`/`jj git import`) and `jj git push` using `templates.git_fetch`
+and `templates.git_push` respectively.
+
+Both are given a [`RefDiffEntry`](./templates.md#refdiffentry-type) object as
+`self`, describing a bookmark or tag's state before and after the fetch/push.
+
+```toml
+[templates]
+git_fetch = '''
+separate(" ",
+  kind ++ ":",
+  label(kind, name),
+  "[" ++ change_type ++ "]",
+  if(after.tracked(), "tracked", "untracked"),
+) ++ "\n"
+'''
+
+git_push = '''
+"  " ++ separate(" ",
+  kind ++ ":",
+  label(kind, name),
+  "[" ++ coalesce(
+    if(change_type == "new", "add to " ++ after.commit_id().short()),
+    if(change_type == "deleted", "delete from " ++ before.commit_id().short()),
+    separate(" ",
+      "move",
+      move_direction,
+      "from", before.commit_id().short(),
+      "to", after.commit_id().short(),
+    ),
+  ) ++ "]",
+) ++ "\n"
+'''
+```
+
 ### Default bookmarks and tags to fetch
 
 You can configure which bookmarks and tags to fetch by default per remote, using

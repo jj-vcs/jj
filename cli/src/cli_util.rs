@@ -1513,6 +1513,7 @@ impl WorkspaceOperationRunner {
         self.workspace.workspace_name()
     }
 
+    #[cfg(feature = "git")]
     fn workspace_root(&self) -> &Path {
         self.workspace.workspace_root()
     }
@@ -1524,6 +1525,7 @@ impl WorkspaceOperationRunner {
 
     /// Starts a transaction on the current repo, with this workspace's name
     /// and the operation attributes from [`RunnerOptions`].
+    #[cfg(feature = "git")]
     fn start_transaction(&self) -> Transaction {
         self.options
             .start_transaction(self.user_repo.repo(), self.workspace.workspace_name())
@@ -3259,6 +3261,36 @@ impl WorkspaceCommandTransaction<'_> {
             .env
             .reparse_valid_template(&language, &self.helper.commit_summary_template_text)
             .labeled(["commit"])
+    }
+
+    /// Parses and returns the template for the summary of a fetched ref.
+    #[cfg(feature = "git")]
+    pub fn fetch_summary_template(
+        &self,
+        ui: &Ui,
+    ) -> Result<TemplateRenderer<'_, crate::git_util::RefDiffEntry>, CommandError> {
+        let template_text = self.settings().get_string("templates.git_fetch")?;
+        let language = self.commit_template_language();
+        let template = self
+            .helper
+            .env
+            .parse_template(ui, &language, &template_text)?;
+        Ok(template.labeled(["ref_diff"]))
+    }
+
+    /// Parses and returns the template for the summary of a pushed ref.
+    #[cfg(feature = "git")]
+    pub fn push_summary_template(
+        &self,
+        ui: &Ui,
+    ) -> Result<TemplateRenderer<'_, crate::git_util::RefDiffEntry>, CommandError> {
+        let template_text = self.settings().get_string("templates.git_push")?;
+        let language = self.commit_template_language();
+        let template = self
+            .helper
+            .env
+            .parse_template(ui, &language, &template_text)?;
+        Ok(template.labeled(["ref_diff"]))
     }
 
     /// Creates commit template language environment capturing the current

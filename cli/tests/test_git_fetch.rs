@@ -199,6 +199,119 @@ fn test_git_fetch_single_remote() {
 }
 
 #[test]
+fn test_git_fetch_template() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config("remotes.origin.auto-track-bookmarks = 'main'");
+    test_env.add_config(
+        r#"templates.git_fetch = '''
+        separate(
+            " ",
+            name,
+            kind,
+            change_type,
+            if(after.tracked(), "tracked", "untracked"),
+            after.tracked(),
+        ) ++ "\n"
+    '''
+    "#,
+    );
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    let origin = init_git_remote(&test_env, "origin");
+    add_commit_to_branch(&origin, "main", "on main");
+    add_commit_to_branch(&origin, "feature", "on feature");
+    git::add_commit(&origin, "refs/tags/tag1", "tag1", b"", "tag1", &[]);
+    work_dir
+        .run_jj(["git", "remote", "add", "origin", "../origin"])
+        .success();
+
+    let output = work_dir.run_jj(["git", "fetch"]);
+
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    feature@origin bookmark new untracked false
+    main@origin bookmark new tracked true
+    origin@origin bookmark new untracked false
+    tag1@origin tag new tracked true
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_git_fetch_template_filter_tracked() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config("remotes.origin.auto-track-bookmarks = 'main'");
+    test_env.add_config(
+        "templates.git_fetch = 'if(after.tracked(), name ++ \" [\" ++ change_type ++ \"]\\n\", \
+         \"\")'",
+    );
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    let origin = init_git_remote(&test_env, "origin");
+    add_commit_to_branch(&origin, "main", "on main");
+    add_commit_to_branch(&origin, "feature", "on feature");
+    work_dir
+        .run_jj(["git", "remote", "add", "origin", "../origin"])
+        .success();
+
+    // Only tracked refs should be rendered.
+    let output = work_dir.run_jj(["git", "fetch"]);
+
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    main@origin [new]
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_git_fetch_template_updates_and_deletes() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config("remotes.origin.auto-track-bookmarks = '*'");
+    test_env.add_config("templates.git_fetch = 'name ++ \" [\" ++ change_type ++ \"]\\n\"'");
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    let origin = init_git_remote(&test_env, "origin");
+    add_commit_to_branch(&origin, "main", "on main");
+    add_commit_to_branch(&origin, "feature", "on feature");
+    work_dir
+        .run_jj(["git", "remote", "add", "origin", "../origin"])
+        .success();
+
+    // all new
+    let output = work_dir.run_jj(["git", "fetch"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    feature@origin [new]
+    main@origin [new]
+    origin@origin [new]
+    [EOF]
+    ");
+
+    // Update "main" and delete "feature" on the remote.
+    add_commit_to_branch(&origin, "main", "more on main");
+    origin
+        .find_reference("refs/heads/feature")
+        .unwrap()
+        .delete()
+        .unwrap();
+
+    let output = work_dir.run_jj(["git", "fetch"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    feature@origin [deleted]
+    main@origin [updated]
+    Abandoned 1 commits that are no longer reachable:
+      tztyulpn f4fa1124 on feature
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_git_fetch_single_remote_all_remotes_flag() {
     let test_env = TestEnvironment::default();
     test_env.add_config("remotes.rem1.auto-track-bookmarks = '*'");
@@ -320,8 +433,8 @@ fn test_git_fetch_default_bookmarks_and_tags() {
     bookmark: branch1@rem2 [new] untracked
     bookmark: branch2@rem1 [new] untracked
     bookmark: branch2@rem2 [new] untracked
-    bookmark: rem1@rem1    [new] untracked
-    bookmark: rem2@rem2    [new] untracked
+    bookmark: rem1@rem1 [new] untracked
+    bookmark: rem2@rem2 [new] untracked
     [EOF]
     ");
 
@@ -375,7 +488,7 @@ fn test_git_fetch_with_ignored_refspecs() {
     Warning: Ignored refspec `+refs/heads/bar*:refs/tags/bar*` from `origin`: only refs/remotes/ is supported for fetch destinations
     Warning: Ignored refspec `+refs/heads/foo*:refs/remotes/origin/baz*` from `origin`: renaming is not supported
     Fetching from Git remotes: origin
-    bookmark: main@origin    [new] untracked
+    bookmark: main@origin [new] untracked
     bookmark: sub/yes@origin [new] untracked
     [EOF]
     ");
@@ -462,8 +575,8 @@ fn test_git_fetch_with_glob_and_exact_match() {
     ------- stderr -------
     Fetching from Git remotes: origin, rem1, rem2
     bookmark: origin@origin [new] untracked
-    bookmark: rem1@rem1     [new] untracked
-    bookmark: rem2@rem2     [new] untracked
+    bookmark: rem1@rem1 [new] untracked
+    bookmark: rem2@rem2 [new] untracked
     [EOF]
     ");
 }
@@ -1013,9 +1126,9 @@ fn test_git_fetch_all() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    bookmark: a1@origin     [new] tracked
-    bookmark: a2@origin     [new] tracked
-    bookmark: b@origin      [new] tracked
+    bookmark: a1@origin [new] tracked
+    bookmark: a2@origin [new] tracked
+    bookmark: b@origin [new] tracked
     bookmark: trunk1@origin [new] tracked
     [EOF]
     ");
@@ -1091,9 +1204,9 @@ fn test_git_fetch_all() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    bookmark: a1@origin     [updated] tracked
-    bookmark: a2@origin     [updated] tracked
-    bookmark: b@origin      [updated] tracked
+    bookmark: a1@origin [updated] tracked
+    bookmark: a2@origin [updated] tracked
+    bookmark: b@origin [updated] tracked
     bookmark: trunk2@origin [new] tracked
     Updated 2 rewritten commits.
     [EOF]
@@ -1288,7 +1401,7 @@ fn test_git_fetch_some_of_many_bookmarks() {
     ------- stderr -------
     Fetching from Git remotes: origin
     bookmark: a1@origin [updated] tracked
-    bookmark: b@origin  [updated] tracked
+    bookmark: b@origin [updated] tracked
     Updated 1 rewritten commits.
     [EOF]
     ");
@@ -1558,7 +1671,7 @@ fn test_git_fetch_undo() {
     ------- stderr -------
     Fetching from Git remotes: origin
     bookmark: a1@origin [new] tracked
-    bookmark: b@origin  [new] tracked
+    bookmark: b@origin [new] tracked
     tag: tag1@origin [new] tracked
     [EOF]
     ");
@@ -1853,9 +1966,9 @@ fn test_git_fetch_removed_bookmark() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    bookmark: a1@origin     [new] tracked
-    bookmark: a2@origin     [new] tracked
-    bookmark: b@origin      [new] tracked
+    bookmark: a1@origin [new] tracked
+    bookmark: a2@origin [new] tracked
+    bookmark: b@origin [new] tracked
     bookmark: trunk1@origin [new] tracked
     [EOF]
     ");
@@ -1955,9 +2068,9 @@ fn test_git_fetch_removed_parent_bookmark() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    bookmark: a1@origin     [new] tracked
-    bookmark: a2@origin     [new] tracked
-    bookmark: b@origin      [new] tracked
+    bookmark: a1@origin [new] tracked
+    bookmark: a2@origin [new] tracked
+    bookmark: b@origin [new] tracked
     bookmark: trunk1@origin [new] tracked
     [EOF]
     ");
@@ -1988,7 +2101,7 @@ fn test_git_fetch_removed_parent_bookmark() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    bookmark: a1@origin     [deleted] untracked
+    bookmark: a1@origin [deleted] untracked
     bookmark: trunk1@origin [deleted] untracked
     Abandoned 1 commits that are no longer reachable:
       mzvwutvl c8303692 a1
@@ -2754,7 +2867,7 @@ fn test_git_fetch_auto_track_bookmarks() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    bookmark: mine/foo@origin     [new] tracked
+    bookmark: mine/foo@origin [new] tracked
     bookmark: not-mine/foo@origin [new] untracked
     [EOF]
     ");

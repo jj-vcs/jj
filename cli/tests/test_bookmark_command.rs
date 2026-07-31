@@ -1668,7 +1668,7 @@ fn test_bookmark_track_untrack() -> TestResult {
     Fetching from Git remotes: origin
     bookmark: feature1@origin [new] untracked
     bookmark: feature2@origin [new] untracked
-    bookmark: main@origin     [new] untracked
+    bookmark: main@origin [new] untracked
     [EOF]
     ");
     insta::assert_snapshot!(get_bookmark_output(&work_dir), @"
@@ -1779,7 +1779,7 @@ fn test_bookmark_track_untrack() -> TestResult {
     Fetching from Git remotes: origin
     bookmark: feature1@origin [updated] untracked
     bookmark: feature2@origin [updated] untracked
-    bookmark: main@origin     [updated] tracked
+    bookmark: main@origin [updated] tracked
     [EOF]
     ");
     insta::assert_snapshot!(get_bookmark_output(&work_dir), @"
@@ -1821,7 +1821,7 @@ fn test_bookmark_track_untrack() -> TestResult {
     bookmark: feature1@origin [updated] untracked
     bookmark: feature2@origin [updated] untracked
     bookmark: feature3@origin [new] tracked
-    bookmark: main@origin     [updated] tracked
+    bookmark: main@origin [updated] tracked
     Abandoned 1 commits that are no longer reachable:
       psynomvr 48ec79a4 commit 2
     [EOF]
