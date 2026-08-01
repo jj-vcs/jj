@@ -15,6 +15,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+#[cfg(feature = "git")]
+use std::collections::HashSet;
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
@@ -189,6 +191,22 @@ use crate::diff_util::DiffRenderer;
 use crate::formatter::FormatRecorder;
 use crate::formatter::Formatter;
 use crate::formatter::FormatterExt as _;
+#[cfg(feature = "git")]
+use crate::git_util::GitWorktreeRepoContext;
+#[cfg(feature = "git")]
+use crate::git_util::discover_git_worktree_paths;
+#[cfg(feature = "git")]
+use crate::git_util::git_head_resolves;
+#[cfg(feature = "git")]
+use crate::git_util::git_worktree_paths;
+#[cfg(feature = "git")]
+use crate::git_util::repair_jj_repo_link;
+#[cfg(feature = "git")]
+use crate::git_util::unique_workspace_name;
+#[cfg(feature = "git")]
+use crate::git_util::workspace_abs_path;
+#[cfg(feature = "git")]
+use crate::git_util::workspace_name_for_path;
 use crate::merge_tools::DiffEditor;
 use crate::merge_tools::MergeEditor;
 use crate::merge_tools::MergeToolConfigError;
@@ -481,22 +499,38 @@ impl CommandHelper {
         &self,
         ui: &Ui,
     ) -> Result<(WorkspaceCommandHelper, SnapshotStats, bool), CommandError> {
-        let workspace = self.load_workspace()?;
-        let env = self.workspace_environment(ui, &workspace)?;
-        // Acquire the lock to ensure that the loaded repo points to the head
-        // operation whose refs should be synchronized with the Git repo. This
-        // prevents races with other processes during Git HEAD and refs
-        // import/export.
-        let git_import_export_lock = self
-            .is_working_copy_writable()
-            .then(|| env.base.lock_git_import_export(&workspace))
-            .transpose()?;
-        let mut workspace_command = self.load_from_workspace(ui, workspace, env).await?;
+        let auto_sync = self.settings().get_bool("git.auto-sync-worktrees")?;
+        let (workspace_command, git_import_export_lock) = loop {
+            let workspace = if auto_sync {
+                self.load_workspace_or_auto_init_git_worktree(ui).await?
+            } else {
+                self.load_workspace()?
+            };
+            let env = self.workspace_environment(ui, &workspace)?;
+            // Acquire the lock to ensure that the loaded repo points to the head
+            // operation whose refs should be synchronized with the Git repo. This
+            // prevents races with other processes during Git HEAD and refs
+            // import/export.
+            let git_import_export_lock = self
+                .is_working_copy_writable()
+                .then(|| env.base.lock_git_import_export(&workspace))
+                .transpose()?;
+            let workspace_command = self.load_from_workspace(ui, workspace, env).await?;
+            if auto_sync && workspace_command.ensure_current_workspace_git_worktree(ui)? {
+                continue;
+            }
+            break (workspace_command, git_import_export_lock);
+        };
+        let mut workspace_command = workspace_command;
+        let old_repo = workspace_command.repo().clone();
+        if auto_sync && self.is_working_copy_writable() {
+            workspace_command.forget_removed_git_worktrees(ui).await?;
+        }
         let Some(git_import_export_lock) = git_import_export_lock else {
-            return Ok((workspace_command, SnapshotStats::default(), false));
+            let changed = old_repo.op_id() != workspace_command.repo().op_id();
+            return Ok((workspace_command, SnapshotStats::default(), changed));
         };
 
-        let old_repo = workspace_command.repo().clone();
         let snapshot_config = workspace_command.load_snapshot_config(ui)?;
         let (workspace_command, stats) = match workspace_command
             .snapshot_impl(ui, &snapshot_config, &git_import_export_lock)
@@ -535,12 +569,123 @@ impl CommandHelper {
         &self,
         ui: &Ui,
     ) -> Result<WorkspaceCommandHelper, CommandError> {
-        let workspace = self.load_workspace()?;
-        let env = self.workspace_environment(ui, &workspace)?;
-        self.load_from_workspace(ui, workspace, env).await
+        let auto_sync = self.settings().get_bool("git.auto-sync-worktrees")?;
+        let mut workspace_command = loop {
+            let workspace = if auto_sync {
+                self.load_workspace_or_auto_init_git_worktree(ui).await?
+            } else {
+                self.load_workspace()?
+            };
+            let env = self.workspace_environment(ui, &workspace)?;
+            let workspace_command = self.load_from_workspace(ui, workspace, env).await?;
+            if auto_sync && workspace_command.ensure_current_workspace_git_worktree(ui)? {
+                continue;
+            }
+            break workspace_command;
+        };
+        if auto_sync && self.is_working_copy_writable() {
+            workspace_command.forget_removed_git_worktrees(ui).await?;
+        }
+        Ok(workspace_command)
     }
 
-    async fn load_from_workspace(
+    pub async fn load_workspace_or_auto_init_git_worktree(
+        &self,
+        ui: &Ui,
+    ) -> Result<Workspace, CommandError> {
+        match self.load_workspace() {
+            Ok(workspace) => Ok(workspace),
+            Err(err) => {
+                if self.data.global_args.repository.is_none()
+                    && let Some(workspace) = self.auto_init_git_worktree_workspace(ui).await?
+                {
+                    return Ok(workspace);
+                }
+                Err(err)
+            }
+        }
+    }
+
+    #[cfg(feature = "git")]
+    async fn auto_init_git_worktree_workspace(
+        &self,
+        ui: &Ui,
+    ) -> Result<Option<Workspace>, CommandError> {
+        let Some(git_paths) = discover_git_worktree_paths(self.cwd())? else {
+            return Ok(None);
+        };
+        let main_workspace_root = match git_paths.common_git_dir.parent() {
+            Some(path) if path.join(".jj").is_dir() => path,
+            _ => return Ok(None),
+        };
+        let main_workspace = self.load_workspace_at(main_workspace_root, self.settings())?;
+        let main_loader = self.new_workspace_loader_at(main_workspace_root)?;
+        let working_copy_factory =
+            get_working_copy_factory(main_loader.as_ref(), &self.data.working_copy_factories)
+                .map_err(|err| {
+                    map_workspace_load_error(WorkspaceLoadError::StoreLoadError(err), None)
+                })?;
+        let repo = main_workspace
+            .repo_loader()
+            .load_at_head(Some(main_workspace.workspace_name()))
+            .await?;
+        let workspace_store = repo.loader().workspace_store();
+        if git_paths.worktree_root.join(".jj").is_dir() {
+            repair_jj_repo_link(&git_paths.worktree_root, main_workspace.repo_path())?;
+            let workspace = self.load_workspace_at(&git_paths.worktree_root, self.settings())?;
+            if workspace.repo_path() == main_workspace.repo_path()
+                && repo
+                    .view()
+                    .get_wc_commit_id(workspace.workspace_name())
+                    .is_some()
+            {
+                workspace_store.add(workspace.workspace_name(), workspace.workspace_root())?;
+                writeln!(
+                    ui.status(),
+                    "Repaired jj workspace at \"{}\".",
+                    git_paths.worktree_root.display()
+                )?;
+                return Ok(Some(workspace));
+            }
+            return Ok(None);
+        }
+        if workspace_name_for_path(
+            &repo,
+            main_workspace.repo_path(),
+            workspace_store.as_ref(),
+            &git_paths.worktree_root,
+        )?
+        .is_some()
+        {
+            return Ok(None);
+        }
+        let workspace_name = unique_workspace_name(&repo, &git_paths.worktree_root)?;
+        let (workspace, _repo) = Workspace::init_workspace_with_existing_repo(
+            &git_paths.worktree_root,
+            main_workspace.repo_path(),
+            &repo,
+            working_copy_factory,
+            workspace_name,
+            Some(main_workspace.workspace_name()),
+        )
+        .await?;
+        writeln!(
+            ui.status(),
+            "Created jj workspace for Git worktree at \"{}\".",
+            git_paths.worktree_root.display()
+        )?;
+        Ok(Some(workspace))
+    }
+
+    #[cfg(not(feature = "git"))]
+    async fn auto_init_git_worktree_workspace(
+        &self,
+        _ui: &Ui,
+    ) -> Result<Option<Workspace>, CommandError> {
+        Ok(None)
+    }
+
+    pub async fn load_from_workspace(
         &self,
         ui: &Ui,
         workspace: Workspace,
@@ -2132,6 +2277,178 @@ pub struct WorkspaceCommandHelper {
 }
 
 impl WorkspaceCommandHelper {
+    #[cfg(feature = "git")]
+    fn git_worktree_repo_context(&self) -> Result<Option<GitWorktreeRepoContext>, CommandError> {
+        if jj_lib::git::get_git_repo(self.repo().store()).is_err() {
+            return Ok(None);
+        }
+        let workspace_store = self.repo().loader().workspace_store();
+        let Some(main_workspace_root) = workspace_abs_path(
+            self.repo_path(),
+            workspace_store.as_ref(),
+            WorkspaceName::DEFAULT,
+        )?
+        else {
+            return Ok(None);
+        };
+        if !main_workspace_root.join(".git").exists() {
+            return Ok(None);
+        }
+        // Confirm the recorded main workspace root really is a Git workdir of
+        // this repo before assuming its worktrees are ours to manage.
+        if jj_lib::git::get_git_backend(self.repo().store()).is_ok_and(|backend| {
+            backend
+                .open_git_repo_at_workdir(&main_workspace_root)
+                .is_err()
+        }) {
+            return Ok(None);
+        }
+        let git_settings = jj_lib::git::GitSettings::from_settings(self.settings())?;
+        Ok(Some(GitWorktreeRepoContext {
+            workspace_store: workspace_store.clone(),
+            git_settings,
+        }))
+    }
+
+    #[cfg(feature = "git")]
+    pub fn ensure_current_workspace_git_worktree(&self, ui: &Ui) -> Result<bool, CommandError> {
+        if self.env.base.working_copy_shared_with_git()
+            || self.workspace_name() == WorkspaceName::DEFAULT
+        {
+            return Ok(false);
+        }
+        if self.workspace_root().join(".git").exists() {
+            return Ok(false);
+        }
+        let Some(ctx) = self.git_worktree_repo_context()? else {
+            return Ok(false);
+        };
+        let git_repo = jj_lib::git::get_git_repo(self.repo().store())?;
+        if !git_head_resolves(&git_repo) {
+            return Ok(false);
+        }
+        jj_lib::git::create_worktree_at_git_head(
+            self.repo().store(),
+            ctx.git_settings.to_subprocess_options(),
+            self.workspace_root(),
+        )?;
+        writeln!(
+            ui.status(),
+            "Created Git worktree for the current workspace."
+        )?;
+        Ok(true)
+    }
+
+    #[cfg(not(feature = "git"))]
+    pub fn ensure_current_workspace_git_worktree(&self, _ui: &Ui) -> Result<bool, CommandError> {
+        Ok(false)
+    }
+
+    #[cfg(feature = "git")]
+    pub async fn forget_removed_git_worktrees(&mut self, _ui: &Ui) -> Result<(), CommandError> {
+        let Some(ctx) = self.git_worktree_repo_context()? else {
+            return Ok(());
+        };
+        let git_repo = jj_lib::git::get_git_repo(self.repo().store())?;
+        let live_worktree_paths = git_worktree_paths(&git_repo)?;
+        self.repair_moved_git_worktree_paths(ctx.workspace_store.as_ref(), &live_worktree_paths)?;
+        let removed_workspaces = self
+            .repo()
+            .view()
+            .wc_commit_ids()
+            .keys()
+            .filter(|name| name.as_str() != WorkspaceName::DEFAULT.as_str())
+            .filter_map(|name| {
+                let path = workspace_abs_path(self.repo_path(), ctx.workspace_store.as_ref(), name)
+                    .ok()
+                    .flatten()?;
+                if !path.exists()
+                    || (path.join(".git").is_file() && !live_worktree_paths.contains(&path))
+                {
+                    Some(name.clone())
+                } else {
+                    None
+                }
+            })
+            .collect_vec();
+        if removed_workspaces.is_empty() {
+            return Ok(());
+        }
+
+        let description = if let [workspace_name] = removed_workspaces.as_slice() {
+            format!(
+                "forget removed Git worktree workspace {}",
+                workspace_name.as_symbol()
+            )
+        } else {
+            format!(
+                "forget removed Git worktree workspaces {}",
+                removed_workspaces
+                    .iter()
+                    .map(|workspace_name| workspace_name.as_symbol())
+                    .join(", ")
+            )
+        };
+        let mut tx = start_repo_transaction(
+            self.repo(),
+            self.workspace_name(),
+            self.env.command.string_args(),
+        );
+        for workspace_name in &removed_workspaces {
+            tx.repo_mut().remove_workspace(workspace_name).await?;
+        }
+        rebase_mutable_descendants(&self.env.base, &self.runner.options, &mut tx).await?;
+        ctx.workspace_store.forget(
+            &removed_workspaces
+                .iter()
+                .map(|name| name.as_ref())
+                .collect_vec(),
+        )?;
+        let repo = tx.commit(description).await?;
+        self.runner.user_repo = ReadonlyUserRepo::new(repo, IdPrefixContext::default());
+        Ok(())
+    }
+
+    #[cfg(feature = "git")]
+    fn repair_moved_git_worktree_paths(
+        &self,
+        workspace_store: &dyn jj_lib::workspace_store::WorkspaceStore,
+        live_worktree_paths: &HashSet<PathBuf>,
+    ) -> Result<(), CommandError> {
+        for path in live_worktree_paths {
+            if path == self.workspace_root() || !path.join(".jj").is_dir() {
+                continue;
+            }
+            repair_jj_repo_link(path, self.repo_path())?;
+            let Ok(workspace) = self.env.command.load_workspace_at(path, self.settings()) else {
+                continue;
+            };
+            if workspace.repo_path() != self.repo_path()
+                || self
+                    .repo()
+                    .view()
+                    .get_wc_commit_id(workspace.workspace_name())
+                    .is_none()
+            {
+                continue;
+            }
+            let old_path = workspace_abs_path(
+                self.repo_path(),
+                workspace_store,
+                workspace.workspace_name(),
+            )?;
+            if old_path.as_deref() != Some(path) && !old_path.is_some_and(|path| path.exists()) {
+                workspace_store.add(workspace.workspace_name(), path)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(feature = "git"))]
+    pub async fn forget_removed_git_worktrees(&mut self, _ui: &Ui) -> Result<(), CommandError> {
+        Ok(())
+    }
+
     #[instrument(skip_all)]
     fn new(
         ui: &Ui,
@@ -2995,8 +3312,6 @@ impl WorkspaceReporter<'_> {
         Ok(())
     }
 
-    /// Inform the user about important changes to the repo since the previous
-    /// operation (when `old_repo` was loaded).
     async fn report_repo_changes(
         &self,
         ui: &Ui,
