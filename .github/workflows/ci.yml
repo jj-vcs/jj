@@ -318,6 +318,25 @@ jobs:
       - name: Check that `mkdocs` can build the docs
         run: uv run --python-preference=only-managed -- mkdocs build --strict
 
+  check-astro:
+    name: check (astro)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: Check that `astro` can build the docs
+        working-directory: web
+        run: npm run build
+
   # Count the (very approximate) number of dependencies in Cargo.lock and bail at a certain limit.
   check-cargo-lock-bloat:
     name: check (Cargo.lock dependency count)
@@ -362,6 +381,7 @@ jobs:
     - check-doctests
     - check-mkdocs
     # - check-mkdocs-latest
+    - check-astro
     - check-cargo-lock-bloat
     runs-on: ubuntu-latest
     steps:
