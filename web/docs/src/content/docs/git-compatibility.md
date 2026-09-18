@@ -81,13 +81,44 @@ there will be a `.jj` directory and a `.git` directory.
 
 ## Creating a repo backed by an existing Git repo
 
-To create a Jujutsu repo backed by a Git repo you already have on disk, use `jj
-git init --git-repo=<path to Git repo> <name>`. The repo will work similar to a
-[Git worktree](https://git-scm.com/docs/git-worktree), meaning that the working
-copies files and the record of the working-copy commit will be separate, but the
-commits will be accessible in both repos. Use `jj git import` to update the
-Jujutsu repo with changes made in the Git repo. Use `jj git export` to update
-the Git repo with changes made in the Jujutsu repo.
+There are two common ways to start using Jujutsu with a Git repository you
+already have on disk.
+
+### In the same working copy (colocated)
+
+To create a Jujutsu repo *in the Git repository itself* (a repo with a
+[colocated](#colocated-jujutsugit-workspaces) workspace), change into that
+directory and run:
+
+```shell
+$ cd path/to/git-repo
+$ jj git init
+```
+
+Jujutsu reuses the existing Git repository as its backing store, so both `.jj/`
+and `.git/` live at the top level of the same working copy and you can use both
+`jj` and `git` commands there. This is the usual way to start using Jujutsu on
+an existing local Git checkout.
+
+### In a separate working copy
+
+To create a Jujutsu repo that shares commits with an existing Git repo but has
+its own working-copy files (similar to a
+[Git worktree](https://git-scm.com/docs/git-worktree)), create it in a directory
+that is not already a Git checkout and point it at the Git repo:
+
+```shell
+$ cd path/to/new/jj-repo
+$ jj git init --git-repo=path/to/git-repo
+```
+
+(`path/to/git-repo` may be absolute, or relative to the current directory.) See
+`jj git init --help` for other arguments.
+
+The working-copy files and the record of the working-copy commit will be
+separate, but the commits will be accessible in both repos. Use `jj git import`
+to update the Jujutsu repo with changes made in the Git repo. Use
+`jj git export` to update the Git repo with changes made in the Jujutsu repo.
 
 ## Creating a repo by cloning a Git repo
 
@@ -196,7 +227,7 @@ To convert to a non-colocated workspace:
 jj git colocation disable
 ```
 
-The `jj colocation enable` command automates the following manual process:
+The `jj git colocation enable` command automates the following manual process:
 
 ```bash
 # Ignore the .jj directory in Git
@@ -230,20 +261,17 @@ other encodings.
 
 Commits created by `jj` have a ref starting with `refs/jj/` to prevent GC.
 
-Commit metadata that cannot be represented in Git commits (such as the Change
-ID and information about conflicts) is stored outside of the Git repo (currently
-in `.jj/store/extra/`).
-
 Commits with conflicts cannot be represented in Git. They appear in the Git
 commit as root directories called`.jjconflict-base-*/` and
 `.jjconflict-side-*/`. Note that the purpose of this representation is only to
-prevent GC of the relevant trees; the authoritative information is in the
-Git-external storage mentioned in the paragraph above. As long as you use `jj`
+prevent GC of the relevant trees; the authoritative information is in a
+non-standard `jj:trees` commit header. As long as you use `jj`
 commands to work with them, you won't notice those paths. If, on the other hand,
 you use e.g. `git switch` to check one of them out, you will see those
 directories in your working copy. If you then run e.g. `jj status`, the
-resulting snapshot will contain those directories, making it look like they
-replaced all the other paths in your repo. You will probably want to run
+resulting snapshot will contain the contents of the first side of the conflict
+as well as the `.jjconflict-*/` directories, making it look like they
+were added to your working copy. You will probably want to run
 `jj abandon` to get back to the state with the unresolved conflicts.
 
 Change IDs are stored in git commit headers as reverse hex encodings. This is

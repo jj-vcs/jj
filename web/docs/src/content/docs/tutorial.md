@@ -14,7 +14,7 @@ This text assumes that the reader is familiar with Git.
 ## Preparation
 
 If you haven't already, make sure you
-[install and configure Jujutsu](install-and-setup.md).
+[install and configure Jujutsu](install-and-setup.mdx).
 
 ## Cloning a Git repository
 
@@ -221,8 +221,9 @@ the "root commit". It's the root commit of every repo. The `root()`
 function in the revset matches it.
 
 There are also operators for getting the parents (`foo-`), children (`foo+`),
-ancestors (`::foo`), descendants (`foo::`), DAG range (`foo::bar`, like
-`git log --ancestry-path`), range (`foo..bar`, same as Git's). See
+ancestors (`::foo`), descendants (`foo::`), DAG range (`foo::bar`, similar to
+`git log --ancestry-path foo..bar`, except that Git excludes `foo`) and range
+(`foo..bar`, same as Git's). See
 [the revset documentation](revsets.md) for all revset operators and functions.
 
 > **Hint:** If the default `jj log` omits some commits you expect to see, you
@@ -289,9 +290,9 @@ Once the conflicts are resolved, you can inspect the result with `jj diff`.
 Then run `jj squash` to move the resolution into the conflicted commit.
 
 $ jj log
-@  qzvqqupx martinvonz@google.com 2023-02-12 15:08:33 1978b534 conflict
+@  qzvqqupx martinvonz@google.com 2023-02-12 15:08:33 1978b534 (conflict)
 │  C
-×  puqltutt martinvonz@google.com 2023-02-12 15:08:33 f7fb5943 conflict
+×  puqltutt martinvonz@google.com 2023-02-12 15:08:33 f7fb5943 (conflict)
 │  B2
 │ ○  ovknlmro martinvonz@google.com 2023-02-12 15:07:24 7d7c6e6b
 ├─╯  B1
@@ -338,13 +339,14 @@ Once the conflicts are resolved, you can inspect the result with `jj diff`.
 Then run `jj squash` to move the resolution into the conflicted commit.
 
 $ cat file1
-<<<<<<< Conflict 1 of 1
-%%%%%%% Changes from base to side #1
+<<<<<<< conflict 1 of 1
+%%%%%%% diff from: ovknlmro 7d7c6e6b "B1" (parents of rebased revision)
+\\\\\\\        to: nuvyytnq 5dda2f09 "A" (rebase destination)
 -b1
 +a
-+++++++ Contents of side #2
++++++++ puqltutt daa6ffd5 "B2" (rebased revision)
 b2
->>>>>>> Conflict 1 of 1 ends
+>>>>>>> conflict 1 of 1 ends
 
 $ echo resolved > file1
 
@@ -429,9 +431,9 @@ Then run `jj squash` to move the resolution into the conflicted commit.
 $ jj log
 @  zxoosnnp martinvonz@google.com 2023-02-12 19:34:09 63874fe6
 │  (no description set)
-│ ×  qzvqqupx martinvonz@google.com 2023-02-12 15:08:33 1978b534 conflict
+│ ×  qzvqqupx martinvonz@google.com 2023-02-12 15:08:33 1978b534 (conflict)
 ├─╯  C
-×  puqltutt martinvonz@google.com 2023-02-12 15:08:33 f7fb5943 conflict
+×  puqltutt martinvonz@google.com 2023-02-12 15:08:33 f7fb5943 (conflict)
 │  B2
 │ ○  ovknlmro martinvonz@google.com 2023-02-12 15:07:24 7d7c6e6b
 ├─╯  B1
@@ -574,3 +576,20 @@ that descendant commits may have conflicts.
 Another command for rewriting contents of existing commits is `jj split`. Now
 that you've seen how `jj squash -i` and `jj diffedit` work, you can hopefully
 figure out how it works (with the help of the instructions in the diff).
+
+## Using an existing Git repository
+
+If you already have a local Git checkout, you can start using Jujutsu in that
+directory instead of cloning:
+
+```shell
+$ cd path/to/my-git-repo
+$ jj git init
+```
+
+This creates a [colocated
+workspace](git-compatibility.md#colocated-jujutsugit-workspaces) (`.jj/` next to
+`.git/`), so you can use both `jj` and `git` commands in the same directory. See
+[Creating a repo backed by an existing Git
+repo](git-compatibility.md#creating-a-repo-backed-by-an-existing-git-repo) for
+more details.
