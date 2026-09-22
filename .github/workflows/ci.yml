@@ -284,40 +284,6 @@ jobs:
           RUSTDOCFLAGS: "--deny warnings"
         run: cargo doc --workspace --no-deps
 
-  check-mkdocs:
-    name: check (mkdocs)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: 3.11
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-        with:
-          # If you bump the version, also update docs/contributing.md
-          # and all other workflows that install uv
-          version: "0.8.13"
-      - name: Check that `mkdocs` can build the docs
-        run: uv run -- mkdocs build --strict
-
-  # An optional job to alert us when uv updates break the build
-  check-mkdocs-latest:
-    name: check (latest mkdocs, optional)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-      # 'only-managed' means that uv will always download Python, even
-      # if the runner happens to provide a compatible version
-      - name: Check that `mkdocs` can build the docs
-        run: uv run --python-preference=only-managed -- mkdocs build --strict
-
   check-astro:
     name: check (astro)
     runs-on: ubuntu-24.04
@@ -379,8 +345,6 @@ jobs:
     - check-changelog
     - check-codespell
     - check-doctests
-    - check-mkdocs
-    # - check-mkdocs-latest
     - check-astro
     - check-cargo-lock-bloat
     runs-on: ubuntu-latest
