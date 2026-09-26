@@ -3523,6 +3523,9 @@ An alternative squashing UI is available via the `-o`, `-A`, and `-B` options. U
 * `--editor` — Open an editor to edit the description of the squashed revision
 
    Forces an editor to open when using `--message` to allow the message to be edited afterwards.
+* `--no-editor` — Don't open an editor to combine descriptions
+
+   The combined description is what the editor would have shown, with the `JJ:` comment lines removed.
 * `-i`, `--interactive` — Interactively choose which parts to squash
 * `--tool <NAME>` — The diff editor to use (implies --interactive)
 * `-k`, `--keep-emptied` — Do not abandon source revisions that become empty

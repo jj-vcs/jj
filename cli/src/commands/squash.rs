@@ -42,6 +42,7 @@ use crate::command_error::CommandError;
 use crate::command_error::user_error;
 use crate::complete;
 use crate::description_util::add_trailers;
+use crate::description_util::cleanup_description;
 use crate::description_util::combine_messages_for_editing;
 use crate::description_util::description_template;
 use crate::description_util::edit_description;
@@ -170,6 +171,13 @@ pub(crate) struct SquashArgs {
     /// be edited afterwards.
     #[arg(long)]
     editor: bool,
+
+    /// Don't open an editor to combine descriptions
+    ///
+    /// The combined description is what the editor would have shown, with the
+    /// `JJ:` comment lines removed.
+    #[arg(long, conflicts_with = "editor")]
+    no_editor: bool,
 
     /// Interactively choose which parts to squash
     #[arg(long, short)]
@@ -400,7 +408,13 @@ pub(crate) async fn cmd_squash(
             // It's weird that commit.description() contains "JJ: " lines, but works.
             commit_builder.set_description(combined);
             let intro = "Enter a description for the combined commit.";
-            edit_commit_builder_description(ui, &tx, &commit_builder, intro).await?
+            if args.no_editor {
+                let temp_commit = commit_builder.write_hidden().await?;
+                let template = description_template(ui, &tx, intro, &temp_commit)?;
+                cleanup_description(&template)
+            } else {
+                edit_commit_builder_description(ui, &tx, &commit_builder, intro).await?
+            }
         };
         commit_builder.set_description(description);
         if insert_destination_commit {

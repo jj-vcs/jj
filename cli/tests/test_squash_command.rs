@@ -1681,6 +1681,60 @@ fn test_squash_description_editor_avoids_unc() -> TestResult {
 }
 
 #[test]
+fn test_squash_no_editor() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let edit_script = test_env.set_up_fake_editor();
+    std::fs::write(edit_script, "fail")?;
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file("file1", "a\n");
+    work_dir
+        .run_jj(["describe", "-m", "destination\n\nSigned-off-by: A"])
+        .success();
+    work_dir.run_jj(["new", "-m", "source"]).success();
+    work_dir.write_file("file1", "b\n");
+    work_dir
+        .run_jj([
+            "squash",
+            "--no-editor",
+            "--config",
+            r#"templates.commit_trailers='"Signed-off-by: A\nCC: C"'"#,
+        ])
+        .success();
+    // Same result as saving the editor without changes: destination then
+    // source, followed by configured trailers not already present.
+    insta::assert_snapshot!(get_description(&work_dir, "@-"), @"
+    destination
+
+    Signed-off-by: A
+
+    source
+
+    CC: C
+    [EOF]
+    ");
+    Ok(())
+}
+
+#[test]
+fn test_squash_no_editor_conflicts_with_editor() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    let output = work_dir.run_jj(["squash", "--no-editor", "--editor"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    error: the argument '--no-editor' cannot be used with '--editor'
+
+    Usage: jj squash --no-editor [FILESETS]...
+
+    For more information, try '--help'.
+    [EOF]
+    [exit status: 2]
+    ");
+}
+#[test]
 fn test_squash_empty() {
     let mut test_env = TestEnvironment::default();
     test_env.set_up_fake_editor();
