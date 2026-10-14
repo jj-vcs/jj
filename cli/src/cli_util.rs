@@ -548,22 +548,28 @@ impl CommandHelper {
         &self,
         ui: &Ui,
         workspace: Workspace,
-        env: WorkspaceCommandEnvironment,
+        mut env: WorkspaceCommandEnvironment,
     ) -> Result<WorkspaceCommandHelper, CommandError> {
         let Some(op_str) = &self.data.global_args.at_operation else {
             return self.load_at_head_from_workspace(ui, workspace, env).await;
         };
+        let options = self.runner_options();
+        let mut event_handler = UiRunnerEventHandler { ui };
         let op = op_walk::resolve_op_for_load(workspace.repo_loader(), op_str).await?;
         let repo = workspace.load_at(&op).await?;
         let may_snapshot_working_copy = self.is_working_copy_writable();
-        let runner = WorkspaceOperationRunner::new(
+        let runner = WorkspaceOperationRunner::load_at(
+            &mut event_handler,
             workspace,
             repo,
             env.base.clone(),
-            self.runner_options(),
+            options,
             may_snapshot_working_copy,
-        );
-        self.new_workspace_command_helper(ui, runner, env).await
+        )
+        .await?;
+        // The runner may have updated the environment.
+        env.base = runner.env().clone();
+        WorkspaceCommandHelper::new(ui, runner, env)
     }
 
     /// Loads the repo at the head operation, ignoring `--at-op`.
@@ -571,7 +577,7 @@ impl CommandHelper {
         &self,
         ui: &Ui,
         workspace: Workspace,
-        env: WorkspaceCommandEnvironment,
+        mut env: WorkspaceCommandEnvironment,
     ) -> Result<WorkspaceCommandHelper, CommandError> {
         let options = self.runner_options();
         let mut event_handler = UiRunnerEventHandler { ui };
@@ -582,53 +588,8 @@ impl CommandHelper {
             options,
         )
         .await?;
-        self.new_workspace_command_helper(ui, runner, env).await
-    }
-
-    /// Creates a helper for the loaded repo, falling back to `root()` if
-    /// `trunk()` can't be resolved.
-    async fn new_workspace_command_helper(
-        &self,
-        ui: &Ui,
-        mut runner: WorkspaceOperationRunner,
-        mut env: WorkspaceCommandEnvironment,
-    ) -> Result<WorkspaceCommandHelper, CommandError> {
-        if let Err(err) = jj_frontend::revset_util::try_resolve_trunk_alias(
-            runner.repo().as_ref(),
-            &env.revset_parse_context(),
-        )
-        .await
-        {
-            // The fallback can be builtin_trunk() if we're willing to support
-            // inferred trunk forever. (#7990)
-            let fallback = "root()";
-            writeln!(
-                ui.warning_default(),
-                "Failed to resolve `revset-aliases.trunk()`: {err}"
-            )?;
-            writeln!(
-                ui.warning_no_heading(),
-                "The `trunk()` alias is temporarily set to `{fallback}`."
-            )?;
-            writeln!(
-                ui.hint_default(),
-                "Use `jj config edit --repo` to adjust the `trunk()` alias."
-            )?;
-            let base_env = Arc::make_mut(&mut runner.env);
-            base_env
-                .revset_aliases_map_mut()
-                .insert("trunk()", fallback, None)
-                .expect("valid syntax");
-            // Any warnings were already reported when the expressions were first
-            // loaded, and the fallback can't add new ones.
-            base_env.reload_revset_expressions(&mut WorkspaceEnvironmentDiagnostics::new())?;
-            // The short-prefixes revset may depend on `trunk()`.
-            runner.user_repo = ReadonlyUserRepo::new(
-                runner.user_repo.repo().clone(),
-                runner.env.new_id_prefix_context(),
-            );
-            env.base = runner.env.clone();
-        }
+        // The runner may have updated the environment.
+        env.base = runner.env().clone();
         WorkspaceCommandHelper::new(ui, runner, env)
     }
 
@@ -1329,6 +1290,20 @@ impl UiRunnerEventHandler<'_> {
         let ui = self.ui;
         match event {
             RunnerEvent::NothingChanged => writeln!(ui.status(), "Nothing changed.")?,
+            RunnerEvent::TrunkAliasFallback { error, fallback } => {
+                writeln!(
+                    ui.warning_default(),
+                    "Failed to resolve `revset-aliases.trunk()`: {error}"
+                )?;
+                writeln!(
+                    ui.warning_no_heading(),
+                    "The `trunk()` alias is temporarily set to `{fallback}`."
+                )?;
+                writeln!(
+                    ui.hint_default(),
+                    "Use `jj config edit --repo` to adjust the `trunk()` alias."
+                )?;
+            }
             RunnerEvent::MergingConcurrentOperations { operations: _ } => {
                 // TODO: It may be helpful to print each operation we're merging here
                 writeln!(
@@ -1599,6 +1574,8 @@ impl WorkspaceOperationRunner {
     /// Loads the repo for `workspace` at the head operation. If there are
     /// concurrent operations, they're merged and published even if
     /// [`RunnerOptions::integrate_operation`] is false.
+    ///
+    /// Panics if the `trunk()` revset alias isn't defined in `env`.
     pub async fn load_at_head(
         event_handler: &mut dyn RunnerEventHandler,
         workspace: Workspace,
@@ -1615,6 +1592,55 @@ impl WorkspaceOperationRunner {
         .await?;
         let repo = repo_loader.load_at(&op_head).await?;
         let may_snapshot_working_copy = !options.ignore_working_copy;
+        Self::load_at(
+            event_handler,
+            workspace,
+            repo,
+            env,
+            options,
+            may_snapshot_working_copy,
+        )
+        .await
+    }
+
+    /// Creates a runner like [`Self::new()`], but first checks that the
+    /// `trunk()` revset alias can be resolved in `repo`. If it can't, it's
+    /// temporarily set to `root()` so revsets that use it can still be
+    /// evaluated.
+    ///
+    /// Panics if the `trunk()` revset alias isn't defined in `env`.
+    pub async fn load_at(
+        event_handler: &mut dyn RunnerEventHandler,
+        workspace: Workspace,
+        repo: Arc<ReadonlyRepo>,
+        mut env: Arc<WorkspaceEnvironment>,
+        options: RunnerOptions,
+        may_snapshot_working_copy: bool,
+    ) -> Result<Self, RunnerError> {
+        if let Err(error) = jj_frontend::revset_util::try_resolve_trunk_alias(
+            repo.as_ref(),
+            &env.revset_parse_context(),
+        )
+        .await
+        {
+            // The fallback can be builtin_trunk() if we're willing to support
+            // inferred trunk forever. (#7990)
+            let fallback = "root()";
+            event_handler
+                .event(RunnerEvent::TrunkAliasFallback {
+                    error,
+                    fallback: fallback.to_owned(),
+                })
+                .await
+                .map_err(RunnerError::EventHandling)?;
+            let env = Arc::make_mut(&mut env);
+            env.revset_aliases_map_mut()
+                .insert("trunk()", fallback, None)
+                .expect("valid syntax");
+            // Any warnings were already reported when the expressions were first
+            // loaded, and the fallback can't add new ones.
+            env.reload_revset_expressions(&mut WorkspaceEnvironmentDiagnostics::new())?;
+        }
         Ok(Self::new(
             workspace,
             repo,
@@ -5073,6 +5099,34 @@ mod tests {
         }
     }
 
+    /// Creates a workspace with the CLI's default config, and its environment.
+    /// `revset_aliases` override the configured revset aliases.
+    fn test_workspace_and_env(
+        revset_aliases: &[(&str, &str)],
+    ) -> (testutils::TestWorkspace, Arc<WorkspaceEnvironment>) {
+        let mut config = testutils::base_user_config();
+        config.extend_layers(crate::config::default_config_layers());
+        let settings = testutils::user_settings_from_config(config);
+        let test_workspace = testutils::TestWorkspace::init_with_settings(&settings);
+        let ui = Ui::null();
+        let config = settings.config();
+        let mut revset_aliases_map = load_revset_aliases(&ui, config).unwrap();
+        for (decl, definition) in revset_aliases {
+            revset_aliases_map.insert(*decl, *definition, None).unwrap();
+        }
+        let mut diagnostics = WorkspaceEnvironmentDiagnostics::new();
+        let env = WorkspaceEnvironment::new(
+            &mut diagnostics,
+            &test_workspace.workspace,
+            test_workspace.workspace.workspace_root(),
+            Arc::new(RevsetExtensions::default()),
+            load_fileset_aliases(&ui, config).unwrap(),
+            revset_aliases_map,
+        )
+        .unwrap();
+        (test_workspace, Arc::new(env))
+    }
+
     /// Creates a workspace with two concurrent operations, and returns the
     /// workspace, its environment, and the IDs of the operation heads.
     fn workspace_with_concurrent_operations() -> (
@@ -5080,10 +5134,7 @@ mod tests {
         Arc<WorkspaceEnvironment>,
         Vec<OperationId>,
     ) {
-        let mut config = testutils::base_user_config();
-        config.extend_layers(crate::config::default_config_layers());
-        let settings = testutils::user_settings_from_config(config);
-        let test_workspace = testutils::TestWorkspace::init_with_settings(&settings);
+        let (test_workspace, env) = test_workspace_and_env(&[]);
         let repo = &test_workspace.repo;
         let op_ids = ["operation 1", "operation 2"]
             .map(|description| {
@@ -5093,20 +5144,7 @@ mod tests {
             .into_iter()
             .sorted()
             .collect_vec();
-
-        let ui = Ui::null();
-        let config = settings.config();
-        let mut diagnostics = WorkspaceEnvironmentDiagnostics::new();
-        let env = WorkspaceEnvironment::new(
-            &mut diagnostics,
-            &test_workspace.workspace,
-            test_workspace.workspace.workspace_root(),
-            Arc::new(RevsetExtensions::default()),
-            load_fileset_aliases(&ui, config).unwrap(),
-            load_revset_aliases(&ui, config).unwrap(),
-        )
-        .unwrap();
-        (test_workspace, Arc::new(env), op_ids)
+        (test_workspace, env, op_ids)
     }
 
     #[test]
@@ -5136,5 +5174,33 @@ mod tests {
             .collect_vec();
         assert_eq!(parent_op_ids, op_ids);
         assert_eq!(event_handler.0, ["MergingConcurrentOperations"]);
+    }
+
+    #[test]
+    fn test_load_at_unresolvable_trunk() {
+        let (test_workspace, env) = test_workspace_and_env(&[("trunk()", "nonexistent")]);
+        let testutils::TestWorkspace {
+            env: _test_env,
+            workspace,
+            repo,
+        } = test_workspace;
+        let mut event_handler = RecordingEventHandler::default();
+        let runner = WorkspaceOperationRunner::load_at(
+            &mut event_handler,
+            workspace,
+            repo,
+            env,
+            test_runner_options(),
+            true,
+        )
+        .block_on()
+        .unwrap();
+        assert_eq!(event_handler.0, ["TrunkAliasFallback"]);
+        let (_, _, trunk_definition, _) = runner
+            .env()
+            .revset_aliases_map()
+            .get_function("trunk", 0)
+            .unwrap();
+        assert_eq!(trunk_definition, "root()");
     }
 }
