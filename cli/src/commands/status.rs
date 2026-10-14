@@ -179,7 +179,7 @@ pub(crate) async fn cmd_status(
                 .await?;
 
             workspace_command
-                .report_repo_conflicts(formatter, repo, ancestors_conflicts)
+                .report_repo_conflicts(ui, formatter, repo, ancestors_conflicts)
                 .await?;
         } else {
             for parent in &status.parents {
