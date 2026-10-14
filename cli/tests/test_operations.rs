@@ -184,7 +184,8 @@ fn test_op_log_ignore_working_copy_invalid_summary_template_config() {
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
     let work_dir = test_env.work_dir("repo");
 
-    // The repo isn't loaded, so the summary templates aren't used.
+    // The summary templates are read when the workspace environment is created,
+    // even though the repo isn't loaded.
     let output = work_dir.run_jj([
         "op",
         "log",
@@ -194,9 +195,13 @@ fn test_op_log_ignore_working_copy_invalid_summary_template_config() {
         "--config=templates.commit_summary=1",
     ]);
     insta::assert_snapshot!(output, @"
-    add workspace 'default'
+    ------- stderr -------
+    Config error: Invalid type or value for templates.commit_summary
+    Caused by: invalid type: integer `1`, expected a string
 
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
     [EOF]
+    [exit status: 1]
     ");
 }
 

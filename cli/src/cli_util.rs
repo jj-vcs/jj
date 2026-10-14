@@ -779,11 +779,8 @@ impl CommandHelper {
                                 .runner
                                 .options
                                 .start_transaction(repo, workspace_name);
-                            let mut event_handler = CliRunnerEventHandler::new(
-                                ui,
-                                &workspace_command.env,
-                                &workspace_command.commit_summary_template_text,
-                            );
+                            let mut event_handler =
+                                CliRunnerEventHandler::new(ui, &workspace_command.env);
                             try_reset_git_head(
                                 &mut event_handler,
                                 tx.repo_mut(),
@@ -1062,6 +1059,9 @@ pub struct WorkspaceCommandEnvironment {
     base: Arc<WorkspaceEnvironment>,
     command: CommandHelper,
     template_aliases_map: TemplateAliasesMap,
+    // TODO: Parsed template can be cached if it doesn't capture 'repo lifetime
+    commit_summary_template_text: String,
+    op_summary_template_text: String,
 }
 
 impl WorkspaceCommandEnvironment {
@@ -1071,6 +1071,8 @@ impl WorkspaceCommandEnvironment {
         let fileset_aliases_map = load_fileset_aliases(ui, settings.config())?;
         let revset_aliases_map = load_revset_aliases(ui, settings.config())?;
         let template_aliases_map = load_template_aliases(ui, settings.config())?;
+        let commit_summary_template_text = settings.get_string("templates.commit_summary")?;
+        let op_summary_template_text = settings.get_string("templates.op_summary")?;
         let mut diagnostics = WorkspaceEnvironmentDiagnostics::new();
         let result = WorkspaceEnvironment::new(
             &mut diagnostics,
@@ -1086,6 +1088,8 @@ impl WorkspaceCommandEnvironment {
             base: Arc::new(base),
             command: command.clone(),
             template_aliases_map,
+            commit_summary_template_text,
+            op_summary_template_text,
         })
     }
 
@@ -1327,21 +1331,14 @@ struct CliRunnerEventHandler<'a> {
 }
 
 impl<'a> CliRunnerEventHandler<'a> {
-    fn new(
-        ui: &'a Ui,
-        env: &'a WorkspaceCommandEnvironment,
-        commit_summary_template_text: &'a str,
-    ) -> Self {
+    fn new(ui: &'a Ui, env: &'a WorkspaceCommandEnvironment) -> Self {
         Self {
             ui,
-            reporter: WorkspaceReporter {
-                env,
-                commit_summary_template_text,
-            },
+            reporter: WorkspaceReporter { env },
         }
     }
 
-    async fn print_event(&self, event: RunnerEvent) -> Result<(), CommandError> {
+    async fn print_event(&mut self, event: RunnerEvent) -> Result<(), CommandError> {
         let ui = self.ui;
         match event {
             RunnerEvent::NothingChanged => writeln!(ui.status(), "Nothing changed.")?,
@@ -2174,9 +2171,6 @@ impl WorkspaceOperationRunner {
 pub struct WorkspaceCommandHelper {
     runner: WorkspaceOperationRunner,
     env: WorkspaceCommandEnvironment,
-    // TODO: Parsed template can be cached if it doesn't capture 'repo lifetime
-    commit_summary_template_text: String,
-    op_summary_template_text: String,
 }
 
 impl WorkspaceCommandHelper {
@@ -2189,9 +2183,6 @@ impl WorkspaceCommandHelper {
         options: RunnerOptions,
         may_snapshot_working_copy: bool,
     ) -> Result<Self, CommandError> {
-        let settings = workspace.settings();
-        let commit_summary_template_text = settings.get_string("templates.commit_summary")?;
-        let op_summary_template_text = settings.get_string("templates.op_summary")?;
         let runner = WorkspaceOperationRunner::new(
             workspace,
             repo,
@@ -2199,16 +2190,11 @@ impl WorkspaceCommandHelper {
             options,
             may_snapshot_working_copy,
         );
-        let helper = Self {
-            runner,
-            env,
-            commit_summary_template_text,
-            op_summary_template_text,
-        };
+        let helper = Self { runner, env };
         // Parse commit_summary template early to report error before starting
         // mutable operation.
-        helper.parse_operation_template(ui, &helper.op_summary_template_text)?;
-        helper.parse_commit_template(ui, &helper.commit_summary_template_text)?;
+        helper.parse_operation_template(ui, &helper.env.op_summary_template_text)?;
+        helper.parse_commit_template(ui, &helper.env.commit_summary_template_text)?;
         helper.parse_commit_template(ui, SHORT_CHANGE_ID_TEMPLATE_TEXT)?;
         Ok(helper)
     }
@@ -2244,8 +2230,7 @@ impl WorkspaceCommandHelper {
         config: &SnapshotConfig,
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<SnapshotStats, RunnerError> {
-        let mut event_handler =
-            CliRunnerEventHandler::new(ui, &self.env, &self.commit_summary_template_text);
+        let mut event_handler = CliRunnerEventHandler::new(ui, &self.env);
         self.runner
             .snapshot_impl(&mut event_handler, config, git_import_export_lock)
             .await
@@ -2259,8 +2244,7 @@ impl WorkspaceCommandHelper {
         config: &SnapshotConfig,
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<SnapshotStats, RunnerError> {
-        let mut event_handler =
-            CliRunnerEventHandler::new(ui, &self.env, &self.commit_summary_template_text);
+        let mut event_handler = CliRunnerEventHandler::new(ui, &self.env);
         self.runner
             .snapshot_working_copy(&mut event_handler, config, git_import_export_lock)
             .await
@@ -2274,8 +2258,7 @@ impl WorkspaceCommandHelper {
         tx: Transaction,
         description: impl Into<String>,
     ) -> Result<(), RunnerError> {
-        let mut event_handler =
-            CliRunnerEventHandler::new(ui, &self.env, &self.commit_summary_template_text);
+        let mut event_handler = CliRunnerEventHandler::new(ui, &self.env);
         self.runner
             .finish_transaction(&mut event_handler, tx, description)
             .await
@@ -2731,7 +2714,7 @@ to the current parents may contain changes from multiple commits.
     pub fn commit_summary_template(&self) -> TemplateRenderer<'_, Commit> {
         let language = self.commit_template_language();
         self.env
-            .reparse_valid_template(&language, &self.commit_summary_template_text)
+            .reparse_valid_template(&language, &self.env.commit_summary_template_text)
             .labeled(["commit"])
     }
 
@@ -2739,7 +2722,7 @@ to the current parents may contain changes from multiple commits.
     pub fn operation_summary_template(&self) -> TemplateRenderer<'_, Operation> {
         let language = self.operation_template_language();
         self.env
-            .reparse_valid_template(&language, &self.op_summary_template_text)
+            .reparse_valid_template(&language, &self.env.op_summary_template_text)
             .labeled(["operation"])
     }
 
@@ -2832,10 +2815,7 @@ to the current parents may contain changes from multiple commits.
     }
 
     fn reporter(&self) -> WorkspaceReporter<'_> {
-        WorkspaceReporter {
-            env: &self.env,
-            commit_summary_template_text: &self.commit_summary_template_text,
-        }
+        WorkspaceReporter { env: &self.env }
     }
 
     async fn print_updated_working_copy_stats(
@@ -2859,12 +2839,13 @@ to the current parents may contain changes from multiple commits.
 
     pub async fn report_repo_conflicts(
         &self,
+        ui: &Ui,
         fmt: &mut dyn Formatter,
         repo: &ReadonlyRepo,
         conflicted_commits: Vec<CommitId>,
     ) -> Result<(), CommandError> {
         self.reporter()
-            .report_repo_conflicts(fmt, repo, self.id_prefix_context(), conflicted_commits)
+            .report_repo_conflicts(ui, fmt, repo, self.id_prefix_context(), conflicted_commits)
             .await
     }
 
@@ -2979,30 +2960,35 @@ async fn try_reset_git_head(
 /// templates.
 struct WorkspaceReporter<'a> {
     env: &'a WorkspaceCommandEnvironment,
-    commit_summary_template_text: &'a str,
 }
 
 impl WorkspaceReporter<'_> {
     fn commit_summary_template<'b>(
         &'b self,
+        ui: &Ui,
         repo: &'b dyn Repo,
         id_prefix_context: &'b IdPrefixContext,
-    ) -> TemplateRenderer<'b, Commit> {
+    ) -> Result<TemplateRenderer<'b, Commit>, CommandError> {
         let language = self.env.commit_template_language(repo, id_prefix_context);
-        self.env
-            .reparse_valid_template(&language, self.commit_summary_template_text)
-            .labeled(["commit"])
+        let template = self
+            .env
+            .parse_template(ui, &language, &self.env.commit_summary_template_text)?
+            .labeled(["commit"]);
+        Ok(template)
     }
 
     fn short_change_id_template<'b>(
         &'b self,
+        ui: &Ui,
         repo: &'b dyn Repo,
         id_prefix_context: &'b IdPrefixContext,
-    ) -> TemplateRenderer<'b, Commit> {
+    ) -> Result<TemplateRenderer<'b, Commit>, CommandError> {
         let language = self.env.commit_template_language(repo, id_prefix_context);
-        self.env
-            .reparse_valid_template(&language, SHORT_CHANGE_ID_TEMPLATE_TEXT)
-            .labeled(["commit"])
+        let template = self
+            .env
+            .parse_template(ui, &language, SHORT_CHANGE_ID_TEMPLATE_TEXT)?
+            .labeled(["commit"]);
+        Ok(template)
     }
 
     async fn print_updated_working_copy_stats(
@@ -3017,7 +3003,7 @@ impl WorkspaceReporter<'_> {
         if Some(new_commit) != maybe_old_commit
             && let Some(mut formatter) = ui.status_formatter()
         {
-            let template = self.commit_summary_template(repo, id_prefix_context);
+            let template = self.commit_summary_template(ui, repo, id_prefix_context)?;
             write!(formatter, "Working copy  (@) now at: ")?;
             template.format(new_commit, formatter.as_mut())?;
             writeln!(formatter)?;
@@ -3138,7 +3124,7 @@ impl WorkspaceReporter<'_> {
             writeln!(fmt, "New conflicts appeared in {num_conflicted} commits:")?;
             print_updated_commits(
                 fmt.as_mut(),
-                &self.commit_summary_template(new_repo, id_prefix_context),
+                &self.commit_summary_template(ui, new_repo, id_prefix_context)?,
                 new_conflicts_by_change_id.values().flatten().copied(),
             )?;
         }
@@ -3161,6 +3147,7 @@ impl WorkspaceReporter<'_> {
             }
 
             self.report_repo_conflicts(
+                ui,
                 fmt.as_mut(),
                 new_repo,
                 id_prefix_context,
@@ -3177,6 +3164,7 @@ impl WorkspaceReporter<'_> {
 
     async fn report_repo_conflicts(
         &self,
+        ui: &Ui,
         fmt: &mut dyn Formatter,
         repo: &ReadonlyRepo,
         id_prefix_context: &IdPrefixContext,
@@ -3221,7 +3209,7 @@ impl WorkspaceReporter<'_> {
             "}
         };
         write!(fmt.labeled("hint").with_heading("Hint: "), "{instruction}")?;
-        let format_short_change_id = self.short_change_id_template(repo, id_prefix_context);
+        let format_short_change_id = self.short_change_id_template(ui, repo, id_prefix_context)?;
         {
             let mut fmt = fmt.labeled("hint");
             for commit in &root_conflict_commits {
@@ -3321,7 +3309,7 @@ impl WorkspaceCommandTransaction<'_> {
         let language = self.commit_template_language();
         self.helper
             .env
-            .reparse_valid_template(&language, &self.helper.commit_summary_template_text)
+            .reparse_valid_template(&language, &self.helper.env.commit_summary_template_text)
             .labeled(["commit"])
     }
 
