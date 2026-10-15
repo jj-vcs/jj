@@ -52,6 +52,7 @@ use jj_lib::working_copy::SnapshotError;
 use jj_lib::working_copy::SnapshotOptions;
 use jj_lib::working_copy::SnapshotProgress;
 use jj_lib::working_copy::WorkingCopyStateError;
+use jj_lib::workspace::RecoverWorkspaceError;
 use thiserror::Error;
 
 use crate::workspace_env::WorkspaceEnvironment;
@@ -232,6 +233,23 @@ pub enum RunnerEvent {
         missing_name: bool,
         /// Whether `user.email` is missing.
         missing_email: bool,
+    },
+    /// Recovery was requested for the working copy, but it wasn't stale (either
+    /// it was already up to date, or it was updated before being locked).
+    WorkingCopyNotStale,
+    /// The stale working copy was updated to `new_commit`.
+    StaleWorkingCopyUpdated {
+        /// The new working-copy commit.
+        new_commit: Commit,
+    },
+    /// The operation the working copy was last updated at couldn't be found, so
+    /// a recovery commit will be created.
+    WorkingCopyOperationNotFound(OpStoreError),
+    /// A recovery commit with the contents of the working copy was created and
+    /// checked out.
+    RecoveryCommitCreated {
+        /// The recovery commit.
+        commit: Commit,
     },
     /// The working copy contains `.jjconflict*` files, which are used to
     /// represent conflicts in Git commits. This likely means that a conflicted
@@ -424,6 +442,9 @@ pub enum RunnerError {
     /// Error resetting the working-copy state.
     #[error(transparent)]
     Reset(#[from] ResetError),
+    /// Error creating a recovery commit.
+    #[error(transparent)]
+    RecoverWorkspace(#[from] RecoverWorkspaceError),
     /// Error committing a transaction.
     #[error(transparent)]
     TransactionCommit(#[from] TransactionCommitError),
