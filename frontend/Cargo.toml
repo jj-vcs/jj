@@ -21,6 +21,7 @@ include = [
 
 [dependencies]
 async-trait = { workspace = true }
+futures = { workspace = true }
 gix = { workspace = true, optional = true }
 jiff = { workspace = true }
 jj-lib = { workspace = true }

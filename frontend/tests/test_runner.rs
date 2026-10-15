@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use jj_frontend::config_util;
+use jj_frontend::runner::RunnerError;
 use jj_frontend::runner::RunnerEvent;
 use jj_frontend::runner::RunnerEventHandler;
 use jj_frontend::runner::RunnerOptions;
@@ -29,10 +30,12 @@ use jj_frontend::workspace_env::WorkspaceEnvironment;
 use jj_frontend::workspace_env::WorkspaceEnvironmentDiagnostics;
 use jj_lib::config::ConfigLayer;
 use jj_lib::config::ConfigSource;
+use jj_lib::repo::Repo as _;
 use jj_lib::repo_path::RepoPath;
 use jj_lib::revset::RevsetExtensions;
 use jj_lib::working_copy::SnapshotProgress;
 use pollster::FutureExt as _;
+use testutils::TestEnvironment;
 use testutils::TestWorkspace;
 
 /// Records the names of reported events, like a GUI might collect them for
@@ -63,13 +66,20 @@ impl RecordingEventHandler {
     }
 }
 
-#[test]
-fn test_snapshot_and_finish_transaction_without_cli() {
+/// Loads the workspace like a GUI would, using only the default config from
+/// `jj-lib` and `jj-frontend` plus `user_config`. Returns the test environment
+/// (which must be kept alive), the runner, and the snapshot config.
+fn load_runner(
+    event_handler: &mut RecordingEventHandler,
+    user_config: &str,
+    options: RunnerOptions,
+) -> (TestEnvironment, WorkspaceOperationRunner, SnapshotConfig) {
     let mut config = testutils::base_user_config();
     config.extend_layers(config_util::default_config_layers());
+    config.add_layer(ConfigLayer::parse(ConfigSource::User, user_config).unwrap());
     let settings = testutils::user_settings_from_config(config);
     let TestWorkspace {
-        env: _test_env,
+        env: test_env,
         workspace,
         ..
     } = TestWorkspace::init_with_settings(&settings);
@@ -102,22 +112,28 @@ fn test_snapshot_and_finish_transaction_without_cli() {
     .unwrap();
     assert!(snapshot_diagnostics.auto_track.is_empty());
     assert!(snapshot_diagnostics.remote_settings.is_empty());
-    let options = RunnerOptions {
+    let runner =
+        WorkspaceOperationRunner::load_at_head(event_handler, workspace, Arc::new(env), options)
+            .block_on()
+            .unwrap();
+    (test_env, runner, snapshot_config)
+}
+
+fn test_options() -> RunnerOptions {
+    RunnerOptions {
         ignore_working_copy: false,
         integrate_operation: true,
         ignore_immutable: false,
         transaction_attributes: vec![("client".to_owned(), "test".to_owned())],
-    };
+    }
+}
 
+#[test]
+fn test_snapshot_and_finish_transaction_without_cli() {
     let mut event_handler = RecordingEventHandler::default();
-    let mut runner = WorkspaceOperationRunner::load_at_head(
-        &mut event_handler,
-        workspace,
-        Arc::new(env),
-        options,
-    )
-    .block_on()
-    .unwrap();
+    let (_test_env, mut runner, snapshot_config) =
+        load_runner(&mut event_handler, "", test_options());
+    let workspace_root = runner.workspace_root().to_owned();
     assert!(event_handler.take().is_empty());
 
     // Snapshot a new file
@@ -206,5 +222,69 @@ fn test_snapshot_config_load_auto_track_errors() {
     assert_matches!(
         load("snapshot.auto-track = 'bad('").err(),
         Some(SnapshotConfigError::InvalidAutoTrack(_))
+    );
+}
+
+#[test]
+fn test_check_rewritable() {
+    let mut event_handler = RecordingEventHandler::default();
+    let (_test_env, runner, _) = load_runner(&mut event_handler, "", test_options());
+    let root_commit_id = runner.repo().store().root_commit_id().clone();
+    let wc_commit_id = runner.get_wc_commit_id().unwrap().clone();
+
+    // With the default config, only the root commit is immutable since there's
+    // no trunk() bookmark.
+    assert_matches!(
+        runner.check_rewritable([&root_commit_id]).block_on(),
+        Err(RunnerError::RootCommitImmutable { commit_id }) if commit_id == root_commit_id
+    );
+    runner.check_rewritable([&wc_commit_id]).block_on().unwrap();
+
+    // `num_immutable` includes immutable descendants of the commit being
+    // rewritten, and excludes mutable ones.
+    let user_config = r#"revset-aliases.'immutable_heads()' = '@-'"#;
+    let (_test_env, mut runner, _) = load_runner(&mut event_handler, user_config, test_options());
+    let first = runner.get_wc_commit().block_on().unwrap().unwrap();
+    let mut tx = runner.start_transaction();
+    let second = tx
+        .repo_mut()
+        .check_out(runner.workspace_name().to_owned(), &first)
+        .block_on()
+        .unwrap();
+    let third = tx
+        .repo_mut()
+        .check_out(runner.workspace_name().to_owned(), &second)
+        .block_on()
+        .unwrap();
+    runner
+        .finish_transaction(&mut event_handler, tx, "create stack")
+        .block_on()
+        .unwrap();
+    assert_matches!(
+        runner.check_rewritable([first.id()]).block_on(),
+        Err(RunnerError::ImmutableCommit { commit_id, num_immutable: (2, Some(2)) })
+            if &commit_id == first.id()
+    );
+    assert_matches!(
+        runner.check_rewritable([second.id()]).block_on(),
+        Err(RunnerError::ImmutableCommit { commit_id, num_immutable: (1, Some(1)) })
+            if &commit_id == second.id()
+    );
+    runner.check_rewritable([third.id()]).block_on().unwrap();
+
+    // Immutable commits can be rewritten with `ignore_immutable`, but the root
+    // commit can't.
+    let user_config = r#"revset-aliases.'immutable_heads()' = '@'"#;
+    let options = RunnerOptions {
+        ignore_immutable: true,
+        ..test_options()
+    };
+    let (_test_env, runner, _) = load_runner(&mut event_handler, user_config, options);
+    let root_commit_id = runner.repo().store().root_commit_id().clone();
+    let wc_commit_id = runner.get_wc_commit_id().unwrap().clone();
+    runner.check_rewritable([&wc_commit_id]).block_on().unwrap();
+    assert_matches!(
+        runner.check_rewritable([&root_commit_id]).block_on(),
+        Err(RunnerError::RootCommitImmutable { .. })
     );
 }
