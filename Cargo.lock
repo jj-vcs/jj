@@ -2832,6 +2832,7 @@ version = "0.48.0"
 dependencies = [
  "async-trait",
  "etcetera",
+ "futures 0.3.34",
  "gix",
  "itertools 0.15.0",
  "jiff",

@@ -21,14 +21,15 @@ include = [
 [dependencies]
 async-trait = { workspace = true }
 etcetera = { workspace = true, optional = true }
+futures = { workspace = true }
 gix = { workspace = true, optional = true }
+itertools = { workspace = true }
 jiff = { workspace = true }
 jj-lib = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-itertools = { workspace = true }
 pollster = { workspace = true }
 testutils = { workspace = true }
 
