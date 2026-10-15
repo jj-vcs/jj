@@ -15,7 +15,8 @@ keywords.workspace = true
 
 include = [
   "/LICENSE",
-  "/src/"
+  "/src/",
+  "/tests/",
 ]
 
 [dependencies]

@@ -504,8 +504,6 @@ impl WorkspaceOperationRunner {
     /// Loads the repo for `workspace` at the head operation. If there are
     /// concurrent operations, they're merged and published even if
     /// [`RunnerOptions::integrate_operation`] is false.
-    ///
-    /// Panics if the `trunk()` revset alias isn't defined in `env`.
     pub async fn load_at_head(
         event_handler: &mut dyn RunnerEventHandler,
         workspace: Workspace,
@@ -534,11 +532,9 @@ impl WorkspaceOperationRunner {
     }
 
     /// Creates a runner like [`Self::new()`], but first checks that the
-    /// `trunk()` revset alias can be resolved in `repo`. If it can't, it's
-    /// temporarily set to `root()` so revsets that use it can still be
-    /// evaluated.
-    ///
-    /// Panics if the `trunk()` revset alias isn't defined in `env`.
+    /// `trunk()` revset alias, if defined, can be resolved in `repo`. If it
+    /// can't, it's temporarily set to `root()` so revsets that use it can
+    /// still be evaluated.
     pub async fn load_at(
         event_handler: &mut dyn RunnerEventHandler,
         workspace: Workspace,
@@ -1935,6 +1931,50 @@ mod tests {
             .get_function("trunk", 0)
             .unwrap();
         assert_eq!(trunk_definition, "root()");
+    }
+
+    #[test]
+    fn test_load_at_undefined_trunk() {
+        let mut config = testutils::base_user_config();
+        config.add_layer(ConfigLayer::parse(ConfigSource::Default, "revsets.log = '@'").unwrap());
+        let settings = testutils::user_settings_from_config(config);
+        let testutils::TestWorkspace {
+            env: _test_env,
+            workspace,
+            repo,
+        } = testutils::TestWorkspace::init_with_settings(&settings);
+        let mut revset_aliases_map = RevsetAliasesMap::new();
+        revset_aliases_map
+            .insert("immutable_heads()", "none()", None)
+            .unwrap();
+        let env = WorkspaceEnvironment::new(
+            &mut WorkspaceEnvironmentDiagnostics::new(),
+            &workspace,
+            workspace.workspace_root(),
+            Arc::new(RevsetExtensions::default()),
+            FilesetAliasesMap::new(),
+            revset_aliases_map,
+        )
+        .unwrap();
+        let mut event_handler = RecordingEventHandler::default();
+        let runner = WorkspaceOperationRunner::load_at(
+            &mut event_handler,
+            workspace,
+            repo,
+            Arc::new(env),
+            test_runner_options(),
+            true,
+        )
+        .block_on()
+        .unwrap();
+        assert!(event_handler.0.is_empty(), "events: {:?}", event_handler.0);
+        assert!(
+            runner
+                .env()
+                .revset_aliases_map()
+                .get_function("trunk", 0)
+                .is_none()
+        );
     }
 
     #[test]
