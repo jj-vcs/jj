@@ -20,6 +20,7 @@ include = [
 
 [dependencies]
 async-trait = { workspace = true }
+gix = { workspace = true, optional = true }
 jiff = { workspace = true }
 jj-lib = { workspace = true }
 thiserror = { workspace = true }
@@ -32,7 +33,7 @@ testutils = { workspace = true }
 
 [features]
 default = []
-git = ["jj-lib/git"]
+git = ["jj-lib/git", "dep:gix"]
 
 [lints]
 workspace = true

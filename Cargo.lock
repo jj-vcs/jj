@@ -2832,6 +2832,7 @@ name = "jj-frontend"
 version = "0.48.0"
 dependencies = [
  "async-trait",
+ "gix",
  "itertools 0.16.0",
  "jiff",
  "jj-lib",

@@ -24,6 +24,7 @@ use itertools::Itertools as _;
 use jj_frontend::runner::RunnerError;
 use jj_frontend::runner::StaleWorkingCopyError;
 use jj_frontend::runner::WorkingCopyNotWritableReason;
+use jj_frontend::workspace_env::AutoTrackError;
 use jj_frontend::workspace_env::WorkspaceEnvironmentError;
 use jj_lib::absorb::AbsorbError;
 use jj_lib::backend::BackendError;
@@ -264,6 +265,15 @@ impl From<WorkspaceEnvironmentError> for CommandError {
             | WorkspaceEnvironmentError::InvalidShortPrefixes(_) => config_error(err),
             #[cfg(feature = "git")]
             WorkspaceEnvironmentError::GitRepoAtWorkdir(err) => err.into(),
+        }
+    }
+}
+
+impl From<AutoTrackError> for CommandError {
+    fn from(err: AutoTrackError) -> Self {
+        match err {
+            AutoTrackError::Config(err) => err.into(),
+            AutoTrackError::Parse(err) => err.into(),
         }
     }
 }
