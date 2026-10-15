@@ -430,8 +430,8 @@ methods.)
 
 Try to wrap lines and comments to 80 columns. We don't have a formatter yet.
 
-For TOML that gets compiled into the binary (in `config/src/config` and
-`cli/src/config`):
+For TOML that gets compiled into the binary (in `config/src/config`,
+`frontend/src/config`, and `cli/src/config`):
 
 - For `[revsets]` and `[templates]`, prefer to delegate to a function alias
   (named `builtin_...`) if the definition is a little longer or more complex.

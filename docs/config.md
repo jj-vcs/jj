@@ -9,8 +9,9 @@ These are the config settings available to jj/Jujutsu.
 `jj` loads several types of config settings:
 
 - The built-in settings. These cannot be edited. They can be viewed in the
-  [`config/src/config/`][lib config dir] and [`cli/src/config/`][config dir]
-  directories in `jj`'s source repo.
+  [`config/src/config/`][lib config dir],
+  [`frontend/src/config/`][frontend config dir], and
+  [`cli/src/config/`][config dir] directories in `jj`'s source repo.
 
 - The user settings. These can be edited with `jj config edit --user`. User
   settings are located in [the user config files], which can be found with
@@ -47,6 +48,7 @@ The first thing to remember is that the value of a setting (the part to the
 right of the `=` sign) should be surrounded in quotes if it's a string.
 
 [config dir]: https://github.com/jj-vcs/jj/blob/main/cli/src/config/
+[frontend config dir]: https://github.com/jj-vcs/jj/blob/main/frontend/src/config/
 [lib config dir]: https://github.com/jj-vcs/jj/blob/main/config/src/config/
 [JSON Schema Support]: #json-schema-support
 [specified on the command-line]: #specifying-config-on-the-command-line
