@@ -25,6 +25,11 @@ jj-lib = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
+[dev-dependencies]
+itertools = { workspace = true }
+pollster = { workspace = true }
+testutils = { workspace = true }
+
 [features]
 default = []
 git = ["jj-lib/git"]
