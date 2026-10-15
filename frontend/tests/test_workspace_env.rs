@@ -47,3 +47,52 @@ fn test_load_without_default_config() {
         Err(WorkspaceEnvironmentError::ImmutableHeadsNotDefined)
     );
 }
+
+#[cfg(feature = "git")]
+#[test]
+fn test_base_ignores_uses_settings_home_dir() {
+    use jj_lib::repo_path::RepoPath;
+    use jj_lib::settings::UserSettings;
+
+    let home_dir = testutils::new_temp_dir();
+    let git_config_dir = home_dir.path().join(".config").join("git");
+    std::fs::create_dir_all(&git_config_dir).unwrap();
+    std::fs::write(git_config_dir.join("ignore"), "ignored\n").unwrap();
+
+    let load_env = |home_dir| {
+        let mut config = testutils::base_user_config();
+        config.extend_layers(config_util::default_config_layers());
+        let settings = UserSettings::from_config_and_home_dir(config, home_dir).unwrap();
+        let test_workspace = TestWorkspace::init_with_settings(&settings);
+        let workspace = &test_workspace.workspace;
+        let mut warnings = vec![];
+        let fileset_aliases =
+            config_util::load_fileset_aliases(&mut warnings, settings.config()).unwrap();
+        let revset_aliases =
+            config_util::load_revset_aliases(&mut warnings, settings.config()).unwrap();
+        assert!(warnings.is_empty());
+        let env = WorkspaceEnvironment::new(
+            &mut WorkspaceEnvironmentDiagnostics::new(),
+            workspace,
+            workspace.workspace_root(),
+            Arc::new(RevsetExtensions::default()),
+            fileset_aliases,
+            revset_aliases,
+        )
+        .unwrap();
+        (test_workspace, env)
+    };
+
+    let ignored_path = RepoPath::from_internal_string("ignored").unwrap();
+    let (test_workspace, env) = load_env(Some(home_dir.path().to_owned()));
+    let ignores = env
+        .base_ignores(test_workspace.workspace.repo_loader().store())
+        .unwrap();
+    assert!(ignores.matches_file(ignored_path));
+
+    let (test_workspace, env) = load_env(None);
+    let ignores = env
+        .base_ignores(test_workspace.workspace.repo_loader().store())
+        .unwrap();
+    assert!(!ignores.matches_file(ignored_path));
+}
