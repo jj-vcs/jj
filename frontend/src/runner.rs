@@ -502,8 +502,6 @@ impl WorkspaceOperationRunner {
     /// Loads the repo for `workspace` at the head operation. If there are
     /// concurrent operations, they're merged and published even if
     /// [`RunnerOptions::integrate_operation`] is false.
-    ///
-    /// Panics if the `trunk()` revset alias isn't defined in `env`.
     pub async fn load_at_head(
         event_handler: &mut dyn RunnerEventHandler,
         workspace: Workspace,
@@ -535,8 +533,6 @@ impl WorkspaceOperationRunner {
     /// `trunk()` revset alias can be resolved in `repo`. If it can't, it's
     /// temporarily set to `root()` so revsets that use it can still be
     /// evaluated.
-    ///
-    /// Panics if the `trunk()` revset alias isn't defined in `env`.
     pub async fn load_at(
         event_handler: &mut dyn RunnerEventHandler,
         workspace: Workspace,
