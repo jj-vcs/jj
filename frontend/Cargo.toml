@@ -20,13 +20,16 @@ include = [
 
 [dependencies]
 async-trait = { workspace = true }
+bstr = { workspace = true }
 dunce = { workspace = true }
 etcetera = { workspace = true }
 futures = { workspace = true }
 gix = { workspace = true, optional = true }
+indoc = { workspace = true }
 itertools = { workspace = true }
 jiff = { workspace = true }
 jj-lib = { workspace = true }
+maplit = { workspace = true }
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 regex = { workspace = true }
@@ -38,8 +41,7 @@ tracing = { workspace = true }
 whoami = { workspace = true }
 
 [dev-dependencies]
-indoc = { workspace = true }
-maplit = { workspace = true }
+insta = { workspace = true }
 pollster = { workspace = true }
 test-case = { workspace = true }
 testutils = { workspace = true }
