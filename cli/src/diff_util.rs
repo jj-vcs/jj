@@ -24,6 +24,7 @@ use std::ops::Range;
 use std::path;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process::ExitStatus;
 use std::sync::Arc;
 
 use bstr::BStr;
@@ -570,14 +571,16 @@ impl<'a> DiffRenderer<'a> {
                         }
                         DiffToolMode::Dir => {
                             let mut writer = formatter.raw()?;
+                            let stderr = ui.stderr_for_child().map_err(DiffRenderError::Io)?;
                             generate_diff(
-                                ui,
                                 writer.as_mut(),
+                                stderr,
                                 trees,
                                 matcher,
                                 tool,
                                 self.materialize_options.marker_style,
                                 width,
+                                &mut |exit_status| warn_unexpected_exit_status(ui, exit_status),
                             )
                             .await
                             .map_err(DiffRenderError::DiffGenerate)
@@ -1767,10 +1770,26 @@ pub async fn show_file_by_file_diff(
         };
 
         let mut writer = formatter.raw()?;
-        invoke_external_diff(ui, writer.as_mut(), tool, temp_dir.path(), &patterns)
-            .map_err(DiffRenderError::DiffGenerate)?;
+        let stderr = ui.stderr_for_child().map_err(DiffRenderError::Io)?;
+        invoke_external_diff(
+            writer.as_mut(),
+            stderr,
+            tool,
+            temp_dir.path(),
+            &patterns,
+            &mut |exit_status| warn_unexpected_exit_status(ui, exit_status),
+        )
+        .map_err(DiffRenderError::DiffGenerate)?;
     }
     Ok::<(), DiffRenderError>(())
+}
+
+fn warn_unexpected_exit_status(ui: &Ui, exit_status: ExitStatus) {
+    writeln!(
+        ui.warning_default(),
+        "Tool exited with {exit_status} (run with --debug to see the exact invocation).",
+    )
+    .ok();
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
