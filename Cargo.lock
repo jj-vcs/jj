@@ -2831,6 +2831,7 @@ name = "jj-frontend"
 version = "0.48.0"
 dependencies = [
  "async-trait",
+ "dunce",
  "etcetera",
  "futures 0.3.34",
  "gix",
@@ -2838,9 +2839,14 @@ dependencies = [
  "jiff",
  "jj-lib",
  "pollster",
+ "rand 0.10.4",
+ "rand_chacha",
+ "tempfile",
+ "test-case",
  "testutils",
  "thiserror 2.0.21",
  "tracing",
+ "whoami",
 ]
 
 [[package]]
