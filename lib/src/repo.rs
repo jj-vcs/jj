@@ -29,6 +29,7 @@ use futures::TryStreamExt as _;
 use futures::future::try_join_all;
 use futures::stream;
 use itertools::Itertools as _;
+
 use jj_config::settings::UserSettings;
 use jj_core::backend::BackendError;
 use jj_core::backend::BackendResult;
@@ -84,6 +85,7 @@ use jj_core::store::Store;
 use jj_core::view::RenameWorkspaceError;
 use jj_core::view::View;
 use jj_core::workspace_store::WorkspaceStore;
+use jj_core::workspace_store::WorkspaceType;
 use jj_default_index::DefaultMutableIndex;
 use once_cell::sync::OnceCell;
 use thiserror::Error;
@@ -152,6 +154,20 @@ pub trait Repo {
         &self,
         target_id_bytes: &ChangeId,
     ) -> IndexResult<usize>;
+}
+
+/// The context in which an operation is running.
+#[derive(Debug, Clone)]
+pub enum OpContext {
+    /// The operation is running outside of any workspace
+    Repo,
+    /// The operation is running  in a workspace
+    Workspace {
+	/// The name of the workspace
+        name: WorkspaceNameBuf,
+	/// The type of the workspace
+        workspace_type: WorkspaceType,
+    },
 }
 
 /// A repo at a specific operation. Cannot be modified directly; use
