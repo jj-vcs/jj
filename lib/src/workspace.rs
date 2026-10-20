@@ -35,6 +35,7 @@ use jj_core::ref_name::WorkspaceName;
 use jj_core::ref_name::WorkspaceNameBuf;
 use jj_core::signing::Signer;
 use jj_core::workspace_store::WorkspaceStoreError;
+use jj_core::workspace_store::WorkspaceType;
 #[cfg(feature = "git")]
 use jj_git_backend::git_backend::GitBackend;
 #[cfg(feature = "git")]
@@ -381,9 +382,11 @@ impl Workspace {
             let repo_loader = repo.loader().clone();
             let repo_dir = file_util::canonicalize(&repo_dir).context(&repo_dir)?;
             let workspace = Self::new(workspace_root, repo_dir, working_copy, repo_loader)?;
-            repo.loader()
-                .workspace_store()
-                .add(workspace.workspace_name(), workspace.workspace_root())?;
+            let _unused = repo.loader().workspace_store().add(
+                workspace.workspace_name(),
+                workspace.workspace_root(),
+                WorkspaceType::Regular,
+            )?;
             Ok((workspace, repo))
         }
         .await
@@ -456,7 +459,11 @@ impl Workspace {
             working_copy,
             repo.loader().clone(),
         )?;
-        workspace_store.add(workspace.workspace_name(), workspace.workspace_root())?;
+        let _unused = workspace_store.add(
+            workspace.workspace_name(),
+            workspace.workspace_root(),
+            WorkspaceType::Regular,
+        )?;
         Ok((workspace, repo))
     }
 
