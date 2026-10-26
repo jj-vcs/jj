@@ -15,6 +15,7 @@
 use std::assert_matches;
 use std::thread;
 
+use jj_core::backend::CopyId;
 use jj_core::ref_name::WorkspaceName;
 use jj_core::ref_name::WorkspaceNameBuf;
 use jj_lib::default_backend_factories::default_working_copy_factory;
@@ -29,6 +30,7 @@ use testutils::TestEnvironment;
 use testutils::TestResult;
 use testutils::TestWorkspace;
 use testutils::create_tree;
+use testutils::create_tree_with;
 use testutils::empty_snapshot_options;
 use testutils::repo_path;
 
@@ -149,14 +151,13 @@ fn test_adopt_additional_workspace() -> TestResult {
         .locked_wc()
         .snapshot(&empty_snapshot_options())
         .block_on()?;
-    let expected_tree = create_tree(
-        &repo,
-        &[
-            (unchanged_path, "a\n"),
-            (modified_path, "changed\n"),
-            (added_path, "c\n"),
-        ],
-    );
+    let expected_tree = create_tree_with(&repo, |builder| {
+        builder.file(unchanged_path, "a\n");
+        builder.file(modified_path, "changed\n");
+        builder
+            .file(added_path, "c\n")
+            .copy_id(CopyId::placeholder());
+    });
     assert_eq!(snapshot_tree.tree_ids(), expected_tree.tree_ids());
     Ok(())
 }

@@ -804,14 +804,13 @@ fn test_adopt() -> TestResult {
 
     // The snapshot records the differences between the commit and the disk
     let new_tree = test_workspace.snapshot()?;
-    let expected_tree = create_tree(
-        &test_workspace.repo,
-        &[
-            (unchanged_path, "unchanged"),
-            (modified_path, "new"),
-            (added_path, "added"),
-        ],
-    );
+    let expected_tree = create_tree_with(&test_workspace.repo, |builder| {
+        builder.file(unchanged_path, "unchanged");
+        builder.file(modified_path, "new");
+        builder
+            .file(added_path, "added")
+            .copy_id(CopyId::placeholder());
+    });
     assert_tree_eq!(new_tree, expected_tree);
     Ok(())
 }
