@@ -22,6 +22,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures::future::try_join_all;
 use itertools::Itertools as _;
+use jj_core::ref_name::WorkspaceName;
+use jj_core::ref_name::WorkspaceNameBuf;
+use jj_core::workspace_store::WorkspaceStore;
+use jj_core::workspace_store::WorkspaceStoreError;
+use jj_core::workspace_store::WorkspaceType;
 use thiserror::Error;
 
 use crate::backend::WorkspaceId;
@@ -52,6 +57,20 @@ pub enum OpHeadsStoreError {
 
 /// Lock on an [`OpHeadsStore`], held until dropped.
 pub trait OpHeadsStoreLock {}
+
+/// The context in which an operation is running.
+#[derive(Debug, Clone)]
+pub enum OpContext {
+    /// The operation is running outside of any workspace
+    Repo,
+    /// The operation is running  in a workspace
+    Workspace {
+	/// The name of the workspace
+        name: WorkspaceNameBuf,
+	/// The type of the workspace
+        workspace_type: WorkspaceType,
+    },
+}
 
 /// The scope of OpHeads.
 #[derive(Debug, Clone)]
@@ -198,4 +217,35 @@ where
         .update_op_heads(op_heads_key, &old_op_heads, new_op.id())
         .await?;
     Ok(new_op)
+}
+
+/// Returns the key to manipulate op heads for a given (optional) workspace. If no workspace is given the key will refer to the repo-wide op heads.
+pub fn get_op_heads_key(
+    workspace_store: &Arc<dyn WorkspaceStore>,
+    workspace_name: Option<&WorkspaceName>,
+) -> Result<OpHeadsKey, WorkspaceStoreError> {
+    if let Some(workspace_name) = workspace_name
+        && let Some(workspace_metadata) =
+            workspace_store.get_workspace_metadata_by_workspace_name(workspace_name)?
+        && workspace_metadata.workspace_type() == WorkspaceType::Independent
+        && let Some(workspace_id) = workspace_metadata.workspace_id()
+    {
+        Ok(OpHeadsKey::Workspace(workspace_id))
+    } else {
+        Ok(OpHeadsKey::Repo)
+    }
+}
+
+/// Returns the key to manipulate op heads for a given operation context.
+pub fn get_op_heads_key_for_opcontext(
+    workspace_store: &Arc<dyn WorkspaceStore>,
+    op_context: &OpContext,
+) -> Result<OpHeadsKey, WorkspaceStoreError> {
+    match op_context {
+        OpContext::Repo => Ok(OpHeadsKey::Repo),
+        OpContext::Workspace {
+            name,
+            workspace_type: _,
+        } => get_op_heads_key(workspace_store, Some(name)),
+    }
 }
