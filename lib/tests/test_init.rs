@@ -18,6 +18,7 @@ use std::path::PathBuf;
 
 use jj_config::config::StackedConfig;
 use jj_core::ref_name::WorkspaceName;
+use jj_core::workspace_store::WorkspaceType;
 use jj_git_backend::git_backend::GitBackend;
 use jj_lib::repo::Repo as _;
 use jj_lib::workspace::Workspace;
@@ -41,8 +42,13 @@ fn test_init_local() -> TestResult {
     let settings = testutils::user_settings();
     let temp_dir = testutils::new_temp_dir();
     let (canonical, uncanonical) = canonicalize(temp_dir.path());
-    let (workspace, repo) =
-        Workspace::init_simple(&settings, &uncanonical, WorkspaceName::DEFAULT).block_on()?;
+    let (workspace, repo) = Workspace::init_simple(
+        &settings,
+        &uncanonical,
+        WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
+    )
+    .block_on()?;
     assert!(repo.store().backend_impl::<GitBackend>().is_none());
     assert_eq!(workspace.workspace_root(), &canonical);
 
@@ -58,9 +64,14 @@ fn test_init_internal_git(object_hash: gix::hash::Kind) -> TestResult {
     let settings = testutils::user_settings();
     let temp_dir = testutils::new_temp_dir();
     let (canonical, uncanonical) = canonicalize(temp_dir.path());
-    let (workspace, repo) =
-        Workspace::init_internal_git(&settings, &uncanonical, WorkspaceName::DEFAULT, object_hash)
-            .block_on()?;
+    let (workspace, repo) = Workspace::init_internal_git(
+        &settings,
+        &uncanonical,
+        WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
+        object_hash,
+    )
+    .block_on()?;
     let git_backend: &GitBackend = repo.store().backend_impl().unwrap();
     let repo_path = canonical.join(".jj").join("repo");
     assert_eq!(workspace.workspace_root(), &canonical);
@@ -86,9 +97,14 @@ fn test_init_colocated_git(object_hash: gix::hash::Kind) -> TestResult {
     let settings = testutils::user_settings();
     let temp_dir = testutils::new_temp_dir();
     let (canonical, uncanonical) = canonicalize(temp_dir.path());
-    let (workspace, repo) =
-        Workspace::init_colocated_git(&settings, &uncanonical, WorkspaceName::DEFAULT, object_hash)
-            .block_on()?;
+    let (workspace, repo) = Workspace::init_colocated_git(
+        &settings,
+        &uncanonical,
+        WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
+        object_hash,
+    )
+    .block_on()?;
     let git_backend: &GitBackend = repo.store().backend_impl().unwrap();
     let repo_path = canonical.join(".jj").join("repo");
     assert_eq!(workspace.workspace_root(), &canonical);
@@ -117,6 +133,7 @@ fn test_init_external_git() -> TestResult {
         &settings,
         &uncanonical.join("jj"),
         WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
         &git_repo_path.join(".git"),
     )
     .block_on()?;
@@ -218,6 +235,7 @@ fn test_init_load_non_utf8_path() -> TestResult {
         &settings,
         &workspace_root,
         WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
         &git_repo_path.join(".git"),
     )
     .block_on()?;

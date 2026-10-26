@@ -56,6 +56,7 @@ use jj_core::ref_name::RemoteRefSymbol;
 use jj_core::ref_name::WorkspaceName;
 use jj_core::str_util::StringExpression;
 use jj_core::str_util::StringMatcher;
+use jj_core::workspace_store::WorkspaceType;
 use jj_git_backend::git_backend::GitBackend;
 use jj_lib::commit_builder::CommitBuilder;
 use jj_lib::default_backend_factories::default_store_initializers;
@@ -2625,6 +2626,7 @@ fn test_import_export_head_bare_and_worktree() -> TestResult {
         repo,
         &*default_working_copy_factory(),
         "wt".into(),
+        WorkspaceType::Regular,
         None,
     )
     .block_on()?;
@@ -4448,6 +4450,7 @@ fn test_update_intent_to_add_drops_stale_cache_tree() -> TestResult {
         &settings,
         &workspace_root,
         WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
         &workspace_root.join(".git"),
     )
     .block_on()?;
@@ -7091,6 +7094,8 @@ fn test_bulk_update_extra_on_import_refs() -> TestResult {
 fn test_rewrite_imported_commit() -> TestResult {
     let test_repo = TestRepo::init_with_backend_and_settings(
         TestRepoBackend::Git,
+        WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
         &user_settings_without_change_id(),
     );
     let repo = &test_repo.repo;

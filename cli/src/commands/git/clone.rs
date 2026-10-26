@@ -19,6 +19,7 @@ use std::num::NonZeroU32;
 use std::path::Path;
 
 use itertools::Itertools as _;
+use jj_core::workspace_store::WorkspaceType;
 use jj_lib::file_util;
 use jj_lib::git;
 use jj_lib::git::GitFetch;
@@ -234,6 +235,7 @@ pub async fn cmd_git_clone(
             &settings,
             &canonical_wc_path,
             WorkspaceName::DEFAULT,
+            WorkspaceType::Regular,
             colocate,
             object_hash.into(),
         )
@@ -365,19 +367,35 @@ fn is_object_format_mismatch(err: &CommandError) -> bool {
     fetch_err.is_some_and(GitFetchError::is_object_format_mismatch)
 }
 
+#[expect(clippy::too_many_arguments)]
 async fn init_workspace(
     ui: &Ui,
     command: &CommandHelper,
     settings: &UserSettings,
     wc_path: &Path,
     workspace_name: &WorkspaceName,
+    workspace_type: WorkspaceType,
     colocate: bool,
     object_hash: gix::hash::Kind,
 ) -> Result<WorkspaceCommandHelper, CommandError> {
     let (workspace, repo) = if colocate {
-        Workspace::init_colocated_git(settings, wc_path, workspace_name, object_hash).await?
+        Workspace::init_colocated_git(
+            settings,
+            wc_path,
+            workspace_name,
+            workspace_type,
+            object_hash,
+        )
+        .await?
     } else {
-        Workspace::init_internal_git(settings, wc_path, workspace_name, object_hash).await?
+        Workspace::init_internal_git(
+            settings,
+            wc_path,
+            workspace_name,
+            workspace_type,
+            object_hash,
+        )
+        .await?
     };
     let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
     maybe_add_gitignore(&workspace_command)?;

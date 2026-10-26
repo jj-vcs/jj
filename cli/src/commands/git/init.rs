@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use indoc::writedoc;
 use itertools::Itertools as _;
+use jj_core::workspace_store::WorkspaceType;
 use jj_frontend::git_util::is_colocated_git_workspace;
 use jj_lib::file_util;
 use jj_lib::git;
@@ -187,6 +188,7 @@ pub async fn cmd_git_init(
         &config_env,
         &wc_path,
         WorkspaceName::DEFAULT,
+        WorkspaceType::Regular,
         colocate,
         object_hash.into(),
         args.git_repo.as_deref(),
@@ -211,6 +213,7 @@ async fn do_init(
     config_env: &ConfigEnv,
     workspace_root: &Path,
     workspace_name: &WorkspaceName,
+    workspace_type: WorkspaceType,
     colocate: bool,
     object_hash: gix::hash::Kind,
     git_repo: Option<&str>,
@@ -258,6 +261,7 @@ async fn do_init(
                 settings,
                 workspace_root,
                 workspace_name,
+                workspace_type,
                 object_hash,
             )
             .await?;
@@ -278,6 +282,7 @@ async fn do_init(
                 settings,
                 workspace_root,
                 workspace_name,
+                workspace_type,
                 git_repo_path,
             )
             .await?;
@@ -313,8 +318,14 @@ async fn do_init(
             }
         }
         GitInitMode::Internal => {
-            Workspace::init_internal_git(settings, workspace_root, workspace_name, object_hash)
-                .await?;
+            Workspace::init_internal_git(
+                settings,
+                workspace_root,
+                workspace_name,
+                workspace_type,
+                object_hash,
+            )
+            .await?;
         }
     }
     Ok(())
