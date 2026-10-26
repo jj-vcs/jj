@@ -48,6 +48,8 @@ use indexmap::IndexSet;
 use indoc::indoc;
 use indoc::writedoc;
 use itertools::Itertools as _;
+use jj_core::op_heads_store;
+use jj_core::op_heads_store::OpHeadsKey;
 use jj_frontend::revset_util::default_ignored_remote_name;
 use jj_frontend::runner::GitImportExportLock;
 use jj_frontend::runner::RebaseReason;
@@ -530,7 +532,8 @@ impl CommandHelper {
         let options = self.runner_options();
         let mut event_handler = UiRunnerEventHandler { ui };
         let runner = if let Some(op_str) = &self.data.global_args.at_operation {
-            let op = op_walk::resolve_op_for_load(workspace.repo_loader(), op_str).await?;
+	    let op_heads_key = op_heads_store::get_op_heads_key(workspace.repo_loader().workspace_store(), Some(workspace.workspace_name()))?;
+            let op = op_walk::resolve_op_for_load(workspace.repo_loader(), &op_heads_key, op_str).await?;
             let repo = workspace.load_at(&op).await?;
             let may_snapshot_working_copy = self.is_working_copy_writable();
             WorkspaceOperationRunner::load_at(
@@ -686,7 +689,7 @@ impl CommandHelper {
         workspace_name: &WorkspaceName,
     ) -> Result<Operation, CommandError> {
         if let Some(op_str) = &self.data.global_args.at_operation {
-            Ok(op_walk::resolve_op_for_load(repo_loader, op_str).block_on()?)
+            Ok(op_walk::resolve_op_for_load(repo_loader, &OpHeadsKey::Repo, op_str).block_on()?)
         } else {
             let mut event_handler = UiRunnerEventHandler { ui };
             let options = self.runner_options();
