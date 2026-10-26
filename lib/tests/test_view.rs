@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use itertools::Itertools as _;
+use jj_core::op_heads_store::OpContext;
 use jj_core::op_store::LocalRemoteRefTarget;
 use jj_core::op_store::RefTarget;
 use jj_core::op_store::RemoteRef;
@@ -741,7 +742,6 @@ fn test_merge_three_operations() -> TestResult {
     // A      wc: K
 
     let test_repo = TestRepo::init();
-
     let mut tx_a = test_repo.repo.start_transaction();
     let commit_k = write_random_commit(tx_a.repo_mut());
     tx_a.repo_mut()
@@ -866,7 +866,7 @@ fn test_merge_views_criss_cross(op_b_first: bool) -> TestResult {
     tx_f.repo_mut().rebase_descendants().block_on()?;
     let repo_f = tx_f.commit("F").block_on()?;
 
-    let repo = repo_f.reload_at_head(None).block_on()?;
+    let repo = repo_f.reload_at_head(&OpContext::Repo).block_on()?;
     let heads = repo.view().heads();
     assert_eq!(*heads, hashset![commit_m.id().clone()]);
     assert_eq!(
@@ -892,7 +892,6 @@ fn test_merge_operations_back_to_back_criss_cross() -> TestResult {
     // A   K(@)
 
     let test_repo = TestRepo::init();
-
     let mut tx_a = test_repo.repo.start_transaction();
     let commit_k = write_random_commit(tx_a.repo_mut());
     tx_a.repo_mut()

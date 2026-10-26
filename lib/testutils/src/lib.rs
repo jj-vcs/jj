@@ -53,6 +53,7 @@ use jj_core::merge::Merge;
 use jj_core::merged_tree::MergedTree;
 use jj_core::merged_tree_builder::MergedTreeBuilder;
 use jj_core::object_id::ObjectId as _;
+use jj_core::op_heads_store::OpContext;
 use jj_core::ref_name::WorkspaceName;
 use jj_core::repo_path::RepoPath;
 use jj_core::repo_path::RepoPathBuf;
@@ -274,7 +275,7 @@ impl TestEnvironment {
         self.default_backend_factories()
             .load_repo(settings, repo_path)
             .unwrap()
-            .load_at_head(Some(WorkspaceName::DEFAULT))
+            .load_at_head(&OpContext::Repo)
             .block_on()
             .unwrap()
     }
@@ -364,8 +365,8 @@ impl TestRepo {
 
     pub fn init_with_backend_and_settings(
         backend: TestRepoBackend,
-        _workspace_name: &WorkspaceName,
-        _workspace_type: WorkspaceType,
+        workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
         settings: &UserSettings,
     ) -> Self {
         let env = TestEnvironment::init();
@@ -382,6 +383,10 @@ impl TestRepo {
             .block_on()
             .unwrap();
 
+        let workspace_store = repo.loader().workspace_store().clone();
+        workspace_store
+            .add(workspace_name, env.root(), workspace_type)
+            .unwrap();
         Self {
             env,
             repo,
@@ -516,8 +521,10 @@ pub fn commit_transactions(txs: Vec<Transaction>) -> Arc<ReadonlyRepo> {
         op_ids.push(tx.commit("test").block_on().unwrap().op_id().clone());
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    let workspace_name = None;
-    let repo = repo_loader.load_at_head(workspace_name).block_on().unwrap();
+    let repo = repo_loader
+        .load_at_head(&OpContext::Repo)
+        .block_on()
+        .unwrap();
     // Test the setup. The assumption here is that the parent order matches the
     // order in which they were merged (which currently matches the transaction
     // commit order), so we want to know make sure they appear in a certain

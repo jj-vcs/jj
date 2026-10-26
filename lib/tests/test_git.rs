@@ -85,6 +85,7 @@ use jj_lib::git::IgnoredRefspec;
 use jj_lib::git::IgnoredRefspecs;
 use jj_lib::git::load_default_fetch_bookmarks;
 use jj_lib::repo::MutableRepo;
+use jj_core::op_heads_store::OpContext;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo as _;
 use jj_lib::signing_factory::signer_from_settings;
@@ -2620,6 +2621,7 @@ fn test_import_export_head_bare_and_worktree() -> TestResult {
         &workspace_root,
         Some(&commit1_oid.to_string()),
     );
+
     let (workspace, repo) = Workspace::init_workspace_with_existing_repo(
         &workspace_root,
         test_repo.repo_path(),
@@ -7192,9 +7194,7 @@ fn test_concurrent_write_commit() -> TestResult {
     assert_eq!(commit_change_ids.len(), num_thread);
 
     // All unique commits should be preserved.
-    let repo = repo
-        .reload_at_head(Some(WorkspaceName::DEFAULT))
-        .block_on()?;
+    let repo = repo.reload_at_head(&OpContext::Repo).block_on()?;
     for (commit_id, change_ids) in &commit_change_ids {
         let commit = repo.store().get_commit(commit_id)?;
         assert_eq!(commit.id(), commit_id);
@@ -7283,10 +7283,7 @@ fn test_concurrent_read_write_commit() -> TestResult {
                     if pending_commit_ids.is_empty() {
                         break;
                     }
-                    repo = repo
-                        .reload_at_head(Some(WorkspaceName::DEFAULT))
-                        .block_on()
-                        .unwrap();
+                    repo = repo.reload_at_head(&OpContext::Repo).block_on().unwrap();
                     let git_backend = get_git_backend(&repo);
                     let mut tx = repo.start_transaction();
                     pending_commit_ids = pending_commit_ids
@@ -7333,9 +7330,7 @@ fn test_concurrent_read_write_commit() -> TestResult {
     });
 
     // The index should be consistent with the store.
-    let repo = repo
-        .reload_at_head(Some(WorkspaceName::DEFAULT))
-        .block_on()?;
+    let repo = repo.reload_at_head(&OpContext::Repo).block_on()?;
     for commit_id in &commit_ids {
         assert!(repo.index().has_id(commit_id).block_on()?);
         let commit = repo.store().get_commit(commit_id)?;

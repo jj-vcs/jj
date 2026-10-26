@@ -55,9 +55,10 @@ use jj_core::merged_tree::MergedTree;
 use jj_core::object_id::HexPrefix;
 use jj_core::object_id::PrefixResolution;
 use jj_core::op_heads_store;
-use jj_core::op_heads_store::OpHeadsKey;
+use jj_core::op_heads_store::OpContext;
 use jj_core::op_heads_store::OpHeadsStore;
 use jj_core::op_heads_store::OpHeadsStoreError;
+use jj_core::op_heads_store::get_op_heads_key_for_opcontext;
 use jj_core::op_store;
 use jj_core::op_store::OpStore;
 use jj_core::op_store::OpStoreError;
@@ -85,6 +86,7 @@ use jj_core::store::Store;
 use jj_core::view::RenameWorkspaceError;
 use jj_core::view::View;
 use jj_core::workspace_store::WorkspaceStore;
+use jj_core::workspace_store::WorkspaceStoreError;
 use jj_default_index::DefaultMutableIndex;
 use once_cell::sync::OnceCell;
 use thiserror::Error;
@@ -233,9 +235,9 @@ impl ReadonlyRepo {
     /// operations if needed.
     pub async fn reload_at_head(
         &self,
-        workspace_name: Option<&WorkspaceName>,
+        op_context: &OpContext,
     ) -> Result<Arc<Self>, RepoLoaderError> {
-        self.loader().load_at_head(workspace_name).await
+        self.loader().load_at_head(op_context).await
     }
 
     /// Loads the repo at the given operation.
@@ -309,6 +311,9 @@ pub enum RepoLoaderError {
     /// Failed to commit the transaction merging divergent operations.
     #[error(transparent)]
     TransactionCommit(#[from] TransactionCommitError),
+    /// Error from workspace store.
+    #[error(transparent)]
+    WorkspaceStore(#[from] WorkspaceStoreError),
 }
 
 /// Helps create `ReadonlyRepo` instances of a repo at the head operation or at
@@ -386,12 +391,20 @@ impl RepoLoader {
     /// to `workspace_name` if given.
     pub async fn load_at_head(
         &self,
-        workspace_name: Option<&WorkspaceName>,
+        op_context: &OpContext,
     ) -> Result<Arc<ReadonlyRepo>, RepoLoaderError> {
+        let workspace_name = match op_context {
+            OpContext::Repo => None,
+            OpContext::Workspace {
+                name,
+                workspace_type: _,
+            } => Some(name.as_ref()),
+        };
+        let op_heads_key = get_op_heads_key_for_opcontext(self.workspace_store(), op_context)?;
         let op = op_heads_store::resolve_op_heads(
             self.op_heads_store.as_ref(),
             &self.op_store,
-            &OpHeadsKey::Repo,
+            &op_heads_key,
             async |op_heads| -> Result<Operation, RepoLoaderError> {
                 assert!(op_heads.len() > 1);
                 let transaction_description = Some("reconcile divergent operations");

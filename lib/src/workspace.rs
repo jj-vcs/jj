@@ -26,6 +26,7 @@ use jj_core::backend::BackendError;
 use jj_core::backend::BackendInitError;
 use jj_core::commit::Commit;
 use jj_core::merged_tree::MergedTree;
+use jj_core::op_heads_store::OpContext;
 use jj_core::op_heads_store::OpHeadsStoreError;
 use jj_core::op_store::OpStoreError;
 use jj_core::op_store::OperationId;
@@ -122,6 +123,9 @@ pub enum WorkspaceLoadError {
     /// Error from loading the repo's stores.
     #[error("Cannot read the repo")]
     StoreLoadError(#[from] StoreLoadError),
+    /// Error looking up the workspace from the workspace store.
+    #[error(transparent)]
+    WorkspaceStoreError(#[from] WorkspaceStoreError),
     /// The path to the repo could not be decoded.
     #[error("Repo path could not be decoded")]
     DecodeRepoPath(#[source] BadPathEncoding),
@@ -529,7 +533,10 @@ impl Workspace {
     /// Loads the repo at the current operation head(s).
     pub async fn load_at_head(&self) -> Result<Arc<ReadonlyRepo>, RepoLoaderError> {
         self.repo_loader()
-            .load_at_head(Some(self.workspace_name()))
+            .load_at_head(&OpContext::Workspace {
+                name: self.workspace_name().to_owned(),
+                workspace_type: self.workspace_type(),
+            })
             .await
     }
 
@@ -725,8 +732,17 @@ impl WorkspaceLoader for DefaultWorkspaceLoader {
         store_factories: &StoreFactories,
         working_copy_factories: &WorkingCopyFactories,
     ) -> Result<Workspace, WorkspaceLoadError> {
-        let workspace_type = WorkspaceType::Regular;
         let repo_loader = store_factories.load_repo(user_settings, &self.repo_path)?;
+        let workspace_type = if let Some(workspace_metadata) = repo_loader
+            .workspace_store()
+            .get_workspace_metadata_by_workspace_path(&self.workspace_root)?
+        {
+            workspace_metadata.workspace_type()
+        } else {
+            // For now we assume regular workspaces if we cannot find the
+            // workspace in the WorkspaceStore.
+            WorkspaceType::Regular
+        };
         let working_copy_factory = get_working_copy_factory(self, working_copy_factories)?;
         let working_copy = working_copy_factory.load_working_copy(
             repo_loader.store().clone(),
