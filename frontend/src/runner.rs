@@ -33,8 +33,9 @@ use jj_lib::matchers::Matcher;
 use jj_lib::matchers::NothingMatcher;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::op_heads_store;
-use jj_lib::op_heads_store::OpHeadsKey;
+use jj_lib::op_heads_store::OpContext;
 use jj_lib::op_heads_store::OpHeadsStoreError;
+use jj_lib::op_heads_store::get_op_heads_key_for_opcontext;
 use jj_lib::op_store::OpStoreError;
 use jj_lib::op_store::OperationId;
 use jj_lib::operation::Operation;
@@ -70,6 +71,7 @@ use jj_lib::workspace::LockedWorkspace;
 use jj_lib::workspace::RecoverWorkspaceError;
 use jj_lib::workspace::WorkingCopyFreshness;
 use jj_lib::workspace::Workspace;
+use jj_lib::workspace_store::WorkspaceStoreError;
 use thiserror::Error;
 use tracing::instrument;
 
@@ -369,6 +371,9 @@ pub enum RunnerError {
     /// Error from the operation heads store.
     #[error(transparent)]
     OpHeadsStore(#[from] OpHeadsStoreError),
+    /// Error from the workspace store.
+    #[error(transparent)]
+    WorkspaceStore(#[from] WorkspaceStoreError),
     /// Error loading the repo.
     #[error(transparent)]
     RepoLoader(#[from] RepoLoaderError),
@@ -509,7 +514,7 @@ impl WorkspaceOperationRunner {
         let op_head = resolve_head_operation(
             event_handler,
             repo_loader,
-            workspace.workspace_name(),
+            &workspace.op_context(),
             &options,
         )
         .await?;
@@ -1486,13 +1491,22 @@ to the current parents may contain changes from multiple commits.
 pub async fn resolve_head_operation(
     event_handler: &mut dyn RunnerEventHandler,
     repo_loader: &RepoLoader,
-    workspace_name: &WorkspaceName,
+    op_context: &OpContext,
     options: &RunnerOptions,
 ) -> Result<Operation, RunnerError> {
+    let workspace_name = match op_context {
+        OpContext::Repo => None,
+        OpContext::Workspace {
+            name,
+            workspace_type: _,
+        } => Some(name.as_ref()),
+    };
+    let op_heads_key =
+        get_op_heads_key_for_opcontext(repo_loader.workspace_store(), op_context)?;
     op_heads_store::resolve_op_heads(
         repo_loader.op_heads_store().as_ref(),
         repo_loader.op_store(),
-        &OpHeadsKey::Repo,
+        &op_heads_key,
         async |op_heads| -> Result<Operation, RunnerError> {
             event_handler
                 .event(RunnerEvent::MergingConcurrentOperations {
@@ -1503,7 +1517,7 @@ pub async fn resolve_head_operation(
             let (merged_repo, num_rebased) = repo_loader
                 .merge_operations(
                     op_heads,
-                    Some(workspace_name),
+                    workspace_name,
                     Some("reconcile divergent operations"),
                     options.transaction_attributes.iter().cloned(),
                 )
@@ -1708,6 +1722,7 @@ mod tests {
     use jj_lib::config::ConfigLayer;
     use jj_lib::config::ConfigSource;
     use jj_lib::fileset::FilesetAliasesMap;
+    use jj_lib::op_heads_store::OpHeadsKey;
     use jj_lib::revset::RevsetAliasesMap;
     use jj_lib::revset::RevsetExtensions;
     use pollster::FutureExt as _;

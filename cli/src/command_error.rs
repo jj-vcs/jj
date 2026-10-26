@@ -326,6 +326,7 @@ See https://docs.jj-vcs.dev/latest/working-copy/#stale-working-copy \
             RunnerError::Index(err) => err.into(),
             RunnerError::OpStore(err) => err.into(),
             RunnerError::OpHeadsStore(err) => err.into(),
+            RunnerError::WorkspaceStore(err) => err.into(),
             RunnerError::RepoLoader(err) => err.into(),
             RunnerError::Snapshot(err) => err.into(),
             RunnerError::WorkingCopyState(err) => err.into(),

@@ -532,6 +532,14 @@ impl Workspace {
         self.workspace_type
     }
 
+    /// Returns the operation context for this workspace.
+    pub fn op_context(&self) -> OpContext {
+        OpContext::Workspace {
+            name: self.workspace_name().to_owned(),
+            workspace_type: self.workspace_type(),
+        }
+    }
+
     /// Returns the path to the repo directory (typically `.jj/repo/`).
     pub fn repo_path(&self) -> &Path {
         &self.repo_path

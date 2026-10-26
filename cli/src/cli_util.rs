@@ -49,7 +49,7 @@ use indoc::indoc;
 use indoc::writedoc;
 use itertools::Itertools as _;
 use jj_core::op_heads_store;
-use jj_core::op_heads_store::OpHeadsKey;
+use jj_core::op_heads_store::get_op_heads_key_for_opcontext;
 use jj_frontend::revset_util::default_ignored_remote_name;
 use jj_frontend::runner::GitImportExportLock;
 use jj_frontend::runner::RebaseReason;
@@ -92,6 +92,7 @@ use jj_lib::matchers::NothingMatcher;
 use jj_lib::merge::Diff;
 use jj_lib::merged_tree::MergedTree;
 use jj_lib::object_id::HexPrefix;
+use jj_lib::op_heads_store::OpContext;
 use jj_lib::op_store::OperationId;
 use jj_lib::op_store::RefTarget;
 use jj_lib::op_walk;
@@ -686,15 +687,17 @@ impl CommandHelper {
         &self,
         ui: &Ui,
         repo_loader: &RepoLoader,
-        workspace_name: &WorkspaceName,
+        op_context: &OpContext,
     ) -> Result<Operation, CommandError> {
+        let op_heads_key =
+            get_op_heads_key_for_opcontext(repo_loader.workspace_store(), op_context)?;
         if let Some(op_str) = &self.data.global_args.at_operation {
-            Ok(op_walk::resolve_op_for_load(repo_loader, &OpHeadsKey::Repo, op_str).block_on()?)
+            Ok(op_walk::resolve_op_for_load(repo_loader, &op_heads_key, op_str).block_on()?)
         } else {
             let mut event_handler = UiRunnerEventHandler { ui };
             let options = self.runner_options();
             Ok(
-                resolve_head_operation(&mut event_handler, repo_loader, workspace_name, &options)
+                resolve_head_operation(&mut event_handler, repo_loader, op_context, &options)
                     .block_on()?,
             )
         }
