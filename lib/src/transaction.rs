@@ -24,6 +24,7 @@ use jj_core::index_store::IndexStoreError;
 use jj_core::op_heads_store::OpHeadsKey;
 use jj_core::op_heads_store::OpHeadsStore;
 use jj_core::op_heads_store::OpHeadsStoreError;
+use jj_core::op_heads_store::get_op_heads_key;
 use jj_core::op_store;
 use jj_core::op_store::OpStoreError;
 use jj_core::op_store::OperationMetadata;
@@ -31,6 +32,7 @@ use jj_core::op_store::TimestampRange;
 use jj_core::operation::Operation;
 use jj_core::ref_name::WorkspaceName;
 use jj_core::view::View;
+use jj_core::workspace_store::WorkspaceStoreError;
 use thiserror::Error;
 
 use crate::repo::MutableRepo;
@@ -51,6 +53,8 @@ pub enum TransactionCommitError {
     OpHeadsStore(#[from] OpHeadsStoreError),
     /// Error from the operation store.
     OpStore(#[from] OpStoreError),
+    /// Error from the workspace store.
+    WorkspaceStore(#[from] WorkspaceStoreError),
 }
 
 /// An in-memory representation of a repo and any changes being made to it.
@@ -137,11 +141,16 @@ impl Transaction {
     }
 
     /// Writes the transaction to the operation store and publishes it.
+    // TODO: XXX:W Pass OpContext or OpHeadsKey to tx.commit()
     pub async fn commit(
         self,
         description: impl Into<String>,
     ) -> Result<Arc<ReadonlyRepo>, TransactionCommitError> {
-        self.write(description).await?.publish().await
+        let op_heads_key = get_op_heads_key(
+            self.base_repo().loader().workspace_store(),
+            self.op_metadata.workspace_name.as_deref(),
+        )?;
+        self.write(description).await?.publish(&op_heads_key).await
     }
 
     /// Writes the transaction to the operation store, but does not publish it.
@@ -248,12 +257,14 @@ impl UnpublishedOperation {
 
     /// Publishes the operation by updating the operation heads, and returns the
     /// repo loaded at the operation.
-    pub async fn publish(self) -> Result<Arc<ReadonlyRepo>, TransactionCommitError> {
-        let op_heads_key = OpHeadsKey::Repo;
-        let _lock = self.op_heads_store.lock(&op_heads_key).await?;
+    pub async fn publish(
+        self,
+        op_heads_key: &OpHeadsKey,
+    ) -> Result<Arc<ReadonlyRepo>, TransactionCommitError> {
+        let _lock = self.op_heads_store.lock(op_heads_key).await?;
         self.op_heads_store
             .update_op_heads(
-                &op_heads_key,
+                op_heads_key,
                 self.operation().parent_ids(),
                 self.operation().id(),
             )

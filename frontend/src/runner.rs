@@ -166,11 +166,15 @@ impl RunnerOptions {
     pub async fn maybe_commit_transaction(
         &self,
         tx: Transaction,
+        op_context: &OpContext,
         description: impl Into<String>,
     ) -> Result<Arc<ReadonlyRepo>, TransactionCommitError> {
+        let base_repo = tx.base_repo().clone();
         let unpublished_op = tx.write(description).await?;
         if self.integrate_operation {
-            unpublished_op.publish().await
+            let op_heads_key =
+                get_op_heads_key_for_opcontext(base_repo.loader().workspace_store(), op_context)?;
+            unpublished_op.publish(&op_heads_key).await
         } else {
             Ok(unpublished_op.leave_unpublished())
         }
@@ -804,6 +808,7 @@ impl WorkspaceOperationRunner {
         #[cfg_attr(not(feature = "git"), expect(unused_variables))]
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<(), RunnerError> {
+	let op_context = self.workspace.op_context();
         let desired_wc_commit = self.prepare_working_copy_mutation().await?;
         let mut locked_ws = self.workspace.start_working_copy_mutation().await?;
         match WorkingCopyFreshness::check_stale(
@@ -841,7 +846,7 @@ impl WorkspaceOperationRunner {
                     if tx.repo_mut().has_changes().await? {
                         let repo = self
                             .options
-                            .maybe_commit_transaction(tx, "reset git head")
+                            .maybe_commit_transaction(tx, &op_context, "reset git head")
                             .await?;
                         self.user_repo =
                             ReadonlyUserRepo::new(repo, self.env.new_id_prefix_context());
@@ -1013,6 +1018,7 @@ to the current parents may contain changes from multiple commits.
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<(), RunnerError> {
         assert!(self.may_snapshot_working_copy);
+	let op_context = self.workspace.op_context();
         let workspace_name = self.workspace_name().to_owned();
         let workspace_root = self.workspace_root().to_owned();
         let mut tx = self.start_transaction();
@@ -1037,7 +1043,7 @@ to the current parents may contain changes from multiple commits.
             tx.repo_mut().rebase_descendants().await?;
             let repo = self
                 .options
-                .maybe_commit_transaction(tx, "import git head")
+                .maybe_commit_transaction(tx, &op_context, "import git head")
                 .await?;
             self.user_repo = ReadonlyUserRepo::new(repo, self.env.new_id_prefix_context());
             if self.options.integrate_operation {
@@ -1213,6 +1219,7 @@ to the current parents may contain changes from multiple commits.
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<SnapshotStats, RunnerError> {
         assert!(self.may_snapshot_working_copy);
+	let op_context = self.workspace().op_context();
         let workspace_name = self.workspace_name().to_owned();
         let repo = self.repo().clone();
         let options = config.snapshot_options();
@@ -1304,7 +1311,7 @@ to the current parents may contain changes from multiple commits.
 
             let repo = self
                 .options
-                .maybe_commit_transaction(tx, "snapshot working copy")
+                .maybe_commit_transaction(tx, &op_context, "snapshot working copy")
                 .await?;
             self.user_repo = ReadonlyUserRepo::new(repo, self.env.new_id_prefix_context());
             if !self.options.integrate_operation {
@@ -1352,6 +1359,7 @@ to the current parents may contain changes from multiple commits.
         #[cfg_attr(not(feature = "git"), expect(unused_variables))]
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<(), RunnerError> {
+	let op_context = self.workspace().op_context();
         let old_repo = tx.base_repo().clone();
 
         let maybe_old_wc_commit = old_repo
@@ -1420,7 +1428,7 @@ to the current parents may contain changes from multiple commits.
 
         let repo = self
             .options
-            .maybe_commit_transaction(tx, description)
+            .maybe_commit_transaction(tx, &op_context, description)
             .await?;
         self.user_repo = ReadonlyUserRepo::new(repo, self.env.new_id_prefix_context());
 
