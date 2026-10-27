@@ -29,7 +29,6 @@ use jj_core::diff::DiffHunk;
 use jj_core::diff::DiffHunkKind;
 use jj_core::diff::find_line_ranges;
 use jj_core::merge::Diff;
-use jj_core::repo_path::RepoPath;
 use jj_local_util::file_util;
 
 /// Unified (Git-style) diffs.
@@ -61,14 +60,13 @@ pub struct FileContent<T> {
 ///
 /// The contents are converted by `map_resolved`.
 pub async fn file_content_for_diff<T>(
-    path: &RepoPath,
     file: &mut MaterializedFileValue,
     map_resolved: impl FnOnce(BString) -> T,
 ) -> BackendResult<FileContent<T>> {
     // TODO: currently we look at the whole file, even though for binary files we
     // only need to know the file size. To change that we'd have to extend all
     // the data backends to support getting the length.
-    let contents = BString::new(file.read_all(path).await?);
+    let contents = BString::new(file.reader.read_all().await?);
     Ok(FileContent {
         is_binary: file_util::is_binary(&contents),
         contents: map_resolved(contents),
