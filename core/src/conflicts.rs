@@ -607,6 +607,13 @@ impl MaterializedMergeResult {
         }
     }
 
+    pub fn simplified_to_merged_mapping(&self) -> Option<&SimplificationMapping> {
+        match self {
+            Self::Resolved(_) => None,
+            Self::Conflict(conflict) => Some(&conflict.simplified_to_merged_mapping),
+        }
+    }
+
     pub fn to_contents(&self) -> Merge<BString> {
         match self {
             Self::Resolved(content) => Merge::resolved(content.clone()),
@@ -663,6 +670,10 @@ impl MaterializedMergeConflict {
             marker_len,
             eol,
         }
+    }
+
+    pub fn num_sides(&self) -> usize {
+        self.simplified_to_merged_mapping.new_num_sides()
     }
 
     pub fn to_contents(&self) -> Merge<BString> {
