@@ -2220,9 +2220,8 @@ fn test_resolve_simplified_after_merge() -> TestResult {
     create_commit_with_files(&work_dir, "b", &["base"], &[("file", "base 1\nleft\n")]);
     create_commit_with_files(&work_dir, "c", &["base"], &[("file", "base 1\nright\n")]);
     create_commit_with_files(&work_dir, "conflict", &["a", "b", "c"], &[]);
-    // FIXME: this conflict should show up as 2-sided
     insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
-    file    3-sided conflict
+    file    2-sided conflict
     [EOF]
     ");
     insta::assert_snapshot!(work_dir.read_file("file"), @r#"
