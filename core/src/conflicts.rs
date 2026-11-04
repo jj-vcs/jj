@@ -550,6 +550,14 @@ impl MaterializedMergeResult {
         }
     }
 
+    pub fn is_content_resolved(&self) -> bool {
+        matches!(self.merge_result, MergeResult::Resolved(_))
+    }
+
+    pub fn num_sides(&self) -> usize {
+        self.simplified_to_merged_mapping.new_num_sides()
+    }
+
     pub fn to_contents(&self) -> Merge<BString> {
         self.merge_result.to_merge()
     }

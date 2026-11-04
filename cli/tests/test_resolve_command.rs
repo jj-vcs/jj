@@ -2200,6 +2200,276 @@ fn test_multiple_conflicts_with_error() -> TestResult {
 }
 
 #[test]
+fn test_resolve_simplified_after_merge() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let editor_script = test_env.set_up_fake_editor();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    // Makes it easier to read the diffs between conflicts
+    test_env.add_config("ui.conflict-marker-style = 'snapshot'");
+
+    // Create a conflict which can be simplified after merging.
+    create_commit_with_files(&work_dir, "base", &[], &[("file", "base 1\nbase 2\n")]);
+    create_commit_with_files(
+        &work_dir,
+        "a",
+        &["base"],
+        &[("file", "resolved\nbase 1\nbase 2\n")],
+    );
+    create_commit_with_files(&work_dir, "b", &["base"], &[("file", "base 1\nleft\n")]);
+    create_commit_with_files(&work_dir, "c", &["base"], &[("file", "base 1\nright\n")]);
+    create_commit_with_files(&work_dir, "conflict", &["a", "b", "c"], &[]);
+    // FIXME: this conflict should show up as 2-sided
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    file    3-sided conflict
+    [EOF]
+    ");
+    insta::assert_snapshot!(work_dir.read_file("file"), @r#"
+    resolved
+    base 1
+    <<<<<<< conflict 1 of 1
+    +++++++ royxmykx b7b8af6d "b"
+    left
+    ------- rlvkpnrz 08d0dc26 "base"
+    base 2
+    +++++++ vruxwmqv ca040ac3 "c"
+    right
+    >>>>>>> conflict 1 of 1 ends
+    "#
+    );
+    let setup_opid = work_dir.current_operation_id();
+    // Allow signaling that conflict markers were produced even if not editing
+    // conflict markers materialized in the output file
+    test_env.add_config("merge-tools.fake-editor.merge-conflict-exit-codes = [1]");
+
+    // We should be able to append to the conflict without resolving anything.
+    std::fs::write(
+        &editor_script,
+        indoc! {b"
+        write
+        resolved
+        base 1
+        <<<<<<<
+        +++++++
+        left
+        -------
+        base 2
+        +++++++
+        right
+        >>>>>>>
+        appended
+        \0fail
+        "},
+    )?;
+    let output = work_dir.run_jj(["resolve"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Resolving conflicts in: file
+    Working copy  (@) now at: znkkpsqq 376fbe6e conflict | (conflict) conflict
+    Parent commit (@-)      : zsuskuln 342d70f1 a | a
+    Parent commit (@-)      : royxmykx b7b8af6d b | b
+    Parent commit (@-)      : vruxwmqv ca040ac3 c | c
+    Added 0 files, modified 1 files, removed 0 files
+    Warning: There are unresolved conflicts at these paths:
+    file    2-sided conflict
+    New conflicts appeared in 1 commits:
+      znkkpsqq 376fbe6e conflict | (conflict) conflict
+    Hint: To resolve the conflicts, start by creating a commit on top of
+    the conflicted commit:
+      jj new znkkpsqq
+    Then use `jj resolve`, or edit the conflict markers in the file directly.
+    Once the conflicts are resolved, you can inspect the result with `jj diff`.
+    Then run `jj squash` to move the resolution into the conflicted commit.
+    [EOF]
+    ");
+    insta::assert_snapshot!(work_dir.run_jj(["diff", "--git"]), @r#"
+    diff --git a/file b/file
+    --- a/file
+    +++ b/file
+    @@ -8,3 +8,4 @@ base 2
+     +++++++ vruxwmqv ca040ac3 "c"
+     right
+     >>>>>>> conflict 1 of 1 ends
+    +appended
+    [EOF]
+    "#);
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    file    2-sided conflict
+    [EOF]
+    ");
+
+    // We should be able to resolve the conflict.
+    work_dir.run_jj(["op", "restore", &setup_opid]).success();
+    std::fs::write(
+        &editor_script,
+        indoc! {b"
+        dump editor
+        \0write
+        resolved
+        base 1
+        resolved
+        "},
+    )?;
+    let output = work_dir.run_jj(["resolve"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Resolving conflicts in: file
+    Working copy  (@) now at: znkkpsqq 3e707a94 conflict | conflict
+    Parent commit (@-)      : zsuskuln 342d70f1 a | a
+    Parent commit (@-)      : royxmykx b7b8af6d b | b
+    Parent commit (@-)      : vruxwmqv ca040ac3 c | c
+    Added 0 files, modified 1 files, removed 0 files
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor"))?, @"");
+    insta::assert_snapshot!(work_dir.run_jj(["diff", "--git"]), @r#"
+    diff --git a/file b/file
+    index 0000000000..9157934491 100644
+    --- a/file
+    +++ b/file
+    @@ -1,10 +1,3 @@ resolved
+     resolved
+     base 1
+    -<<<<<<< conflict 1 of 1
+    -+++++++ royxmykx b7b8af6d "b"
+    -left
+    -------- rlvkpnrz 08d0dc26 "base"
+    -base 2
+    -+++++++ vruxwmqv ca040ac3 "c"
+    -right
+    ->>>>>>> conflict 1 of 1 ends
+    +resolved
+    [EOF]
+    "#);
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    ------- stderr -------
+    Error: No conflicts found at this revision
+    [EOF]
+    [exit status: 2]
+    ");
+
+    // We should be able to resolve the conflict using `:ours`.
+    work_dir.run_jj(["op", "restore", &setup_opid]).success();
+    let output = work_dir.run_jj(["resolve", "--tool", ":ours"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: znkkpsqq 62b600dc conflict | conflict
+    Parent commit (@-)      : zsuskuln 342d70f1 a | a
+    Parent commit (@-)      : royxmykx b7b8af6d b | b
+    Parent commit (@-)      : vruxwmqv ca040ac3 c | c
+    Added 0 files, modified 1 files, removed 0 files
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor"))?, @"");
+    insta::assert_snapshot!(work_dir.run_jj(["diff", "--git"]), @r#"
+    diff --git a/file b/file
+    index 0000000000..1781493cd7 100644
+    --- a/file
+    +++ b/file
+    @@ -1,10 +1,3 @@ resolved
+     resolved
+     base 1
+    -<<<<<<< conflict 1 of 1
+    -+++++++ royxmykx b7b8af6d "b"
+     left
+    -------- rlvkpnrz 08d0dc26 "base"
+    -base 2
+    -+++++++ vruxwmqv ca040ac3 "c"
+    -right
+    ->>>>>>> conflict 1 of 1 ends
+    [EOF]
+    "#);
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    ------- stderr -------
+    Error: No conflicts found at this revision
+    [EOF]
+    [exit status: 2]
+    ");
+
+    // We should be able to resolve the conflict using `:theirs`.
+    work_dir.run_jj(["op", "restore", &setup_opid]).success();
+    let output = work_dir.run_jj(["resolve", "--tool", ":theirs"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: znkkpsqq e9f7792e conflict | conflict
+    Parent commit (@-)      : zsuskuln 342d70f1 a | a
+    Parent commit (@-)      : royxmykx b7b8af6d b | b
+    Parent commit (@-)      : vruxwmqv ca040ac3 c | c
+    Added 0 files, modified 1 files, removed 0 files
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor"))?, @"");
+    insta::assert_snapshot!(work_dir.run_jj(["diff", "--git"]), @r#"
+    diff --git a/file b/file
+    index 0000000000..b76e0ec178 100644
+    --- a/file
+    +++ b/file
+    @@ -1,10 +1,3 @@ resolved
+     resolved
+     base 1
+    -<<<<<<< conflict 1 of 1
+    -+++++++ royxmykx b7b8af6d "b"
+    -left
+    -------- rlvkpnrz 08d0dc26 "base"
+    -base 2
+    -+++++++ vruxwmqv ca040ac3 "c"
+     right
+    ->>>>>>> conflict 1 of 1 ends
+    [EOF]
+    "#);
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    ------- stderr -------
+    Error: No conflicts found at this revision
+    [EOF]
+    [exit status: 2]
+    ");
+
+    // We should be able to resolve the conflict using `:editor`.
+    work_dir.run_jj(["op", "restore", &setup_opid]).success();
+    std::fs::write(
+        &editor_script,
+        ["dump editor", "write\nresolution\n"].join("\0"),
+    )?;
+    let output = work_dir.run_jj(["resolve", "--tool", ":editor"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Resolving conflicts in: file
+    Working copy  (@) now at: znkkpsqq c37f9253 conflict | conflict
+    Parent commit (@-)      : zsuskuln 342d70f1 a | a
+    Parent commit (@-)      : royxmykx b7b8af6d b | b
+    Parent commit (@-)      : vruxwmqv ca040ac3 c | c
+    Added 0 files, modified 1 files, removed 0 files
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor"))?, @r#"
+    resolved
+    base 1
+    <<<<<<< conflict 1 of 1
+    +++++++ royxmykx b7b8af6d "b"
+    left
+    ------- rlvkpnrz 08d0dc26 "base"
+    base 2
+    +++++++ vruxwmqv ca040ac3 "c"
+    right
+    >>>>>>> conflict 1 of 1 ends
+    "#);
+    insta::assert_snapshot!(work_dir.read_file("file"), @"resolution");
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    ------- stderr -------
+    Error: No conflicts found at this revision
+    [EOF]
+    [exit status: 2]
+    ");
+
+    Ok(())
+}
+
+#[test]
 fn test_resolve_with_contents_of_side() -> TestResult {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
