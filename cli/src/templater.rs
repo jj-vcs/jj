@@ -303,7 +303,7 @@ impl Template for i64 {
 
 pub struct LabelTemplate<T, L> {
     content: T,
-    labels: L,
+    labels: L, // TODO: switch to Vec<String>
 }
 
 impl<T, L> LabelTemplate<T, L> {

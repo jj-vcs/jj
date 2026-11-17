@@ -2975,12 +2975,20 @@ where
         let [label_node, content_node] = function.expect_exact_arguments()?;
         let label_property =
             expect_stringify_expression(language, diagnostics, build_ctx, label_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
         let labels =
             label_property.map(|s| s.split_whitespace().map(ToString::to_string).collect());
-        Ok(P::wrap_template(Box::new(LabelTemplate::new(
-            content, labels,
-        ))))
+        match content {
+            MaybeLegacy::Value(content) => {
+                let out_property = (content, labels)
+                    .map(|(content, labels)| LabelTemplate::new(content, Literal(labels)));
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            MaybeLegacy::Legacy(content) => Ok(P::wrap_template(Box::new(LabelTemplate::new(
+                content, labels,
+            )))),
+        }
     });
     functions.insert(
         "raw_escape_sequence",
@@ -6821,20 +6829,20 @@ mod tests {
         // If one of the cases does not support Template/Serialize, fail even if
         // that case isn't selected.
         insta::assert_snapshot!(env.parse_err(r#"if(true, label("red", "a"), size_hint)"#), @r#"
-         --> 1:29
+         --> 1:1
           |
         1 | if(true, label("red", "a"), size_hint)
-          |                             ^-------^
+          | ^------------------------------------^
           |
-          = Expected expression of type `Template`, but actual type is `SizeHint`
+          = Expected expression of type `Template`, but actual type is `Any`
         "#);
         insta::assert_snapshot!(env.parse_err(r#"json(if(true, size_hint, label("red", "a")))"#), @r#"
-         --> 1:15
+         --> 1:6
           |
         1 | json(if(true, size_hint, label("red", "a")))
-          |               ^-------^
+          |      ^------------------------------------^
           |
-          = Expected expression of type `Template`, but actual type is `SizeHint`
+          = Expected expression of type `Serialize`, but actual type is `Any`
         "#);
 
         // The `join` method should not be available on `Any`.
