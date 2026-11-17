@@ -1236,7 +1236,7 @@ impl CommitRef {
     /// Number of commits ahead of the tracking local ref.
     fn tracking_ahead_count(&self, repo: &dyn Repo) -> Result<SizeHint, TemplatePropertyError> {
         let Some(tracking) = &self.tracking_ref else {
-            return Err(TemplatePropertyError("Not a tracked remote ref".into()));
+            return Err(TemplatePropertyError::new("Not a tracked remote ref"));
         };
         tracking
             .ahead_count
@@ -1253,7 +1253,7 @@ impl CommitRef {
     /// Number of commits behind of the tracking local ref.
     fn tracking_behind_count(&self, repo: &dyn Repo) -> Result<SizeHint, TemplatePropertyError> {
         let Some(tracking) = &self.tracking_ref else {
-            return Err(TemplatePropertyError("Not a tracked remote ref".into()));
+            return Err(TemplatePropertyError::new("Not a tracked remote ref"));
         };
         tracking
             .behind_count

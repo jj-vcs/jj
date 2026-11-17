@@ -26,6 +26,7 @@ use std::iter;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use bstr::BStr;
 use bstr::BString;
@@ -145,7 +146,7 @@ impl ConfigValueWrapper {
     pub fn extract<'de, T: serde::Deserialize<'de>>(self) -> Result<T, TemplatePropertyError> {
         T::deserialize(self.0.into_deserializer())
             // map to err.message() because TomlError appends newline to it
-            .map_err(|err| TemplatePropertyError(err.message().into()))
+            .map_err(|err| TemplatePropertyError::new(err.message()))
     }
 }
 
@@ -562,8 +563,14 @@ impl<T> OptionalTemplateValue for Vec<T> {
 }
 
 /// Wrapper around an error occurred during template evaluation.
-#[derive(Debug)]
-pub struct TemplatePropertyError(pub Box<dyn error::Error + Send + Sync>);
+#[derive(Clone, Debug)]
+pub struct TemplatePropertyError(pub Arc<dyn error::Error + Send + Sync>);
+
+impl TemplatePropertyError {
+    pub fn new(err: impl Into<Box<dyn error::Error + Send + Sync>>) -> Self {
+        Self(Arc::from(err.into()))
+    }
+}
 
 // Implements conversion from any error type to support `expr?` in function
 // binding. This type doesn't implement `std::error::Error` instead.
@@ -573,7 +580,7 @@ where
     E: error::Error + Send + Sync + 'static,
 {
     fn from(err: E) -> Self {
-        Self(err.into())
+        Self(Arc::new(err))
     }
 }
 
@@ -655,7 +662,7 @@ pub trait TemplatePropertyExt: TemplateProperty {
         Self: TemplateProperty<Output = Option<O>> + Sized,
     {
         self.and_then(move |opt| {
-            opt.ok_or_else(|| TemplatePropertyError(format!("No value set to {type_name}").into()))
+            opt.ok_or_else(|| TemplatePropertyError::new(format!("No value set to {type_name}")))
         })
     }
 
@@ -1029,7 +1036,7 @@ impl<O: Clone> TemplateProperty for PropertyPlaceholder<O> {
         if let Some(value) = self.value.borrow().as_ref() {
             Ok(value.clone())
         } else {
-            Err(TemplatePropertyError("Placeholder value is not set".into()))
+            Err(TemplatePropertyError::new("Placeholder value is not set"))
         }
     }
 }
