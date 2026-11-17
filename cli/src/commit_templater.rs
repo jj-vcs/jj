@@ -1269,7 +1269,6 @@ impl CommitRef {
     }
 }
 
-// If wrapping with Rc<T> becomes common, add generic impl for Rc<T>.
 impl Template for Rc<CommitRef> {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         write!(formatter.labeled("name"), "{}", self.name)?;

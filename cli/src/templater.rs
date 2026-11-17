@@ -19,6 +19,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::error;
 use std::fmt;
+use std::fmt::Debug;
 use std::io;
 use std::io::Write;
 use std::iter;
@@ -56,6 +57,12 @@ pub trait Template {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()>;
 }
 
+impl Debug for dyn Template + '_ {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Template").finish_non_exhaustive()
+    }
+}
+
 impl<T: Template + ?Sized> Template for &T {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         <T as Template>::format(self, formatter)
@@ -67,6 +74,15 @@ impl<T: Template + ?Sized> Template for Box<T> {
         <T as Template>::format(self, formatter)
     }
 }
+
+impl<T: Template + ?Sized> Template for Rc<T> {
+    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
+        <T as Template>::format(self, formatter)
+    }
+}
+
+/// Formattable object that can be cloned like a value.
+pub type ValueTemplate = Rc<dyn Template>;
 
 // All optional printable types should be printable, and it's unlikely to
 // implement different formatting per type.

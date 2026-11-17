@@ -90,6 +90,7 @@ use crate::templater::TemplatePropertyError;
 use crate::templater::TemplatePropertyExt as _;
 use crate::templater::TemplateRenderer;
 use crate::templater::TryList;
+use crate::templater::ValueTemplate;
 use crate::text_util;
 use crate::text_util::write_replaced;
 use crate::time_util;
@@ -543,6 +544,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .register::<TimestampRange>("TimestampRange")
         .formattable()
         .serializable();
+    registry.register::<ValueTemplate>("Template").formattable();
     registry
 }
 
@@ -565,6 +567,7 @@ where
     register_regex_captures_methods(table);
     register_timestamp_methods(table);
     register_timestamp_range_methods(table);
+    table.register_methods::<ValueTemplate>();
     register_value_list_methods(table);
 }
 
