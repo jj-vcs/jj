@@ -659,6 +659,15 @@ pub trait TemplatePropertyExt: TemplateProperty {
         })
     }
 
+    /// Converts this property into byte string property.
+    fn into_plain_text(self) -> impl TemplateProperty<Output = BString>
+    where
+        Self: Sized,
+        Self::Output: Template,
+    {
+        self.and_then(|template| format_to_plain_text(&template))
+    }
+
     /// Converts this property into serialize property.
     fn into_serialize(self) -> impl TemplateProperty<Output = Box<dyn erased_serde::Serialize>>
     where
@@ -757,11 +766,7 @@ impl<T: Template> TemplateProperty for PlainTextFormattedProperty<T> {
     type Output = BString;
 
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        let mut output = vec![];
-        let mut formatter = PlainTextFormatter::new(&mut output);
-        let mut wrapper = TemplateFormatter::new(&mut formatter, propagate_property_error);
-        self.template.format(&mut wrapper)?;
-        Ok(BString::new(output))
+        format_to_plain_text(&self.template)
     }
 }
 
@@ -1192,6 +1197,16 @@ fn format_labeled<T: Template + ?Sized>(
         formatter.pop_label();
     }
     Ok(())
+}
+
+fn format_to_plain_text<T: Template + ?Sized>(
+    template: &T,
+) -> Result<BString, TemplatePropertyError> {
+    let mut output = vec![];
+    let mut formatter = PlainTextFormatter::new(&mut output);
+    let mut wrapper = TemplateFormatter::new(&mut formatter, propagate_property_error);
+    template.format(&mut wrapper)?;
+    Ok(BString::new(output))
 }
 
 type PropertyErrorHandler = fn(&mut dyn Formatter, TemplatePropertyError) -> io::Result<()>;

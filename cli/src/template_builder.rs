@@ -1169,8 +1169,13 @@ impl<'a> Expression<'a> {
             Ok(string_property) => return Some(string_property.map(BString::from).into_dyn()),
             Err(property) => property,
         };
-        let template = property.try_into_template(registry)?;
-        Some(PlainTextFormattedProperty::new(template).into_dyn())
+        let template = property.try_into_template_wrapper(registry)?;
+        match template {
+            MaybeLegacy::Value(property) => Some(property.into_plain_text().into_dyn()),
+            MaybeLegacy::Legacy(template) => {
+                Some(PlainTextFormattedProperty::new(template).into_dyn())
+            }
+        }
     }
 
     /// Transforms into a string property by formatting the value if needed.
@@ -1188,12 +1193,17 @@ impl<'a> Expression<'a> {
             Ok(bytes_property) => return Some(bytes_property.and_then(from_bytes).into_dyn()),
             Err(property) => property,
         };
-        let template = property.try_into_template(registry)?;
-        Some(
-            PlainTextFormattedProperty::new(template)
-                .and_then(from_bytes)
-                .into_dyn(),
-        )
+        let template = property.try_into_template_wrapper(registry)?;
+        match template {
+            MaybeLegacy::Value(property) => {
+                Some(property.into_plain_text().and_then(from_bytes).into_dyn())
+            }
+            MaybeLegacy::Legacy(template) => Some(
+                PlainTextFormattedProperty::new(template)
+                    .and_then(from_bytes)
+                    .into_dyn(),
+            ),
+        }
     }
 
     fn into_value_wrapper(self) -> MaybeLegacyExpression<'a> {
