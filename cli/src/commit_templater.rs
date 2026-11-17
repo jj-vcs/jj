@@ -104,7 +104,6 @@ use crate::revset_util;
 use crate::revset_util::UserRevsetEvaluationError;
 use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
-use crate::template_builder::TemplatePropertyKind;
 use crate::template_builder::TemplateSymbolTable;
 use crate::template_builder::expect_stringify_expression;
 use crate::template_builder::register_formattable_list_methods;
@@ -1934,7 +1933,6 @@ where
 
 fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
     let mut methods = table.register_methods::<TreeDiff>();
-    type P<'repo> = TemplatePropertyKind<'repo>;
     methods.insert(
         "files",
         |_language, _diagnostics, _build_ctx, self_property, function| {
@@ -1966,28 +1964,27 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     TemplateParseError::expression(message, function.name_span).with_source(err)
                 })?;
             let materialize_options = language.conflict_materialize_options();
-            let template = (self_property, context_property)
-                .map(move |(diff, context)| {
-                    let mut options = options.clone();
-                    if let Some(context) = context {
-                        options.context = context;
-                    }
-                    let materialize_options = materialize_options.clone();
-                    diff.into_formatted(move |formatter, store, tree_diff, conflict_labels| {
-                        diff_util::show_color_words_diff(
-                            formatter,
-                            store,
-                            tree_diff,
-                            conflict_labels,
-                            path_converter,
-                            &options,
-                            &materialize_options,
-                        )
-                        .block_on()
-                    })
+            let out_property = (self_property, context_property).map(move |(diff, context)| {
+                let path_converter = path_converter.clone();
+                let mut options = options.clone();
+                if let Some(context) = context {
+                    options.context = context;
+                }
+                let materialize_options = materialize_options.clone();
+                diff.into_formatted(move |formatter, store, tree_diff, conflict_labels| {
+                    diff_util::show_color_words_diff(
+                        formatter,
+                        store,
+                        tree_diff,
+                        conflict_labels,
+                        &path_converter,
+                        &options,
+                        &materialize_options,
+                    )
+                    .block_on()
                 })
-                .into_template();
-            Ok(P::wrap_template(template))
+            });
+            Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
     methods.insert(
@@ -2010,27 +2007,25 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     TemplateParseError::expression(message, function.name_span).with_source(err)
                 })?;
             let materialize_options = language.conflict_materialize_options();
-            let template = (self_property, context_property)
-                .map(move |(diff, context)| {
-                    let mut options = options.clone();
-                    if let Some(context) = context {
-                        options.context = context;
-                    }
-                    let materialize_options = materialize_options.clone();
-                    diff.into_formatted(move |formatter, store, trees, tree_diff| {
-                        diff_util::show_git_diff(
-                            formatter,
-                            store,
-                            trees,
-                            tree_diff,
-                            &options,
-                            &materialize_options,
-                        )
-                        .block_on()
-                    })
+            let out_property = (self_property, context_property).map(move |(diff, context)| {
+                let mut options = options.clone();
+                if let Some(context) = context {
+                    options.context = context;
+                }
+                let materialize_options = materialize_options.clone();
+                diff.into_formatted(move |formatter, store, trees, tree_diff| {
+                    diff_util::show_git_diff(
+                        formatter,
+                        store,
+                        trees,
+                        tree_diff,
+                        &options,
+                        &materialize_options,
+                    )
+                    .block_on()
                 })
-                .into_template();
-            Ok(P::wrap_template(template))
+            });
+            Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
     methods.insert(
@@ -2094,15 +2089,13 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let path_converter = language.path_converter;
-            let template = self_property
-                .map(move |diff| {
-                    diff.into_formatted(move |formatter, _store, tree_diff, _conflict_labels| {
-                        diff_util::show_diff_summary(formatter, tree_diff, path_converter)
-                            .block_on()
-                    })
+            let out_property = self_property.map(move |diff| {
+                let path_converter = path_converter.clone();
+                diff.into_formatted(move |formatter, _store, tree_diff, _conflict_labels| {
+                    diff_util::show_diff_summary(formatter, tree_diff, &path_converter).block_on()
                 })
-                .into_template();
-            Ok(P::wrap_template(template))
+            });
+            Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
     // TODO: add support for external tools
@@ -2683,6 +2676,7 @@ mod tests {
 
     use super::*;
     use crate::template_builder::BuildContext;
+    use crate::template_builder::TemplatePropertyKind;
     use crate::templater::TemplateRenderer;
 
     // TemplateBuildFunctionFn defined for<'a>
