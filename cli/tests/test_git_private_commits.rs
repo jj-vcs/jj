@@ -420,3 +420,31 @@ fn test_git_private_commits_deprecated_config() {
     [EOF]
     ");
 }
+
+#[test]
+fn test_git_private_commits_with_empty_description() {
+    let test_env = TestEnvironment::default();
+    set_up(&test_env);
+    let work_dir = test_env.work_dir("local");
+
+    // A commit that is both private and has no description should report both
+    // hints.
+    work_dir.run_jj(["new", "main"]).success();
+    work_dir.run_jj(["describe", "-m="]).success();
+    work_dir
+        .run_jj(["bookmark", "set", "main", "-r@"])
+        .success();
+
+    test_env.add_config(r#"revsets.private-commits = "all()""#);
+    let output = work_dir.run_jj(["git", "push", "--change=@"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Creating bookmark push-yqosqzytrlsw for revision yqosqzytrlsw
+    Error: Won't push commit a16e7900e04b since it has no description and is private
+    Hint: Rejected commit: yqosqzyt a16e7900 main* | (empty) (no description set)
+    Hint: Run `jj describe yqosqzytrlsw` to set a description, or pass `--allow-empty-description` to push it anyway.
+    Hint: Configured revsets.private-commits: 'all()'
+    [EOF]
+    [exit status: 1]
+    ");
+}
