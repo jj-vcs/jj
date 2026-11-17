@@ -668,13 +668,13 @@ pub trait TemplatePropertyExt: TemplateProperty {
         Box::new(self.map(|value| Box::new(value) as Box<dyn erased_serde::Serialize>))
     }
 
-    /// Converts this property into `Template`.
-    fn into_template<'a>(self) -> Box<dyn Template + 'a>
+    /// Converts this property into `ValueTemplate` property.
+    fn into_value_template(self) -> impl TemplateProperty<Output = ValueTemplate>
     where
-        Self: Sized + 'a,
-        Self::Output: Template,
+        Self: Sized,
+        Self::Output: Template + 'static,
     {
-        Box::new(FormattablePropertyTemplate::new(self))
+        self.map(|value| Rc::new(value) as ValueTemplate)
     }
 
     /// Converts this property into boxed trait object.

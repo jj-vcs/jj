@@ -67,6 +67,7 @@ use crate::templater::ConcatTemplate;
 use crate::templater::ConditionalTemplate;
 use crate::templater::ConfigValueWrapper;
 use crate::templater::Email;
+use crate::templater::FormattablePropertyTemplate;
 use crate::templater::HyperlinkTemplate;
 use crate::templater::JoinTemplate;
 use crate::templater::LabelTemplate;
@@ -207,7 +208,8 @@ impl<'a> ValueProperty<'a> {
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<Box<dyn Template + 'a>> {
         let format = try_make_value_template_fn(&self.ty_spec, registry)?;
-        Some(self.property.map(format).into_template())
+        let out_property = self.property.map(format);
+        Some(Box::new(FormattablePropertyTemplate::new(out_property)))
     }
 
     fn try_into_eq(
