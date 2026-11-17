@@ -206,10 +206,9 @@ impl<'a> ValueProperty<'a> {
     fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
+    ) -> Option<BoxedTemplateProperty<'a, Box<dyn Template>>> {
         let format = try_make_value_template_fn(&self.ty_spec, registry)?;
-        let out_property = self.property.map(format);
-        Some(Box::new(FormattablePropertyTemplate::new(out_property)))
+        Some(self.property.map(format).into_dyn())
     }
 
     fn try_into_eq(
@@ -428,10 +427,17 @@ impl<'a> TemplatePropertyKind<'a> {
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<Box<dyn Template + 'a>> {
+        Some(self.try_into_template_wrapper(registry)?.into_legacy())
+    }
+
+    fn try_into_template_wrapper(
+        self,
+        registry: &Rc<TemplateTypeRegistry>,
+    ) -> Option<MaybeLegacyTemplate<'a>> {
         match self {
-            Self::Value(value) => value.try_into_template(registry),
-            Self::Template(template) => Some(template),
-            Self::ListTemplate(template) => Some(template),
+            Self::Value(value) => value.try_into_template(registry).map(MaybeLegacy::Value),
+            Self::Template(template) => Some(MaybeLegacy::Legacy(template)),
+            Self::ListTemplate(template) => Some(MaybeLegacy::Legacy(template)),
         }
     }
 
@@ -1217,11 +1223,23 @@ impl<'a> Expression<'a> {
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<Box<dyn Template + 'a>> {
-        let template = self.property.try_into_template(registry)?;
-        if self.labels.is_empty() {
-            Some(template)
-        } else {
-            Some(Box::new(LabelTemplate::new(template, Literal(self.labels))))
+        Some(self.try_into_template_wrapper(registry)?.into_legacy())
+    }
+
+    fn try_into_template_wrapper(
+        self,
+        registry: &Rc<TemplateTypeRegistry>,
+    ) -> Option<MaybeLegacyTemplate<'a>> {
+        match self.into_value_wrapper() {
+            MaybeLegacy::Value(value) => value.try_into_template(registry).map(MaybeLegacy::Value),
+            MaybeLegacy::Legacy(expression) => {
+                let template = expression.property.try_into_template(registry)?;
+                let template = match &expression.labels[..] {
+                    &[] => template,
+                    _ => Box::new(LabelTemplate::new(template, Literal(expression.labels))),
+                };
+                Some(MaybeLegacy::Legacy(template))
+            }
         }
     }
 
@@ -1253,6 +1271,10 @@ enum MaybeLegacy<V, L> {
 
 type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>, Expression<'a>>;
 type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>, Vec<Expression<'a>>>;
+type MaybeLegacyTemplate<'a> =
+    MaybeLegacy<BoxedTemplateProperty<'a, Box<dyn Template>>, Box<dyn Template + 'a>>;
+type MaybeLegacyTemplateVec<'a> =
+    MaybeLegacy<Vec<BoxedTemplateProperty<'a, Box<dyn Template>>>, Vec<Box<dyn Template + 'a>>>;
 
 impl<'a> MaybeLegacyExpression<'a> {
     fn into_legacy(self) -> Expression<'a> {
@@ -1266,9 +1288,24 @@ impl<'a> MaybeLegacyExpression<'a> {
     }
 }
 
+impl<'a> MaybeLegacyTemplate<'a> {
+    fn into_legacy(self) -> Box<dyn Template + 'a> {
+        match self {
+            Self::Value(property) => Box::new(FormattablePropertyTemplate::new(property)),
+            Self::Legacy(template) => template,
+        }
+    }
+}
+
 impl<'a> FromIterator<MaybeLegacyExpression<'a>> for MaybeLegacyExpressionVec<'a> {
     fn from_iter<I: IntoIterator<Item = MaybeLegacyExpression<'a>>>(iter: I) -> Self {
         collect_maybe_legacy(iter, MaybeLegacyExpression::into_legacy)
+    }
+}
+
+impl<'a> FromIterator<MaybeLegacyTemplate<'a>> for MaybeLegacyTemplateVec<'a> {
+    fn from_iter<I: IntoIterator<Item = MaybeLegacyTemplate<'a>>>(iter: I) -> Self {
+        collect_maybe_legacy(iter, MaybeLegacyTemplate::into_legacy)
     }
 }
 
@@ -3564,13 +3601,23 @@ pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<Box<dyn Template + 'a>> {
+    let template = expect_template_wrapper_expression(language, diagnostics, build_ctx, node)?;
+    Ok(template.into_legacy())
+}
+
+fn expect_template_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
+    language: &L,
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, '_>,
+    node: &ExpressionNode,
+) -> TemplateParseResult<MaybeLegacyTemplate<'a>> {
     expect_expression_of_type(
         language,
         diagnostics,
         build_ctx,
         node,
         "Template",
-        |expression| expression.try_into_template(language.type_registry()),
+        |expression| expression.try_into_template_wrapper(language.type_registry()),
     )
 }
 
