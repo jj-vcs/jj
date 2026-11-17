@@ -774,7 +774,7 @@ fn reject_missing_value<T>(
     result.map_err(|err| match err {
         TemplateValueExtractionError::UnexpectedType(ty) => panic!("unexpected type: {ty:?}"),
         TemplateValueExtractionError::MissingValue => {
-            TemplatePropertyError(format!("No value set to Option<{type_name}>").into())
+            TemplatePropertyError::new(format!("No value set to Option<{type_name}>"))
         }
     })
 }
@@ -1410,7 +1410,7 @@ fn build_unary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             let arg = expect_integer_expression(language, diagnostics, build_ctx, arg_node)?;
             let out = arg.and_then(|v| {
                 v.checked_neg()
-                    .ok_or_else(|| TemplatePropertyError("Attempt to negate with overflow".into()))
+                    .ok_or_else(|| TemplatePropertyError::new("Attempt to negate with overflow"))
             });
             Ok(out.into_dyn_wrapped())
         }
@@ -1483,7 +1483,7 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             let rhs = expect_integer_expression(language, diagnostics, build_ctx, rhs_node)?;
             let build = |op: fn(i64, i64) -> Option<i64>, msg: fn(i64) -> &'static str| {
                 (lhs, rhs).and_then(move |(l, r)| {
-                    op(l, r).ok_or_else(|| TemplatePropertyError(msg(r).into()))
+                    op(l, r).ok_or_else(|| TemplatePropertyError::new(msg(r)))
                 })
             };
             let out = match op {
@@ -2231,9 +2231,9 @@ where
             let index = expect_usize_expression(language, diagnostics, build_ctx, index_node)?;
             let out_property = (self_property, index).and_then(|(captures, index)| {
                 captures.get(index).ok_or_else(|| {
-                    TemplatePropertyError(
-                        format!("Could not get capture group with index {index}").into(),
-                    )
+                    TemplatePropertyError::new(format!(
+                        "Could not get capture group with index {index}"
+                    ))
                 })
             });
             Ok(out_property.into_dyn_wrapped())
@@ -2246,9 +2246,9 @@ where
             let name = expect_stringify_expression(language, diagnostics, build_ctx, name_node)?;
             let out_property = (self_property, name).and_then(move |(c, name)| {
                 c.name(&name).ok_or_else(|| {
-                    TemplatePropertyError(
-                        format!("Could not get capture group with name {name}").into(),
-                    )
+                    TemplatePropertyError::new(format!(
+                        "Could not get capture group with name {name}"
+                    ))
                 })
             });
             Ok(out_property.into_dyn_wrapped())
@@ -3527,7 +3527,7 @@ pub fn expect_isize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     let i64_property = expect_integer_expression(language, diagnostics, build_ctx, node)?;
     let isize_property = i64_property.and_then(|v| {
         isize::try_from(v).map_err(|_| {
-            TemplatePropertyError("out of range integral type conversion attempted".into())
+            TemplatePropertyError::new("out of range integral type conversion attempted")
         })
     });
     Ok(isize_property.into_dyn())
@@ -3543,7 +3543,7 @@ pub fn expect_usize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     let i64_property = expect_integer_expression(language, diagnostics, build_ctx, node)?;
     let usize_property = i64_property.and_then(|v| {
         usize::try_from(v).map_err(|_| {
-            TemplatePropertyError("out of range integral type conversion attempted".into())
+            TemplatePropertyError::new("out of range integral type conversion attempted")
         })
     });
     Ok(usize_property.into_dyn())
@@ -3820,7 +3820,7 @@ mod tests {
                             }
                             TestKeywordValue::Error(message) => Literal(())
                                 .and_then(move |()| -> Result<TemplateValueRepr, _> {
-                                    Err(TemplatePropertyError(message.into()))
+                                    Err(TemplatePropertyError::new(message))
                                 })
                                 .into_dyn(),
                         };
