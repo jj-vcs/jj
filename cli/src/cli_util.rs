@@ -500,15 +500,15 @@ impl CommandHelper {
 
         let old_repo = workspace_command.repo().clone();
         let snapshot_config = workspace_command.load_snapshot_config(ui)?;
+        // Recovery may merge concurrent operations, which --at-op=@ forbids.
+        let auto_update_stale = self.settings().get_bool("snapshot.auto-update-stale")?
+            && self.data.global_args.at_operation.is_none();
         let (workspace_command, stats) = match workspace_command
             .snapshot_impl(ui, &snapshot_config, &git_import_export_lock)
             .await
         {
             Ok(stats) => (workspace_command, stats),
             Err(err @ RunnerError::StaleWorkingCopy(_)) => {
-                // Recovery may merge concurrent operations, which --at-op=@ forbids.
-                let auto_update_stale = self.settings().get_bool("snapshot.auto-update-stale")?
-                    && self.data.global_args.at_operation.is_none();
                 if !auto_update_stale {
                     return Err(err.into());
                 }
