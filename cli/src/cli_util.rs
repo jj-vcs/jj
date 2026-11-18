@@ -548,11 +548,37 @@ impl CommandHelper {
         &self,
         ui: &Ui,
         workspace: Workspace,
-        mut env: WorkspaceCommandEnvironment,
+        env: WorkspaceCommandEnvironment,
     ) -> Result<WorkspaceCommandHelper, CommandError> {
-        let op_head =
-            self.resolve_operation(ui, workspace.repo_loader(), workspace.workspace_name())?;
-        let repo = workspace.load_at(&op_head).await?;
+        let op = self.resolve_operation(ui, workspace.repo_loader(), workspace.workspace_name())?;
+        let may_snapshot_working_copy = self.is_working_copy_writable();
+        self.load_from_workspace_at(ui, workspace, env, &op, may_snapshot_working_copy)
+            .await
+    }
+
+    /// Loads the repo at the head operation, ignoring `--at-op`.
+    async fn load_at_head_from_workspace(
+        &self,
+        ui: &Ui,
+        workspace: Workspace,
+        env: WorkspaceCommandEnvironment,
+    ) -> Result<WorkspaceCommandHelper, CommandError> {
+        let op =
+            self.resolve_head_operation(ui, workspace.repo_loader(), workspace.workspace_name())?;
+        let may_snapshot_working_copy = !self.data.global_args.ignore_working_copy;
+        self.load_from_workspace_at(ui, workspace, env, &op, may_snapshot_working_copy)
+            .await
+    }
+
+    async fn load_from_workspace_at(
+        &self,
+        ui: &Ui,
+        workspace: Workspace,
+        mut env: WorkspaceCommandEnvironment,
+        op: &Operation,
+        may_snapshot_working_copy: bool,
+    ) -> Result<WorkspaceCommandHelper, CommandError> {
+        let repo = workspace.load_at(op).await?;
         if let Err(err) = jj_frontend::revset_util::try_resolve_trunk_alias(
             repo.as_ref(),
             &env.revset_parse_context(),
@@ -583,7 +609,6 @@ impl CommandHelper {
             // loaded, and the fallback can't add new ones.
             base_env.reload_revset_expressions(&mut WorkspaceEnvironmentDiagnostics::new())?;
         }
-        let may_snapshot_working_copy = self.is_working_copy_writable();
         WorkspaceCommandHelper::new(
             ui,
             workspace,
@@ -711,7 +736,8 @@ impl CommandHelper {
                     env,
                     ..
                 } = workspace_command;
-                let mut workspace_command = self.load_from_workspace(ui, workspace, env).await?;
+                let mut workspace_command =
+                    self.load_at_head_from_workspace(ui, workspace, env).await?;
                 let repo = workspace_command.runner.user_repo.repo();
                 let desired_wc_commit = workspace_command
                     .runner
@@ -827,7 +853,8 @@ impl CommandHelper {
                      message from read attempt: {e}"
                 )?;
 
-                let mut workspace_command = self.load_from_workspace(ui, workspace, env).await?;
+                let mut workspace_command =
+                    self.load_at_head_from_workspace(ui, workspace, env).await?;
                 let snapshot_config = workspace_command.load_snapshot_config(ui)?;
                 let stats = workspace_command
                     .create_and_check_out_recovery_commit(
@@ -881,29 +908,40 @@ impl CommandHelper {
         if let Some(op_str) = &self.data.global_args.at_operation {
             Ok(op_walk::resolve_op_for_load(repo_loader, op_str).block_on()?)
         } else {
-            op_heads_store::resolve_op_heads(
-                repo_loader.op_heads_store().as_ref(),
-                repo_loader.op_store(),
-                async |op_heads| {
-                    writeln!(
-                        ui.status(),
-                        "Concurrent modification detected, resolving automatically.",
-                    )?;
-                    // TODO: It may be helpful to print each operation we're merging here
-                    let transaction_description = "reconcile divergent operations";
-                    merge_operations(
-                        Some(ui),
-                        repo_loader,
-                        op_heads,
-                        Some(workspace_name),
-                        Some(transaction_description),
-                        &self.data.string_args,
-                    )
-                    .await
-                },
-            )
-            .block_on()
+            self.resolve_head_operation(ui, repo_loader, workspace_name)
         }
+    }
+
+    /// Resolves the head operation, ignoring `--at-operation`. If there are
+    /// multiple heads, they'll be merged.
+    fn resolve_head_operation(
+        &self,
+        ui: &Ui,
+        repo_loader: &RepoLoader,
+        workspace_name: &WorkspaceName,
+    ) -> Result<Operation, CommandError> {
+        op_heads_store::resolve_op_heads(
+            repo_loader.op_heads_store().as_ref(),
+            repo_loader.op_store(),
+            async |op_heads| {
+                writeln!(
+                    ui.status(),
+                    "Concurrent modification detected, resolving automatically.",
+                )?;
+                // TODO: It may be helpful to print each operation we're merging here
+                let transaction_description = "reconcile divergent operations";
+                merge_operations(
+                    Some(ui),
+                    repo_loader,
+                    op_heads,
+                    Some(workspace_name),
+                    Some(transaction_description),
+                    &self.data.string_args,
+                )
+                .await
+            },
+        )
+        .block_on()
     }
 
     /// Creates helper for the repo whose view is supposed to be in sync with
