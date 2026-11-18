@@ -692,6 +692,10 @@ impl CommandHelper {
         let workspace = self.load_workspace()?;
         let env = self.workspace_environment(ui, &workspace)?;
         let git_import_export_lock = env.base.lock_git_import_export(&workspace)?;
+        // Load at head first so the `trunk()` fallback is applied and summary
+        // templates are validated before modifying the working copy.
+        let env = self.load_from_workspace(ui, workspace, env).await?.env;
+        let workspace = self.load_workspace()?;
         self.recover_stale_working_copy_impl(ui, workspace, env, &git_import_export_lock)
             .await
     }
