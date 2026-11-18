@@ -34,7 +34,8 @@ pub enum Visit {
     /// Everything in the directory is *guaranteed* to match, no need to check
     /// descendants
     AllRecursively,
-    /// Visit only the specified directories or files.
+    /// Visit only the specified directories or files. They are not guaranteed
+    /// to match or to contain matching files.
     Specific {
         /// Visit these specific directories.
         dirs: VisitDirs,
@@ -95,8 +96,23 @@ pub enum VisitFiles {
 
 /// A [`Matcher`] matches against `RepoPath`s and helps guide a traversal of a
 /// directory files.
+///
+/// `matches()` defines the set of matching files. `visit()` is only an
+/// optimization that lets a traversal avoid calling `matches()` on every
+/// file, so the two must be consistent:
+///
+/// * If the matcher matches any file under `foo/`, then `visit("foo")` must
+///   indicate that the directory needs to be visited, by returning either
+///   `Visit::AllRecursively` or `Visit::Specific`.
+/// * If `visit("foo")` returns `Visit::AllRecursively`, then the matcher must
+///   match every file under `foo/`.
 pub trait Matcher: Debug + Send + Sync {
     /// Returns true if the `file` matches the path.
+    ///
+    /// A matcher selects files. A directory is not matched or excluded in its
+    /// own right, only the files in it are, so this should not be asked about
+    /// the path of a directory: the result says nothing about the files in it.
+    /// To decide whether to descend into a directory, use `visit()`.
     fn matches(&self, file: &RepoPath) -> bool;
     /// Returns a `Visit` which specifies how further traversal should commence.
     fn visit(&self, dir: &RepoPath) -> Visit;
