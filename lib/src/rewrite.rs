@@ -41,7 +41,10 @@ use jj_core::matchers::Matcher;
 use jj_core::matchers::Visit;
 use jj_core::merge::Diff;
 use jj_core::merge::Merge;
+use jj_core::merged_tree::DiffTreeStep;
+use jj_core::merged_tree::DiffVisitor;
 use jj_core::merged_tree::MergedTree;
+use jj_core::merged_tree_builder::MergedTreeBuilder;
 use jj_core::repo_path::RepoPath;
 use jj_core::revset_backend::RevsetStreamExt as _;
 
@@ -92,6 +95,9 @@ pub async fn restore_tree(
         destination.tree_ids().clone(),
         base_labels,
     );
+    // The paths where the trees are the same would cancel out in the merge below,
+    // so we only need the paths where they differ.
+    let (base_tree, restored_tree) = differing_parts(&base_tree, source, matcher).await?;
 
     // Merging the trees this way ensures that when restoring a conflicted file into
     // a conflicted commit, we preserve the labels of both commits even if the
@@ -110,15 +116,78 @@ pub async fn restore_tree(
             format!("{destination_label} (restore destination)"),
         ),
         (
-            base_tree.filtered(matcher).await?,
+            base_tree,
             format!("{RESTORE_BASE_LABEL} (from {destination_label})"),
         ),
         (
-            source.filtered(matcher).await?,
+            restored_tree,
             format!("restored files (from {source_label})"),
         ),
     ]))
     .await
+}
+
+/// Has an entry for a directory in which every file matches, instead of
+/// entries for the files in it.
+struct DiffFilesAndMatchedTrees;
+
+impl DiffVisitor for DiffFilesAndMatchedTrees {
+    fn visit_tree(&self, _path: &RepoPath, visit: &Visit) -> DiffTreeStep {
+        let all_match = *visit == Visit::AllRecursively;
+        DiffTreeStep {
+            emit: all_match,
+            descend: !all_match,
+        }
+    }
+}
+
+/// Returns the parts of `tree1` and `tree2` that are at matching paths and
+/// differ between the two trees. Each part has as many sides as its tree, and
+/// the same conflict labels. Directories that are the same in both trees are
+/// not read. Neither are directories in which every file matches.
+async fn differing_parts(
+    tree1: &MergedTree,
+    tree2: &MergedTree,
+    matcher: &dyn Matcher,
+) -> BackendResult<(MergedTree, MergedTree)> {
+    // A value from a tree is resolved or has as many sides as the tree.
+    let arity_error = "value should have the sides of its tree";
+    let mut part1 = MergedTreeBuilder::new(empty_tree_like(tree1));
+    let mut part2 = MergedTreeBuilder::new(empty_tree_like(tree2));
+    let mut diff_stream = tree1.diff_with_visitor(tree2, matcher, &DiffFilesAndMatchedTrees);
+    while let Some(entry) = diff_stream.next().await {
+        let Diff { before, after } = entry.values?;
+        part1
+            .set_or_remove_merge(entry.path.clone(), before)
+            .expect(arity_error);
+        part2
+            .set_or_remove_merge(entry.path, after)
+            .expect(arity_error);
+    }
+    // A conflict that's the same in both trees is not in the diff. Add it to both
+    // parts anyway. Otherwise its sides in the destination wouldn't cancel out in
+    // the merge, and the result could have more sides than `tree2`.
+    let mut conflicts = tree1.conflicts_matching(matcher);
+    while let Some((path, value)) = conflicts.next().await {
+        let value = value?;
+        if tree2.path_value(&path).await? == value {
+            part1
+                .set_or_remove_merge(path.clone(), value.clone())
+                .expect(arity_error);
+            part2.set_or_remove_merge(path, value).expect(arity_error);
+        }
+    }
+    // The parts are written unresolved to keep the sides and the labels of their
+    // trees, and because a directory taken as a whole from a conflicted tree is
+    // a conflicted value whose terms are trees.
+    try_join!(part1.write_tree_unresolved(), part2.write_tree_unresolved())
+}
+
+/// Returns an empty tree with the sides and conflict labels of `tree`.
+fn empty_tree_like(tree: &MergedTree) -> MergedTree {
+    let store = tree.store();
+    let tree_ids = tree.tree_ids().map(|_| store.empty_tree_id().clone());
+    MergedTree::new(store.clone(), tree_ids, tree.labels().clone())
 }
 
 /// Rebases `old_commit` onto `new_parents`.
