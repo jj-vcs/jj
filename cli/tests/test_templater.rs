@@ -203,6 +203,41 @@ fn test_templater_parse_warning() {
 }
 
 #[test]
+fn test_templater_invalid_summary_template_before_snapshot() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    // The template is validated before the working copy is snapshotted.
+    work_dir.write_file("file", "contents\n");
+    let output = work_dir.run_jj(["status", "--config=templates.commit_summary='bad('"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: Failed to parse template: Syntax error
+    Caused by:  --> 1:5
+      |
+    1 | bad(
+      |     ^---
+      |
+      = expected <argument>
+    [EOF]
+    [exit status: 1]
+    ");
+    let output = work_dir.run_jj([
+        "op",
+        "log",
+        "--ignore-working-copy",
+        "--no-graph",
+        "-n1",
+        "-Tdescription ++ '\n'",
+    ]);
+    insta::assert_snapshot!(output, @"
+    add workspace 'default'
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_templater_upper_lower() {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();

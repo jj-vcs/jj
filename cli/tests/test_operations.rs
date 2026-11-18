@@ -179,6 +179,28 @@ fn test_op_log_with_custom_symbols() {
 }
 
 #[test]
+fn test_op_log_ignore_working_copy_invalid_summary_template_config() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    // The repo isn't loaded, so the summary templates aren't used.
+    let output = work_dir.run_jj([
+        "op",
+        "log",
+        "--ignore-working-copy",
+        "--no-graph",
+        "-Tdescription ++ '\n'",
+        "--config=templates.commit_summary=1",
+    ]);
+    insta::assert_snapshot!(output, @"
+    add workspace 'default'
+
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_op_log_with_no_template() {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();

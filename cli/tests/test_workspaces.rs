@@ -1486,6 +1486,139 @@ fn test_workspaces_update_stale_snapshot() {
     ");
 }
 
+/// Sets up a repo with a stale workspace in `secondary`, whose file `file`
+/// would be updated from "original" to "changed".
+fn set_up_stale_secondary_workspace(test_env: &TestEnvironment) {
+    test_env.run_jj_in(".", ["git", "init", "main"]).success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.write_file("file", "original\n");
+    main_dir.run_jj(["new"]).success();
+    main_dir
+        .run_jj(["workspace", "add", "-r", "@-", "../secondary"])
+        .success();
+    main_dir.write_file("file", "changed\n");
+    main_dir.run_jj(["squash"]).success();
+}
+
+#[test]
+fn test_workspaces_update_stale_unresolvable_trunk() {
+    let test_env = TestEnvironment::default();
+    set_up_stale_secondary_workspace(&test_env);
+    let secondary_dir = test_env.work_dir("secondary");
+    test_env.add_config(
+        r#"
+        revset-aliases.'trunk()' = 'missing'
+        templates.commit_summary = 'if(immutable, "immutable ") ++ commit_id.short()'
+        "#,
+    );
+
+    // TODO: The commit summary template is evaluated with the `trunk()`
+    // fallback.
+    let output = secondary_dir.run_jj(["workspace", "update-stale"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Error: Failed to parse template: Failed to evaluate revset
+    Caused by:
+    1:  --> 1:4
+      |
+    1 | if(immutable, "immutable ") ++ commit_id.short()
+      |    ^-------^
+      |
+      = Failed to evaluate revset
+    2: Revision `missing` doesn't exist
+    [EOF]
+    [exit status: 1]
+    "#);
+}
+
+#[test]
+fn test_workspaces_auto_update_stale_unresolvable_trunk() {
+    let test_env = TestEnvironment::default();
+    set_up_stale_secondary_workspace(&test_env);
+    let secondary_dir = test_env.work_dir("secondary");
+    test_env.add_config(
+        r#"
+        snapshot.auto-update-stale = true
+        revset-aliases.'trunk()' = 'missing'
+        templates.commit_summary = 'if(immutable, "immutable ") ++ commit_id.short()'
+        "#,
+    );
+
+    // The commit summary template is evaluated with the `trunk()` fallback.
+    let output = secondary_dir.run_jj(["status"]);
+    insta::assert_snapshot!(output, @"
+    The working copy has no changes.
+    Working copy  (@) : 53c589f9f14c
+    Parent commit (@-): 192ec0a9f219
+    [EOF]
+    ------- stderr -------
+    Warning: Failed to resolve `revset-aliases.trunk()`: Revision `missing` doesn't exist
+    The `trunk()` alias is temporarily set to `root()`.
+    Hint: Use `jj config edit --repo` to adjust the `trunk()` alias.
+    Working copy  (@) now at: 53c589f9f14c
+    Parent commit (@-)      : 192ec0a9f219
+    Added 0 files, modified 1 files, removed 0 files
+    Updated working copy to fresh commit 53c589f9f14c
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_workspaces_auto_update_stale_at_head_operation() {
+    let test_env = TestEnvironment::default();
+    set_up_stale_secondary_workspace(&test_env);
+    let secondary_dir = test_env.work_dir("secondary");
+    test_env.add_config("snapshot.auto-update-stale = true\n");
+    secondary_dir.write_file("file2", "edited\n");
+
+    // TODO: Automatic recovery may merge concurrent operations, so it's
+    // disabled when `--at-op=@` is passed, leaving the working copy
+    // unsnapshotted.
+    let output = secondary_dir.run_jj(["--at-op=@", "status"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Error: The "@" expression resolved to more than one operation
+    Hint: Try specifying one of the operations by ID: 65d29178a171, e657cfd75353
+    [EOF]
+    [exit status: 1]
+    "#);
+    let output = secondary_dir.run_jj([
+        "op",
+        "log",
+        "--ignore-working-copy",
+        "--no-graph",
+        "-n3",
+        "-Tdescription ++ '\n'",
+    ]);
+    insta::assert_snapshot!(output, @"
+    reconcile divergent operations
+    squash commits into 02a0261f8c478c7505d4f816ebe19d551418f1db
+    snapshot working copy
+    [EOF]
+    ------- stderr -------
+    Concurrent modification detected, resolving automatically.
+    Rebased 1 descendant commits onto commits rewritten by other operation.
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_workspaces_invalid_auto_update_stale_config() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    test_env.add_config("snapshot.auto-update-stale = 'yes'\n");
+
+    // The config is only read if the working copy is stale.
+    let output = work_dir.run_jj(["status"]);
+    insta::assert_snapshot!(output, @"
+    The working copy has no changes.
+    Working copy  (@) : qpvuntsm e8849ae1 (empty) (no description set)
+    Parent commit (@-): zzzzzzzz 00000000 (empty) (no description set)
+    [EOF]
+    ");
+}
+
 /// Test that "workspace update-stale" works in colocated repos.
 ///
 /// This is a regression test for a bug introduced in commit 7a296ca1 where
@@ -1605,6 +1738,166 @@ fn test_colocated_workspace_update_stale() {
     ◆  000000000000
     [EOF]
     "#);
+}
+
+#[test]
+fn test_workspaces_update_stale_no_integrate_operation() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "main"]).success();
+    let main_dir = test_env.work_dir("main");
+    main_dir
+        .run_jj(["workspace", "add", "../secondary"])
+        .success();
+    let secondary_dir = test_env.work_dir("secondary");
+    main_dir.run_jj(["new", "-m=base"]).success();
+
+    // `--no-integrate-operation` is rejected before loading snapshot config.
+    let output = main_dir.run_jj([
+        "workspace",
+        "update-stale",
+        "--no-integrate-operation",
+        "--config=snapshot.auto-track='bad('",
+    ]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: This command must be able to update the working copy.
+    Hint: Don't use --no-integrate-operation.
+    [EOF]
+    [exit status: 1]
+    ");
+
+    // Abandon the secondary workspace's operation and create concurrent heads
+    // sharing the surviving `base` operation.
+    main_dir.run_jj(["operation", "abandon", "..@-"]).success();
+    main_dir.run_jj(["util", "gc", "--expire=now"]).success();
+    main_dir.run_jj(["describe", "-m=one"]).success();
+    main_dir
+        .run_jj(["describe", "-m=two", "--at-op=@-"])
+        .success();
+
+    // TODO: `--no-integrate-operation` is rejected before reading the missing
+    // working-copy operation or merging concurrent operations.
+    let output = secondary_dir.run_jj(["workspace", "update-stale", "--no-integrate-operation"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Failed to read working copy's current operation; attempting recovery. Error message from read attempt: Object 9d90c3efd8abec456358dce03922ce6e0dc615420978adc1a3bea052b3f94de8c7066acdcc12ffb103ec04cb1372925da30fbd76fb696e5b21d1b9f1175692c8 of type operation not found
+    Concurrent modification detected, resolving automatically.
+    Error: This command must be able to update the working copy.
+    Hint: Don't use --no-integrate-operation.
+    [EOF]
+    [exit status: 1]
+    ");
+    let output = main_dir.run_jj([
+        "op",
+        "log",
+        "--ignore-working-copy",
+        "--at-op=@",
+        "--no-graph",
+        "-n1",
+        "-Tdescription ++ '\n'",
+    ]);
+    insta::assert_snapshot!(output, @"
+    reconcile divergent operations
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_workspaces_update_stale_at_old_operation() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "main"]).success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.write_file("file", "contents\n");
+
+    // Recovery requires a writable working copy, so --at-op is rejected.
+    let output = main_dir.run_jj(["workspace", "update-stale", "--at-op=@-"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: This command must be able to update the working copy.
+    Hint: Don't use --at-op.
+    [EOF]
+    [exit status: 1]
+    ");
+    // TODO: The working copy isn't snapshotted before the error is reported.
+    let output = main_dir.run_jj([
+        "op",
+        "log",
+        "--ignore-working-copy",
+        "--no-graph",
+        "-n1",
+        "-Tdescription ++ '\n'",
+    ]);
+    insta::assert_snapshot!(output, @"
+    snapshot working copy
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_workspaces_update_stale_at_head_operation() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "main"]).success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.run_jj(["describe", "-m=one"]).success();
+    main_dir
+        .run_jj(["describe", "-m=two", "--at-op=@-"])
+        .success();
+
+    // TODO: Recovery may merge concurrent operations, so `--at-op=@` is
+    // rejected without merging existing divergent operations.
+    let output = main_dir.run_jj(["workspace", "update-stale", "--at-op=@"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Error: The "@" expression resolved to more than one operation
+    Hint: Try specifying one of the operations by ID: 0576c07f0572, 740d981fd6ae
+    [EOF]
+    [exit status: 1]
+    "#);
+    let output = main_dir.run_jj(["op", "log", "--ignore-working-copy", "--at-op=@"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Error: The "@" expression resolved to more than one operation
+    Hint: Try specifying one of the operations by ID: 0576c07f0572, 740d981fd6ae
+    [EOF]
+    [exit status: 1]
+    "#);
+}
+
+#[test]
+fn test_workspaces_update_stale_invalid_summary_template() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "main"]).success();
+    let main_dir = test_env.work_dir("main");
+    let secondary_dir = test_env.work_dir("secondary");
+
+    main_dir.write_file("file", "original\n");
+    main_dir.run_jj(["new"]).success();
+    main_dir
+        .run_jj(["workspace", "add", "-r", "@-", "../secondary"])
+        .success();
+    main_dir.write_file("file", "changed\n");
+    main_dir.run_jj(["squash"]).success();
+
+    // The summary template is validated before the working copy is updated.
+    let output = secondary_dir.run_jj([
+        "workspace",
+        "update-stale",
+        "--config=templates.commit_summary='invalid_function()'",
+    ]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: Failed to parse template: Function `invalid_function` doesn't exist
+    Caused by:  --> 1:1
+      |
+    1 | invalid_function()
+      | ^--------------^
+      |
+      = Function `invalid_function` doesn't exist
+    Hint: Did you mean `indent`, `if`?
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(secondary_dir.read_file("file"), "original\n");
 }
 
 /// Test forgetting workspaces
