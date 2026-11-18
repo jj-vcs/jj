@@ -117,6 +117,14 @@ pub struct WorkspaceEnvironment {
     conflict_marker_style: ConflictMarkerStyle,
 }
 
+impl Debug for WorkspaceEnvironment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkspaceEnvironment")
+            .field("workspace_name", &self.workspace_name)
+            .finish_non_exhaustive()
+    }
+}
+
 impl WorkspaceEnvironment {
     /// Loads environment for the given `workspace`. Relative paths in revsets
     /// and filesets are resolved relative to `cwd`.

@@ -1008,6 +1008,7 @@ fn print_workspace_environment_diagnostics(
 }
 
 /// [`WorkspaceEnvironment`] plus CLI-specific configuration such as templates.
+#[derive(Clone)]
 pub struct WorkspaceCommandEnvironment {
     base: Arc<WorkspaceEnvironment>,
     command: CommandHelper,
@@ -1315,7 +1316,11 @@ impl UiRunnerEventHandler<'_> {
         let ui = self.ui;
         match event {
             RunnerEvent::NothingChanged => writeln!(ui.status(), "Nothing changed.")?,
-            RunnerEvent::TrunkAliasFallback { error, fallback } => {
+            RunnerEvent::TrunkAliasFallback {
+                error,
+                fallback,
+                env: _,
+            } => {
                 writeln!(
                     ui.warning_default(),
                     "Failed to resolve `revset-aliases.trunk()`: {error}"
@@ -1482,27 +1487,37 @@ impl RunnerEventHandler for UiRunnerEventHandler<'_> {
 /// using templates.
 struct CliRunnerEventHandler<'a> {
     ui_event_handler: UiRunnerEventHandler<'a>,
-    reporter: WorkspaceReporter<'a>,
+    /// The environment for reporting events. It's updated if the runner
+    /// updates its environment.
+    env: Cow<'a, WorkspaceCommandEnvironment>,
 }
 
 impl<'a> CliRunnerEventHandler<'a> {
     fn new(ui: &'a Ui, env: &'a WorkspaceCommandEnvironment) -> Self {
         Self {
             ui_event_handler: UiRunnerEventHandler { ui },
-            reporter: WorkspaceReporter { env },
+            env: Cow::Borrowed(env),
         }
+    }
+
+    fn reporter(&self) -> WorkspaceReporter<'_> {
+        WorkspaceReporter { env: &self.env }
     }
 
     async fn print_event(&mut self, event: RunnerEvent) -> Result<(), CommandError> {
         let ui = self.ui_event_handler.ui;
         match event {
+            RunnerEvent::TrunkAliasFallback { ref env, .. } => {
+                self.env.to_mut().base = env.clone();
+                self.ui_event_handler.print_event(event).await?;
+            }
             RunnerEvent::WorkingCopyUpdated {
                 repo,
                 old_commit,
                 new_commit,
                 stats,
             } => {
-                self.reporter
+                self.reporter()
                     .print_updated_working_copy_stats(
                         ui,
                         repo.repo().as_ref(),
@@ -1514,7 +1529,7 @@ impl<'a> CliRunnerEventHandler<'a> {
                     .await?;
             }
             RunnerEvent::TransactionFinished { old_repo, new_repo } => {
-                self.reporter
+                self.reporter()
                     .report_repo_changes(
                         ui,
                         &old_repo,
@@ -1651,20 +1666,22 @@ impl WorkspaceOperationRunner {
             // The fallback can be builtin_trunk() if we're willing to support
             // inferred trunk forever. (#7990)
             let fallback = "root()";
-            event_handler
-                .event(RunnerEvent::TrunkAliasFallback {
-                    error,
-                    fallback: fallback.to_owned(),
-                })
-                .await
-                .map_err(RunnerError::EventHandling)?;
-            let env = Arc::make_mut(&mut env);
-            env.revset_aliases_map_mut()
+            let env_mut = Arc::make_mut(&mut env);
+            env_mut
+                .revset_aliases_map_mut()
                 .insert("trunk()", fallback, None)
                 .expect("valid syntax");
             // Any warnings were already reported when the expressions were first
             // loaded, and the fallback can't add new ones.
-            env.reload_revset_expressions(&mut WorkspaceEnvironmentDiagnostics::new())?;
+            env_mut.reload_revset_expressions(&mut WorkspaceEnvironmentDiagnostics::new())?;
+            event_handler
+                .event(RunnerEvent::TrunkAliasFallback {
+                    error,
+                    fallback: fallback.to_owned(),
+                    env: env.clone(),
+                })
+                .await
+                .map_err(RunnerError::EventHandling)?;
         }
         Ok(Self::new(
             workspace,
