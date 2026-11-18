@@ -1599,14 +1599,19 @@ fn test_workspaces_invalid_auto_update_stale_config() {
     let work_dir = test_env.work_dir("repo");
     test_env.add_config("snapshot.auto-update-stale = 'yes'\n");
 
-    // The config is only read if the working copy is stale.
+    // The config is read before snapshotting, even if the working copy isn't
+    // stale.
     let output = work_dir.run_jj(["status"]);
-    insta::assert_snapshot!(output, @"
-    The working copy has no changes.
-    Working copy  (@) : qpvuntsm e8849ae1 (empty) (no description set)
-    Parent commit (@-): zzzzzzzz 00000000 (empty) (no description set)
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Config error: Invalid type or value for snapshot.auto-update-stale
+    Caused by: invalid type: string "yes", expected a boolean
+
+    Hint: Check the config file: $TEST_ENV/config/config0002.toml
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
     [EOF]
-    ");
+    [exit status: 1]
+    "#);
 }
 
 /// Test that "workspace update-stale" works in colocated repos.
