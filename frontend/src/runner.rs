@@ -54,6 +54,7 @@ use jj_lib::working_copy::SnapshotProgress;
 use jj_lib::working_copy::WorkingCopyStateError;
 use thiserror::Error;
 
+use crate::workspace_env::WorkspaceEnvironment;
 use crate::workspace_env::WorkspaceEnvironmentError;
 
 /// A token that holds a lock for git import/export operations in colocated
@@ -167,6 +168,10 @@ pub enum RunnerEvent {
         error: RevsetResolutionError,
         /// The definition `trunk()` was set to.
         fallback: String,
+        /// The environment with the fallback. Later events should be
+        /// presented in this environment, e.g. when evaluating revsets that
+        /// use `trunk()`.
+        env: Arc<WorkspaceEnvironment>,
     },
     /// Concurrent operations were found when loading the repo and are about
     /// to be merged.
