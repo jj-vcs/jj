@@ -1487,23 +1487,19 @@ fn test_workspaces_update_stale_unresolvable_trunk() {
         "#,
     );
 
-    // TODO: The commit summary template is evaluated with the `trunk()`
-    // fallback.
+    // The commit summary template is evaluated with the `trunk()` fallback.
     let output = secondary_dir.run_jj(["workspace", "update-stale"]);
-    insta::assert_snapshot!(output, @r#"
+    insta::assert_snapshot!(output, @"
     ------- stderr -------
-    Error: Failed to parse template: Failed to evaluate revset
-    Caused by:
-    1:  --> 1:4
-      |
-    1 | if(immutable, "immutable ") ++ commit_id.short()
-      |    ^-------^
-      |
-      = Failed to evaluate revset
-    2: Revision `missing` doesn't exist
+    Warning: Failed to resolve `revset-aliases.trunk()`: Revision `missing` doesn't exist
+    The `trunk()` alias is temporarily set to `root()`.
+    Hint: Use `jj config edit --repo` to adjust the `trunk()` alias.
+    Working copy  (@) now at: 53c589f9f14c
+    Parent commit (@-)      : 192ec0a9f219
+    Added 0 files, modified 1 files, removed 0 files
+    Updated working copy to fresh commit 53c589f9f14c
     [EOF]
-    [exit status: 1]
-    "#);
+    ");
 }
 
 #[test]
