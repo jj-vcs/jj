@@ -681,6 +681,7 @@ impl CommandHelper {
         env: WorkspaceCommandEnvironment,
         git_import_export_lock: &GitImportExportLock,
     ) -> Result<(WorkspaceCommandHelper, SnapshotStats), CommandError> {
+        let snapshot_config = env.load_snapshot_config(ui, workspace.repo_loader().store())?;
         let op_id = workspace.working_copy().operation_id();
         match workspace.repo_loader().load_operation(op_id).await {
             Ok(op) => {
@@ -697,7 +698,6 @@ impl CommandHelper {
                 );
                 let mut workspace_command = WorkspaceCommandHelper::new(ui, runner, env)?;
                 workspace_command.check_working_copy_writable()?;
-                let snapshot_config = workspace_command.load_snapshot_config(ui)?;
 
                 // Snapshot the current working copy on top of the last known working-copy
                 // operation, then merge the divergent operations. The wc_commit_id of the
@@ -830,7 +830,6 @@ impl CommandHelper {
 
                 let mut workspace_command =
                     self.load_at_head_from_workspace(ui, workspace, env).await?;
-                let snapshot_config = workspace_command.load_snapshot_config(ui)?;
                 let stats = workspace_command
                     .create_and_check_out_recovery_commit(
                         ui,
