@@ -64,7 +64,7 @@ use crate::templater::BoxedSerializeProperty;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CaptureResults;
 use crate::templater::CapturedResult;
-use crate::templater::CoalesceTemplate;
+use crate::templater::CoalesceCandidates;
 use crate::templater::ConcatTemplate;
 use crate::templater::ConfigValueWrapper;
 use crate::templater::Email;
@@ -2756,7 +2756,7 @@ where
             .iter()
             .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        let out_property = CaptureResults(contents).map(CoalesceTemplate);
+        let out_property = CoalesceCandidates(contents);
         Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("concat", |language, diagnostics, build_ctx, function| {
@@ -5972,6 +5972,29 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(r#"coalesce(bad_string, "a")"#), @"<Error: Bad>");
         // but can be short-circuited
         insta::assert_snapshot!(env.render_ok(r#"coalesce("a", bad_string)"#), @"a");
+        insta::assert_snapshot!(env.render_ok("coalesce(if(false, bad_string), 'a')"), @"a");
+
+        // hyperlink() switches its contents based on formatter.maybe_color()
+        insta::assert_snapshot!(
+            env.render_ok("coalesce(hyperlink('url', 'foo', ''), hyperlink('url', '', 'bar'))"),
+            @r"]8;;url\foo]8;;\");
+        insta::assert_snapshot!(
+            env.render_ok("coalesce(hyperlink('url', '', 'foo'), hyperlink('url', 'bar', ''))"),
+            @r"]8;;url\bar]8;;\");
+        insta::assert_snapshot!(
+            env.render_plain("coalesce(hyperlink('url', 'foo', ''), hyperlink('url', '', 'bar'))"),
+            @"bar");
+        insta::assert_snapshot!(
+            env.render_plain("coalesce(hyperlink('url', '', 'foo'), hyperlink('url', 'bar', ''))"),
+            @"foo");
+
+        // No short-circuiting exists for hyperlink() conditionals
+        insta::assert_snapshot!(
+            env.render_ok("coalesce(hyperlink('url', 'foo', ''), bad_string)"),
+            @"<Error: Bad>");
+        insta::assert_snapshot!(
+            env.render_ok("coalesce(hyperlink('url', 'foo', bad_string), 'bar')"),
+            @"<Error: Bad>");
 
         // Keyword arguments are rejected.
         insta::assert_snapshot!(env.parse_err(r#"coalesce("a", value2="b")"#), @r#"
