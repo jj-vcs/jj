@@ -365,20 +365,42 @@ where
     }
 }
 
-/// Renders contents in order, and returns the first non-empty output.
-pub struct CoalesceTemplate<T>(pub Vec<T>);
+/// Extracts properties and renders them in order until producing non-empty
+/// output.
+pub struct CoalesceCandidates<T>(pub Vec<T>);
 
-impl<T: Template> Template for CoalesceTemplate<T> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        let Some((last, contents)) = self.0.split_last() else {
-            return Ok(());
-        };
-        let record_non_empty = record_non_empty_fn(formatter);
-        if let Some(recorder) = contents.iter().find_map(record_non_empty) {
-            recorder?.replay(formatter.as_mut())
-        } else {
-            last.format(formatter) // no need to capture the last content
+impl<T> TemplateProperty for CoalesceCandidates<T>
+where
+    T: TemplateProperty,
+    T::Output: Template,
+{
+    type Output = CoalesceTemplate;
+
+    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+        let mut candidates = Vec::new();
+        for property in &self.0 {
+            let template = property.extract()?;
+            let recorded = RecordedTemplate::record(&template)?;
+            let empty = recorded.is_empty();
+            if empty == Some(true) {
+                continue; // omit empty
+            }
+            candidates.push(recorded);
+            if empty == Some(false) {
+                break; // short-circuit at non-empty
+            }
         }
+        Ok(CoalesceTemplate(candidates))
+    }
+}
+
+/// Renders the first non-empty content.
+pub struct CoalesceTemplate(Vec<RecordedTemplate>);
+
+impl Template for CoalesceTemplate {
+    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
+        let content = self.0.iter().find(|t| !t.is_empty_with(formatter));
+        content.format(formatter)
     }
 }
 
@@ -415,6 +437,19 @@ impl RecordedTemplate {
             plain_content,
             color_content,
         })
+    }
+
+    fn is_empty(&self) -> Option<bool> {
+        let e1 = self.plain_content.data().is_empty();
+        let e2 = self.color_content.data().is_empty();
+        (e1 == e2).then_some(e1)
+    }
+
+    fn is_empty_with(&self, formatter: &TemplateFormatter) -> bool {
+        match formatter.maybe_color() {
+            false => self.plain_content.data().is_empty(),
+            true => self.color_content.data().is_empty(),
+        }
     }
 }
 
