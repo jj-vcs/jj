@@ -3204,11 +3204,19 @@ where
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
-        let contents = content_nodes
+        let contents: MaybeLegacyTemplateVec = content_nodes
             .iter()
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        Ok(P::wrap_template(Box::new(CoalesceTemplate(contents))))
+        match contents {
+            MaybeLegacy::Value(contents) => {
+                let out_property = CaptureResults(contents).map(CoalesceTemplate);
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            MaybeLegacy::Legacy(contents) => {
+                Ok(P::wrap_template(Box::new(CoalesceTemplate(contents))))
+            }
+        }
     });
     functions.insert("concat", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
