@@ -2866,22 +2866,41 @@ where
         let ([width_node, content_node], [break_words_node]) =
             function.expect_named_arguments(&["", "", "break_words"])?;
         let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
         let break_words = break_words_node
             .map(|node| expect_boolean_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        let template = ReformatTemplate::new(content, move |formatter, recorded| {
-            match (width.extract(), break_words.extract()) {
-                (Ok(width), Ok(break_words)) => text_util::write_wrapped(
-                    formatter.as_mut(),
-                    recorded,
-                    width,
-                    break_words.unwrap_or(false),
-                ),
-                (Err(err), _) | (_, Err(err)) => formatter.handle_error(err),
+        match content {
+            MaybeLegacy::Value(content) => {
+                let out_property =
+                    (width, content, break_words).map(|(width, content, break_words)| {
+                        ReformatTemplate::new(content, move |formatter, recorded| {
+                            text_util::write_wrapped(
+                                formatter.as_mut(),
+                                recorded,
+                                width,
+                                break_words.unwrap_or(false),
+                            )
+                        })
+                    });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-        });
-        Ok(P::wrap_template(Box::new(template)))
+            MaybeLegacy::Legacy(content) => {
+                let template = ReformatTemplate::new(content, move |formatter, recorded| {
+                    match (width.extract(), break_words.extract()) {
+                        (Ok(width), Ok(break_words)) => text_util::write_wrapped(
+                            formatter.as_mut(),
+                            recorded,
+                            width,
+                            break_words.unwrap_or(false),
+                        ),
+                        (Err(err), _) | (_, Err(err)) => formatter.handle_error(err),
+                    }
+                });
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("indent", |language, diagnostics, build_ctx, function| {
         let [prefix_node, content_node] = function.expect_exact_arguments()?;
