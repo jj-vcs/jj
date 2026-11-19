@@ -60,6 +60,7 @@ use jj_frontend::runner::SnapshotConfig;
 use jj_frontend::runner::StaleWorkingCopyError;
 use jj_frontend::runner::WorkingCopyNotWritableReason;
 use jj_frontend::runner::resolve_head_operation;
+use jj_frontend::runner::update_stale_working_copy;
 use jj_frontend::workspace_env::WorkspaceEnvironment;
 use jj_frontend::workspace_env::WorkspaceEnvironmentDiagnostics;
 use jj_lib::backend::BackendResult;
@@ -3639,33 +3640,6 @@ async fn handle_stale_working_copy(
         Err(err) => Err(err.into()),
     }
 }
-
-async fn update_stale_working_copy(
-    mut locked_ws: LockedWorkspace<'_>,
-    op_id: OperationId,
-    stale_commit: &Commit,
-    new_commit: &Commit,
-) -> Result<CheckoutStats, RunnerError> {
-    // The same check as start_working_copy_mutation(), but with the stale
-    // working-copy commit.
-    if stale_commit.tree().tree_ids_and_labels()
-        != locked_ws.locked_wc().old_tree().tree_ids_and_labels()
-    {
-        return Err(RunnerError::ConcurrentWorkingCopyOperation);
-    }
-    let stats = locked_ws
-        .locked_wc()
-        .check_out(new_commit)
-        .await
-        .map_err(|source| RunnerError::CheckOut {
-            commit_id: new_commit.id().clone(),
-            source,
-        })?;
-    locked_ws.finish(op_id).await?;
-
-    Ok(stats)
-}
-
 /// Prints a list of commits by the given summary template. The list may be
 /// elided. Use this to show created, rewritten, or abandoned commits.
 pub fn print_updated_commits<'a>(
