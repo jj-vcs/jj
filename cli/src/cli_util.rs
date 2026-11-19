@@ -57,10 +57,14 @@ use jj_frontend::runner::RunnerEvent;
 use jj_frontend::runner::RunnerEventHandler;
 use jj_frontend::runner::RunnerOptions;
 use jj_frontend::runner::SnapshotConfig;
-use jj_frontend::runner::StaleWorkingCopyError;
 use jj_frontend::runner::WorkingCopyNotWritableReason;
+use jj_frontend::runner::handle_stale_working_copy;
+use jj_frontend::runner::rebase_mutable_descendants;
 use jj_frontend::runner::resolve_head_operation;
+#[cfg(feature = "git")]
+use jj_frontend::runner::try_reset_git_head;
 use jj_frontend::runner::update_stale_working_copy;
+use jj_frontend::runner::update_working_copy;
 use jj_frontend::workspace_env::WorkspaceEnvironment;
 use jj_frontend::workspace_env::WorkspaceEnvironmentDiagnostics;
 use jj_lib::backend::BackendResult;
@@ -121,7 +125,6 @@ use jj_lib::revset::RevsetParseContext;
 use jj_lib::revset::RevsetStreamExt as _;
 use jj_lib::revset::SymbolResolverExtension;
 use jj_lib::revset::UserRevsetExpression;
-use jj_lib::rewrite::RebaseOptions;
 use jj_lib::rewrite::restore_tree;
 use jj_lib::settings::HumanByteSize;
 use jj_lib::settings::UserSettings;
@@ -138,7 +141,6 @@ use jj_lib::transaction::Transaction;
 use jj_lib::ui_path::RepoPathUiConverter;
 use jj_lib::ui_path::UiPathParseError;
 use jj_lib::working_copy::CheckoutStats;
-use jj_lib::working_copy::LockedWorkingCopy;
 use jj_lib::working_copy::SnapshotOptions;
 use jj_lib::working_copy::SnapshotProgress;
 use jj_lib::working_copy::SnapshotStats;
@@ -3084,35 +3086,6 @@ pub async fn export_working_copy_changes_to_git(
     Ok(())
 }
 
-#[cfg(feature = "git")]
-async fn try_reset_git_head(
-    event_handler: &mut dyn RunnerEventHandler,
-    mut_repo: &mut MutableRepo,
-    workspace_name: &WorkspaceName,
-    workspace_root: &Path,
-    diff_wc_commit: (Option<&Commit>, &Commit),
-    _git_import_export_lock: &GitImportExportLock,
-) -> Result<(), RunnerError> {
-    // Export Git HEAD while holding the git-head lock to prevent races:
-    // - Between two finish_transaction calls updating HEAD
-    // - With import_git_head importing HEAD concurrently
-    // This can still fail if HEAD was updated concurrently by another jj
-    // process (overlapping transaction) or a non-jj process (e.g., git
-    // checkout). In that case, the actual state will be imported on the next
-    // snapshot.
-    match jj_lib::git::reset_head(mut_repo, workspace_name, workspace_root, diff_wc_commit).await {
-        Ok(()) => Ok(()),
-        Err(err @ jj_lib::git::GitResetHeadError::UpdateHeadRef(_)) => {
-            event_handler
-                .event(RunnerEvent::GitHeadResetFailed(err))
-                .await
-                .map_err(RunnerError::EventHandling)?;
-            Ok(())
-        }
-        Err(err) => Err(err.into()),
-    }
-}
-
 /// Reports changes to the repo and the working copy using the workspace's
 /// templates.
 struct WorkspaceReporter<'a> {
@@ -3613,76 +3586,6 @@ fn command_args_to_transaction_attribute(command_args: &[String]) -> Vec<(String
     vec![("args".to_string(), quoted_strings.join(" "))]
 }
 
-async fn rebase_mutable_descendants(
-    env: &WorkspaceEnvironment,
-    options: &RunnerOptions,
-    tx: &mut Transaction,
-) -> Result<usize, RunnerError> {
-    // Commands like "jj git fetch" can update immutable commits to reflect the
-    // remote changes. Their immutable descendants shouldn't be rebased. We use
-    // tx.base_repo() here because we're interested in existing immutable
-    // commits that are still reachable.
-    let mut num_rebased = 0;
-    let immutable = env
-        .resolve_immutable_expression(tx.base_repo().as_ref(), options.ignore_immutable)
-        .await?;
-    tx.repo_mut()
-        .rebase_descendants_with_options(
-            &immutable,
-            &RebaseOptions::default(),
-            |_old_commit, _rebased_commit| num_rebased += 1,
-        )
-        .await?;
-    Ok(num_rebased)
-}
-
-/// Check if the working copy is stale and reload the repo if the repo is ahead
-/// of the working copy.
-///
-/// Returns Ok(None) if the workspace doesn't exist in the repo (presumably
-/// because it was deleted).
-async fn handle_stale_working_copy(
-    locked_wc: &mut dyn LockedWorkingCopy,
-    repo: Arc<ReadonlyRepo>,
-    workspace_name: &WorkspaceName,
-) -> Result<Option<(Arc<ReadonlyRepo>, Commit)>, RunnerError> {
-    let get_wc_commit = |repo: &ReadonlyRepo| -> BackendResult<Option<_>> {
-        repo.view()
-            .get_wc_commit_id(workspace_name)
-            .map(|id| repo.store().get_commit(id))
-            .transpose()
-    };
-    let Some(wc_commit) = get_wc_commit(&repo)? else {
-        return Ok(None);
-    };
-    let old_op_id = locked_wc.old_operation_id().clone();
-    match WorkingCopyFreshness::check_stale(locked_wc, &wc_commit, &repo).await {
-        Ok(WorkingCopyFreshness::Fresh) => Ok(Some((repo, wc_commit))),
-        Ok(WorkingCopyFreshness::Updated(wc_operation)) => {
-            let repo = repo.reload_at(&wc_operation).await?;
-            if let Some(wc_commit) = get_wc_commit(&repo)? {
-                Ok(Some((repo, wc_commit)))
-            } else {
-                Ok(None)
-            }
-        }
-        Ok(WorkingCopyFreshness::WorkingCopyStale) => Err(StaleWorkingCopyError::Stale {
-            wc_op_id: old_op_id,
-        }
-        .into()),
-        Ok(WorkingCopyFreshness::SiblingOperation) => {
-            Err(StaleWorkingCopyError::SiblingOperation {
-                repo_op_id: repo.op_id().clone(),
-                wc_op_id: old_op_id,
-            }
-            .into())
-        }
-        Err(err @ OpStoreError::ObjectNotFound { .. }) => {
-            Err(StaleWorkingCopyError::OperationNotFound(err).into())
-        }
-        Err(err) => Err(err.into()),
-    }
-}
 /// Prints a list of commits by the given summary template. The list may be
 /// elided. Use this to show created, rewritten, or abandoned commits.
 pub fn print_updated_commits<'a>(
@@ -4014,25 +3917,6 @@ pub async fn rebase_or_reparent_descendants(
         )?;
     }
     Ok(())
-}
-
-pub async fn update_working_copy(
-    repo: &Arc<ReadonlyRepo>,
-    workspace: &mut Workspace,
-    old_commit: Option<&Commit>,
-    new_commit: &Commit,
-) -> Result<CheckoutStats, RunnerError> {
-    let old_tree = old_commit.map(|commit| commit.tree());
-    // TODO: CheckoutError::ConcurrentCheckout should probably just result in a
-    // warning for most commands (but be an error for the checkout command)
-    let stats = workspace
-        .check_out(repo.op_id().clone(), old_tree.as_ref(), new_commit)
-        .await
-        .map_err(|source| RunnerError::CheckOut {
-            commit_id: new_commit.id().clone(),
-            source,
-        })?;
-    Ok(stats)
 }
 
 /// Whether or not the `bookmark` has any tracked remotes (i.e. is a tracking
