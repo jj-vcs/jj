@@ -3191,11 +3191,7 @@ where
     });
     functions.insert("concat", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
-        let contents = content_nodes
-            .iter()
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-            .try_collect()?;
-        Ok(P::wrap_template(Box::new(ConcatTemplate(contents))))
+        build_concat(language, diagnostics, build_ctx, content_nodes)
     });
     functions.insert("join", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
@@ -3383,6 +3379,26 @@ where
     Box::new(template)
 }
 
+fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
+    language: &L,
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, '_>,
+    nodes: &[ExpressionNode],
+) -> TemplateParseResult<TemplatePropertyKind<'a>> {
+    type P<'a> = TemplatePropertyKind<'a>;
+    let contents: MaybeLegacyTemplateVec = nodes
+        .iter()
+        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .try_collect()?;
+    match contents {
+        MaybeLegacy::Value(contents) => {
+            let property = CaptureResults(contents).map(ConcatTemplate);
+            Ok(property.into_value_template().into_dyn_wrapped())
+        }
+        MaybeLegacy::Legacy(contents) => Ok(P::wrap_template(Box::new(ConcatTemplate(contents)))),
+    }
+}
+
 /// Builds intermediate expression tree from AST nodes.
 pub fn build_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
@@ -3442,11 +3458,7 @@ pub fn build_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
             Ok(Expression::unlabeled(property))
         }
         ExpressionKind::Concat(nodes) => {
-            let templates = nodes
-                .iter()
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .try_collect()?;
-            let property = TemplatePropertyKind::wrap_template(Box::new(ConcatTemplate(templates)));
+            let property = build_concat(language, diagnostics, build_ctx, nodes)?;
             Ok(Expression::unlabeled(property))
         }
         ExpressionKind::FunctionCall(function) => {
@@ -6386,6 +6398,7 @@ mod tests {
     #[test]
     fn test_concat_function() {
         let mut env = TestTemplateEnv::new();
+        env.add_error::<String>("bad_string", "Bad");
         env.add_literal("empty", true);
         env.add_literal("hidden", false);
         env.add_color("empty", crossterm::style::Color::DarkGreen);
@@ -6399,6 +6412,11 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok(r#"concat(label("error", ""), label("warning", "a"), "b")"#),
             @"[38;5;3ma[39mb");
+
+        // Errors are printed inline
+        insta::assert_snapshot!(
+            env.render_plain("concat('foo', bad_string, 'baz', bad_string)"),
+            @"foo<Error: Bad>baz<Error: Bad>");
 
         // Keyword arguments are rejected.
         insta::assert_snapshot!(env.parse_err(r#"concat("a", value2="b")"#), @r#"
