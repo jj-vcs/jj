@@ -52,6 +52,7 @@ use jj_lib::working_copy::SnapshotError;
 use jj_lib::working_copy::SnapshotOptions;
 use jj_lib::working_copy::SnapshotProgress;
 use jj_lib::working_copy::WorkingCopyStateError;
+use jj_lib::workspace::LockedWorkspace;
 use jj_lib::workspace::RecoverWorkspaceError;
 use thiserror::Error;
 
@@ -505,4 +506,31 @@ pub enum WorkingCopyNotWritableReason {
     NotIntegratingOperations,
     /// The repo was loaded at an operation other than the head operation.
     NotAtHeadOperation,
+}
+
+/// Updates the stale working copy from `stale_commit` to `new_commit`.
+pub async fn update_stale_working_copy(
+    mut locked_ws: LockedWorkspace<'_>,
+    op_id: OperationId,
+    stale_commit: &Commit,
+    new_commit: &Commit,
+) -> Result<CheckoutStats, RunnerError> {
+    // The same check as start_working_copy_mutation(), but with the stale
+    // working-copy commit.
+    if stale_commit.tree().tree_ids_and_labels()
+        != locked_ws.locked_wc().old_tree().tree_ids_and_labels()
+    {
+        return Err(RunnerError::ConcurrentWorkingCopyOperation);
+    }
+    let stats = locked_ws
+        .locked_wc()
+        .check_out(new_commit)
+        .await
+        .map_err(|source| RunnerError::CheckOut {
+            commit_id: new_commit.id().clone(),
+            source,
+        })?;
+    locked_ws.finish(op_id).await?;
+
+    Ok(stats)
 }
