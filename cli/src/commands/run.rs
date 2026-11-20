@@ -186,7 +186,7 @@ struct WorkspacePool {
 
 impl WorkspacePool {
     fn new(
-        repo_path: &Path,
+        base_path: &Path,
         size: NonZeroUsize,
         auto_tracking_matcher: Box<dyn Matcher>,
         max_new_file_size: u64,
@@ -194,9 +194,7 @@ impl WorkspacePool {
         sparsity: Option<Vec<RepoPathBuf>>,
         conflict_marker_style: ConflictMarkerStyle,
     ) -> Result<Self, RunError> {
-        // The parent() call is needed to not write under `.jj/repo/`.
-        let base_path = repo_path.parent().unwrap().join("run").join("default");
-        fs::create_dir_all(&base_path)?;
+        let base_path = base_path.to_path_buf();
         Ok(Self {
             base_path,
             size,
@@ -870,7 +868,7 @@ pub async fn cmd_run(
     let (sender_tx, mut receiver) = mpsc::channel(jobs.get());
 
     let pool = Arc::new(WorkspacePool::new(
-        &repo_path,
+        &base_path,
         jobs,
         auto_tracking_matcher,
         max_new_file_size,
