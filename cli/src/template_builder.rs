@@ -1219,6 +1219,7 @@ enum MaybeLegacy<V, L> {
 
 type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>, Expression<'a>>;
 type MaybeLegacyAny<'a> = MaybeLegacy<ValueProperty<'a>, BoxedAnyProperty<'a>>;
+type MaybeLegacyAnyVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>, Vec<BoxedAnyProperty<'a>>>;
 
 impl<'a> MaybeLegacyAny<'a> {
     fn into_legacy(self) -> BoxedAnyProperty<'a> {
@@ -1230,6 +1231,33 @@ impl<'a> MaybeLegacyAny<'a> {
             Self::Legacy(object) => object,
         }
     }
+}
+
+impl<'a> FromIterator<MaybeLegacyAny<'a>> for MaybeLegacyAnyVec<'a> {
+    fn from_iter<I: IntoIterator<Item = MaybeLegacyAny<'a>>>(iter: I) -> Self {
+        collect_maybe_legacy(iter, MaybeLegacyAny::into_legacy)
+    }
+}
+
+fn collect_maybe_legacy<V, L>(
+    iter: impl IntoIterator<Item = MaybeLegacy<V, L>>,
+    into_legacy: impl FnMut(MaybeLegacy<V, L>) -> L,
+) -> MaybeLegacy<Vec<V>, Vec<L>> {
+    let mut values = Vec::new();
+    let mut iter = iter.into_iter();
+    while let Some(item) = iter.next() {
+        match item {
+            MaybeLegacy::Value(v) => values.push(v),
+            MaybeLegacy::Legacy(_) => {
+                let objects =
+                    itertools::chain!(values.into_iter().map(MaybeLegacy::Value), [item], iter)
+                        .map(into_legacy)
+                        .collect();
+                return MaybeLegacy::Legacy(objects);
+            }
+        }
+    }
+    MaybeLegacy::Value(values)
 }
 
 /// Environment (locals and self) in a stack frame.
@@ -2876,10 +2904,25 @@ where
     });
     functions.insert("try", |language, diagnostics, build_ctx, function| {
         let ([node], nodes) = function.expect_some_arguments()?;
-        let properties = itertools::chain([node], nodes)
-            .map(|node| expect_any_expression(language, diagnostics, build_ctx, node))
+        let properties: MaybeLegacyAnyVec = itertools::chain([node], nodes)
+            .map(|node| expect_any_wrapper_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        Ok(P::wrap_any(Box::new(TryList::new(properties))))
+        match properties {
+            MaybeLegacy::Value(values) => {
+                let registry = language.type_registry();
+                let ty_spec = values
+                    .iter()
+                    .map(|v| &v.ty_spec)
+                    .cloned()
+                    .reduce(|lty, rty| lty.and(rty, registry))
+                    .expect("non-empty");
+                let contents = values.into_iter().map(|v| v.property).collect();
+                let property = TryList::new(contents).into_dyn();
+                let value = ValueProperty { ty_spec, property };
+                Ok(TemplatePropertyKind::Value(value))
+            }
+            MaybeLegacy::Legacy(properties) => Ok(P::wrap_any(Box::new(TryList::new(properties)))),
+        }
     });
     functions.insert("with", |language, diagnostics, build_ctx, function| {
         let ([_, _], _) = function.expect_some_arguments()?;
@@ -6023,6 +6066,7 @@ mod tests {
         insta::assert_snapshot!(
             env.render_labels("try(foo.first_line(), bad_string)"), @"<<foo first_line::Foo>>");
         insta::assert_snapshot!(env.render_labels("try(bad_i64, foo, foo)"), @"<<foo::Foo>>");
+        insta::assert_snapshot!(env.render_labels("try(bad_string, foo).upper()"), @"<<upper::FOO>>");
 
         // Serialize
         insta::assert_snapshot!(env.render_ok("json(try(bad_string, 'foo'))"), @r#""foo""#);
