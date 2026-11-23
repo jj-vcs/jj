@@ -127,7 +127,7 @@ The following functions are defined.
   errors (such as type errors) pass through. If all arguments share the same
   type, the expression evaluates to that type. Otherwise, the returned type is
   `Any`.
-* `with(values..., |names...| body) -> Any`: Binds each value expression to its
+* `with(values..., |names...| body)`: Binds each value expression to its
   respective lambda parameter, returning the lambda evaluated with the new name
   bindings. The expressions are re-evaluated at every use of bound names, so
   this is effectively the same as defining temporary template aliases with local
