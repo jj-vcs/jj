@@ -2518,9 +2518,7 @@ where
     methods.insert(
         "map",
         |language, diagnostics, build_ctx, self_property, function| {
-            let map_result =
-                build_map_operation(language, diagnostics, build_ctx, self_property, function)?;
-            Ok(P::wrap_any_list(map_result))
+            build_map_operation(language, diagnostics, build_ctx, self_property, function)
         },
     );
     methods.insert(
@@ -2649,7 +2647,7 @@ fn build_map_operation<'a, L, O, P>(
     build_ctx: &BuildContext<'a, '_>,
     self_property: P,
     function: &FunctionCallNode,
-) -> TemplateParseResult<BoxedAnyProperty<'a>>
+) -> TemplateParseResult<TemplatePropertyKind<'a>>
 where
     L: TemplateLanguage<'a> + ?Sized,
     O: TemplateValue + Clone,
@@ -2665,11 +2663,33 @@ where
                 build_ctx,
                 lambda,
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
-                |build_ctx, body| expect_any_expression(language, diagnostics, build_ctx, body),
+                |build_ctx, body| {
+                    expect_any_wrapper_expression(language, diagnostics, build_ctx, body)
+                },
             )
         })?;
-    let mapped_list = ListMapProperty::new(self_property, item_placeholder, mapped_item);
-    Ok(Box::new(mapped_list))
+    match mapped_item {
+        MaybeLegacy::Value(mapped_value) => {
+            let list = TemplateValueList::empty(mapped_value.ty_spec.into());
+            let ty_spec = TemplateValueTypeSpec::Type(list.value_type());
+            let mapped = mapped_value.property;
+            let property = self_property
+                .and_then(move |values| {
+                    let items = values
+                        .into_iter()
+                        .map(|v| item_placeholder.with_value(v, || mapped.extract()))
+                        .try_collect()?;
+                    Ok(list.with_items(items).into_repr())
+                })
+                .into_dyn();
+            let value = ValueProperty { ty_spec, property };
+            Ok(TemplatePropertyKind::Value(value))
+        }
+        MaybeLegacy::Legacy(mapped_item) => {
+            let mapped_list = ListMapProperty::new(self_property, item_placeholder, mapped_item);
+            Ok(TemplatePropertyKind::wrap_any_list(Box::new(mapped_list)))
+        }
+    }
 }
 
 /// Builds expression that checks if any item in the list satisfies the
@@ -6673,16 +6693,9 @@ mod tests {
         insta::assert_snapshot!(env.render_labels(
             "words.map(|x| x.upper()).join(',')"),
             @"<<words map join upper::FOO>><<words map join::,>><<words map join upper::BAR>>");
-        insta::assert_snapshot!(env.parse_err(
+        insta::assert_snapshot!(env.render_labels(
             "if(true, words.map(|x| x.upper()), words.map(|x| x.lower())).join(',')"),
-            @"
-         --> 1:62
-          |
-        1 | if(true, words.map(|x| x.upper()), words.map(|x| x.lower())).join(',')
-          |                                                              ^--^
-          |
-          = Method `join` doesn't exist for type `Any`
-        ");
+            @"<<join upper::FOO>><<join::,>><<join upper::BAR>>");
 
         // Any type can still be formatted and serialized with its item type.
         insta::assert_snapshot!(env.render_labels(
@@ -6715,7 +6728,7 @@ mod tests {
         1 | words.map(|x| size_hint).join(",")
           |                          ^--^
           |
-          = Expected expression of type `Template`, but actual type is `AnyList`
+          = Expected expression of type `Template`, but actual type is `SizeHint`
         "#);
         insta::assert_snapshot!(env.parse_err(r#"json(words.map(|x| label("red", x)))"#), @r#"
          --> 1:6
