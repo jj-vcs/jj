@@ -2964,10 +2964,13 @@ where
             template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
                 let lambda = template_parser::expect_lambda(node)?;
                 build_lambda_expression(build_ctx, lambda, &arg_fns, |build_ctx, body| {
-                    expect_any_expression(language, diagnostics, build_ctx, body)
+                    expect_any_wrapper_expression(language, diagnostics, build_ctx, body)
                 })
             })?;
-        Ok(P::wrap_any(body))
+        match body {
+            MaybeLegacy::Value(body) => Ok(TemplatePropertyKind::Value(body)),
+            MaybeLegacy::Legacy(body) => Ok(P::wrap_any(body)),
+        }
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
@@ -6623,6 +6626,11 @@ mod tests {
         [38;5;12m<<author email local::author>>[38;5;14m<<author email::@>><<author email domain::example.com>>[39m
         [38;5;13m<<committer email local::committer>><<committer email::@>><<committer email domain::example.com>>[39m
         ");
+
+        // Method call on output.
+        insta::assert_snapshot!(
+            env.render_labels("with(author, |a| a.email()).local()"),
+            @"<<local::author>>");
 
         // Nested `with`.
         insta::assert_snapshot!(
