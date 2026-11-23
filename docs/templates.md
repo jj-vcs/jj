@@ -122,9 +122,11 @@ The following functions are defined.
 * `if(condition: Boolean, then, [else])`: Conditionally evaluates to `then` or
   `else`. If `then` and `else` share the same type, the expression evaluates to
   that type. Otherwise, the returned type is `Any`.
-* `try(expr: Any, fallback: Any...) -> Any`: Evaluates each expression in order
-  and returns the first successful result. Suppresses preceding runtime errors,
-  but lets parsing errors (such as type errors) pass through.
+* `try(expr, fallback...)`: Evaluates each expression in order and returns the
+  first successful result. Suppresses preceding runtime errors, but lets parsing
+  errors (such as type errors) pass through. If all arguments share the same
+  type, the expression evaluates to that type. Otherwise, the returned type is
+  `Any`.
 * `with(values..., |names...| body) -> Any`: Binds each value expression to its
   respective lambda parameter, returning the lambda evaluated with the new name
   bindings. The expressions are re-evaluated at every use of bound names, so
