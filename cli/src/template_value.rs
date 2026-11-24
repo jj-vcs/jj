@@ -56,6 +56,7 @@ pub enum TemplateValueExtractionError {
 pub enum TemplateValueType {
     Scalar(TypeId),
     Option(TypeId),
+    List(Rc<TemplateValueTypeSpec>),
 }
 
 /// Describes concrete value types or abstract type capabilities.
@@ -69,6 +70,7 @@ impl TemplateValueTypeSpec {
     pub fn and(self, other: Self, registry: &TemplateTypeRegistry) -> Self {
         match (self, other) {
             // TODO: Allow T/Option<T> combination?
+            // TODO: Allow List<T>/List<U> combination?
             (Self::Type(lty), Self::Type(rty)) if lty == rty => Self::Type(lty),
             (lspec, rspec) => {
                 let lops = lspec.to_any_ops(registry);
@@ -98,9 +100,12 @@ pub struct AnyTemplateTypeOps {
 
 impl AnyTemplateTypeOps {
     fn new(ty: &TemplateValueType, registry: &TemplateTypeRegistry) -> Self {
-        Self {
-            serialize: registry.get_to_serialize_fn(ty).is_some(),
-            template: registry.get_to_template_fn(ty).is_some(),
+        match ty {
+            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => Self {
+                serialize: registry.get_to_serialize_fn(ty).is_some(),
+                template: registry.get_to_template_fn(ty).is_some(),
+            },
+            TemplateValueType::List(item_ty_spec) => item_ty_spec.to_any_ops(registry),
         }
     }
 }
@@ -128,11 +133,10 @@ enum Tagged {
     // Opaque value, or its type if no value is available:
     OpaqueSome(Rc<dyn Any>),
     OpaqueNone(TypeId),
-    // We'll probably add List(Vec<TemplateValueRepr>) and the corresponding
-    // List(TemplateValueType) descriptor. Until then, a list is represented as
-    // a non-optional opaque value.
+    // Typed native lists are currently stored as opaque values.
     OpaqueList(Rc<dyn Any>),
     Labeled(Box<LabeledTemplateValue>),
+    ValueList(TemplateValueList),
 }
 
 impl TemplateValueRepr {
@@ -150,6 +154,7 @@ impl TemplateValueRepr {
             Tagged::OpaqueNone(id) => TemplateValueType::Option(*id),
             Tagged::OpaqueList(opaque) => TemplateValueType::Scalar(Rc::as_ref(opaque).type_id()),
             Tagged::Labeled(labeled) => labeled.repr.actual_value_type(),
+            Tagged::ValueList(list) => list.value_type(),
         }
     }
 
@@ -187,6 +192,58 @@ impl TemplateValueRepr {
 pub struct LabeledTemplateValue {
     pub repr: TemplateValueRepr,
     pub labels: Vec<String>,
+}
+
+/// Dynamically typed list of template runtime values.
+///
+/// This wrapper type does not implement [`TemplateValue`] because no single
+/// native type maps uniquely to or from it.
+#[derive(Clone, Debug)]
+pub struct TemplateValueList {
+    /// Describes the items, including for empty lists. It's retained at runtime
+    /// even when the list is stored as `Any`.
+    pub item_ty_spec: Rc<TemplateValueTypeSpec>,
+    pub items: Vec<TemplateValueRepr>,
+}
+
+impl TemplateValueList {
+    /// Creates an empty list of the given item type.
+    pub fn empty(item_ty_spec: Rc<TemplateValueTypeSpec>) -> Self {
+        Self {
+            item_ty_spec,
+            items: vec![],
+        }
+    }
+
+    /// Creates a new list with the given items.
+    ///
+    /// Each item must be compatible with this list's item type specification.
+    pub fn with_items(&self, items: Vec<TemplateValueRepr>) -> Self {
+        Self {
+            item_ty_spec: self.item_ty_spec.clone(),
+            items,
+        }
+    }
+
+    /// Returns the descriptor for this list type.
+    pub fn value_type(&self) -> TemplateValueType {
+        TemplateValueType::List(self.item_ty_spec.clone())
+    }
+
+    /// Extracts a dynamically typed list.
+    pub fn try_from_repr(repr: TemplateValueRepr) -> Result<Self, TemplateValueExtractionError> {
+        let repr = repr.strip_labels();
+        match repr.tagged {
+            Tagged::ValueList(list) => Ok(list),
+            _ => Err(unexpected_type(&repr)),
+        }
+    }
+
+    /// Converts this list into its type-erased representation.
+    pub fn into_repr(self) -> TemplateValueRepr {
+        let tagged = Tagged::ValueList(self);
+        TemplateValueRepr { tagged }
+    }
 }
 
 macro_rules! impl_inline_scalar_values {
@@ -718,6 +775,25 @@ mod tests {
         assert_matches!(
             <Vec<String>>::try_from_repr(list_value.clone()),
             Ok(v) if v == vec!["content".to_owned()]
+        );
+    }
+
+    #[test]
+    fn test_labeled_value_list() {
+        let inline_value = true.into_repr().labeled(vec!["foo".to_owned()]);
+
+        let item_ty_spec = Rc::new(TemplateValueTypeSpec::Type(bool::value_type()));
+        let list_value = TemplateValueList::empty(item_ty_spec.clone())
+            .with_items(vec![inline_value.clone()])
+            .into_repr()
+            .labeled(vec!["foo".to_owned()]);
+        assert_eq!(
+            list_value.actual_value_type(),
+            TemplateValueType::List(item_ty_spec.clone())
+        );
+        assert_matches!(
+            TemplateValueList::try_from_repr(list_value.clone()),
+            Ok(list) if list.item_ty_spec == item_ty_spec && list.items.len() == 1
         );
     }
 }
