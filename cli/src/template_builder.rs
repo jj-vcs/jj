@@ -56,6 +56,7 @@ use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
 use crate::template_value::TemplateValue;
 use crate::template_value::TemplateValueExtractionError;
+use crate::template_value::TemplateValueList;
 use crate::template_value::TemplateValueRepr;
 use crate::template_value::TemplateValueType;
 use crate::template_value::TemplateValueTypeSpec;
@@ -673,7 +674,12 @@ fn value_type_name(
     registry: &TemplateTypeRegistry,
 ) -> &'static str {
     match ty_spec {
-        TemplateValueTypeSpec::Type(ty) => registry.get_type_name(ty).expect("registered type"),
+        TemplateValueTypeSpec::Type(ty) => match ty {
+            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
+                registry.get_type_name(ty).expect("registered type")
+            }
+            TemplateValueType::List(_) => "AnyList", // TODO: "List<{item_ty_spec}>"
+        },
         TemplateValueTypeSpec::Any(_) => "Any",
     }
 }
@@ -729,6 +735,7 @@ where
     let unwrapped_ty = match ty {
         TemplateValueType::Scalar(_) => ty,
         TemplateValueType::Option(id) => &TemplateValueType::Scalar(*id),
+        TemplateValueType::List(_) => return Err(property),
     };
     let type_name = registry
         .get_type_name(unwrapped_ty)
@@ -776,18 +783,41 @@ fn try_make_value_serialize_fn(
     ty_spec: &TemplateValueTypeSpec,
     registry: &Rc<TemplateTypeRegistry>,
 ) -> Option<Box<ValueSerializeFn>> {
+    fn serialize_list(
+        repr: TemplateValueRepr,
+        serialize_item: &ValueSerializeFn,
+    ) -> Box<dyn erased_serde::Serialize> {
+        let list = TemplateValueList::try_from_repr(repr).expect("list type");
+        Box::new(list.items.into_iter().map(serialize_item).collect_vec())
+    }
     match ty_spec {
-        TemplateValueTypeSpec::Type(ty) => {
-            let cast = registry.get_to_serialize_fn(ty)?;
-            Some(Box::new(move |repr| cast(repr).expect("valid type")))
-        }
+        TemplateValueTypeSpec::Type(ty) => match ty {
+            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
+                let cast = registry.get_to_serialize_fn(ty)?;
+                Some(Box::new(move |repr| cast(repr).expect("valid type")))
+            }
+            TemplateValueType::List(item_ty_spec) => {
+                let serialize_item = try_make_value_serialize_fn(item_ty_spec, registry)?;
+                Some(Box::new(move |repr| serialize_list(repr, &serialize_item)))
+            }
+        },
         TemplateValueTypeSpec::Any(ops) if ops.serialize => {
             let registry = registry.clone();
             Some(Box::new(move |repr| {
                 let ty = repr.actual_value_type();
-                let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
-                    .expect("supported type");
-                cast(repr).expect("valid type")
+                match &ty {
+                    TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
+                        let cast =
+                            try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
+                                .expect("supported type");
+                        cast(repr).expect("valid type")
+                    }
+                    TemplateValueType::List(item_ty_spec) => {
+                        let serialize_item = try_make_value_serialize_fn(item_ty_spec, &registry)
+                            .expect("supported type");
+                        serialize_list(repr, &serialize_item)
+                    }
+                }
             }))
         }
         TemplateValueTypeSpec::Any(_) => None,
@@ -798,6 +828,11 @@ fn try_make_value_template_fn(
     ty_spec: &TemplateValueTypeSpec,
     registry: &Rc<TemplateTypeRegistry>,
 ) -> Option<Box<ValueTemplateFn>> {
+    fn format_list(repr: TemplateValueRepr, format_item: &ValueTemplateFn) -> Box<dyn Template> {
+        let list = TemplateValueList::try_from_repr(repr).expect("list type");
+        let contents = list.items.into_iter().map(format_item).collect();
+        Box::new(JoinTemplate::new(Literal(" "), contents))
+    }
     fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
         match &labels[..] {
             &[] => template,
@@ -805,21 +840,40 @@ fn try_make_value_template_fn(
         }
     }
     match ty_spec {
-        TemplateValueTypeSpec::Type(ty) => {
-            let cast = registry.get_to_template_fn(ty)?;
-            Some(Box::new(move |repr| {
-                let labeled = repr.flatten_labels();
-                maybe_labeled(cast(labeled.repr).expect("valid type"), labeled.labels)
-            }))
-        }
+        TemplateValueTypeSpec::Type(ty) => match ty {
+            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
+                let cast = registry.get_to_template_fn(ty)?;
+                Some(Box::new(move |repr| {
+                    let labeled = repr.flatten_labels();
+                    maybe_labeled(cast(labeled.repr).expect("valid type"), labeled.labels)
+                }))
+            }
+            TemplateValueType::List(item_ty_spec) => {
+                let format_item = try_make_value_template_fn(item_ty_spec, registry)?;
+                Some(Box::new(move |repr| {
+                    let labeled = repr.flatten_labels();
+                    maybe_labeled(format_list(labeled.repr, &format_item), labeled.labels)
+                }))
+            }
+        },
         TemplateValueTypeSpec::Any(ops) if ops.template => {
             let registry = registry.clone();
             Some(Box::new(move |repr| {
                 let labeled = repr.flatten_labels();
                 let ty = labeled.repr.actual_value_type();
-                let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_template_fn(ty))
-                    .expect("supported type");
-                maybe_labeled(cast(labeled.repr).expect("valid type"), labeled.labels)
+                let template = match &ty {
+                    TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
+                        let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_template_fn(ty))
+                            .expect("supported type");
+                        cast(labeled.repr).expect("valid type")
+                    }
+                    TemplateValueType::List(item_ty_spec) => {
+                        let format_item = try_make_value_template_fn(item_ty_spec, &registry)
+                            .expect("supported type");
+                        format_list(labeled.repr, &format_item)
+                    }
+                };
+                maybe_labeled(template, labeled.labels)
             }))
         }
         TemplateValueTypeSpec::Any(_) => None,
@@ -837,6 +891,7 @@ fn try_this_or_scalar_ty<T>(
     f(ty).or_else(|| match ty {
         TemplateValueType::Scalar(_) => None,
         TemplateValueType::Option(id) => f(&TemplateValueType::Scalar(*id)),
+        TemplateValueType::List(_) => None,
     })
 }
 
@@ -955,6 +1010,7 @@ where
         let unwrapped_ty = match ty {
             TemplateValueType::Scalar(_) => ty,
             TemplateValueType::Option(id) => TemplateValueType::Scalar(id),
+            TemplateValueType::List(_) => todo!(),
         };
         let type_name = registry
             .get_type_name(&unwrapped_ty)
@@ -6543,6 +6599,10 @@ mod tests {
         let mut env = TestTemplateEnv::new();
         env.add_literal("words", vec!["foo".to_owned(), "bar".to_owned()]);
         env.add_literal("size_hint", (10, None));
+        env.add_literal(
+            "unserializable",
+            RegexCaptures::new(vec![], vec![], HashMap::new()),
+        );
         env.add_color("red", crossterm::style::Color::Red);
 
         // Map items are not required to implement both Template and Serialize.
@@ -6555,6 +6615,37 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(
             r#"json(words.map(|x| size_hint))"#),
             @"[[10,null],[10,null]]");
+
+        // Method labels in map-joined items.
+        insta::assert_snapshot!(env.render_labels(
+            "words.map(|x| x.upper()).join(',')"),
+            @"<<words map join upper::FOO>><<words map join::,>><<words map join upper::BAR>>");
+        insta::assert_snapshot!(env.parse_err(
+            "if(true, words.map(|x| x.upper()), words.map(|x| x.lower())).join(',')"),
+            @"
+         --> 1:62
+          |
+        1 | if(true, words.map(|x| x.upper()), words.map(|x| x.lower())).join(',')
+          |                                                              ^--^
+          |
+          = Method `join` doesn't exist for type `Any`
+        ");
+
+        // Any type can still be formatted and serialized with its item type.
+        insta::assert_snapshot!(env.render_labels(
+            "if(true, words.map(|x| x.upper()), words.map(|x| x == 'foo'))"),
+            @"<<words map upper::FOO>><<words map:: >><<words map upper::BAR>>");
+        insta::assert_snapshot!(env.render_ok(
+            "json(if(false, words.map(|x| size_hint), words.map(|x| x == 'foo')))"),
+            @"[true,false]");
+
+        // Nested list.
+        insta::assert_snapshot!(env.render_ok(
+            r#"json("a\nb".lines().map(|l| stringify(l ++ "\n" ++ l.upper()).lines().map(|l| l.lines())))"#),
+            @r#"[[["a"],["A"]],[["b"],["B"]]]"#);
+        insta::assert_snapshot!(env.render_ok(
+            r#"json("a\nb".lines().map(|l| l.lines().map(|l| if(l == "a", l, l.len()))))"#),
+            @r#"[["a"],[1]]"#);
 
         // You cannot use the result if when the trait is not implemented.
         insta::assert_snapshot!(env.parse_err(r#"words.map(|x| size_hint)"#), @"
@@ -6581,6 +6672,14 @@ mod tests {
           |
           = Expected expression of type `Serialize`, but actual type is `AnyList`
         "#);
+        insta::assert_snapshot!(env.parse_err("json(words.map(|x| unserializable))"), @"
+         --> 1:6
+          |
+        1 | json(words.map(|x| unserializable))
+          |      ^---------------------------^
+          |
+          = Expected expression of type `Serialize`, but actual type is `AnyList`
+        ");
     }
 
     #[test]
