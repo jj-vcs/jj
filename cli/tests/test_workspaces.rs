@@ -1775,13 +1775,11 @@ fn test_workspaces_update_stale_no_integrate_operation() {
         .run_jj(["describe", "-m=two", "--at-op=@-"])
         .success();
 
-    // TODO: `--no-integrate-operation` is rejected before reading the missing
+    // `--no-integrate-operation` is rejected before reading the missing
     // working-copy operation or merging concurrent operations.
     let output = secondary_dir.run_jj(["workspace", "update-stale", "--no-integrate-operation"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
-    Failed to read working copy's current operation; attempting recovery. Error message from read attempt: Object 9d90c3efd8abec456358dce03922ce6e0dc615420978adc1a3bea052b3f94de8c7066acdcc12ffb103ec04cb1372925da30fbd76fb696e5b21d1b9f1175692c8 of type operation not found
-    Concurrent modification detected, resolving automatically.
     Error: This command must be able to update the working copy.
     Hint: Don't use --no-integrate-operation.
     [EOF]
@@ -1796,10 +1794,13 @@ fn test_workspaces_update_stale_no_integrate_operation() {
         "-n1",
         "-Tdescription ++ '\n'",
     ]);
-    insta::assert_snapshot!(output, @"
-    reconcile divergent operations
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Error: The "@" expression resolved to more than one operation
+    Hint: Try specifying one of the operations by ID: 71fe27f8cb14, c4174f7a8f38
     [EOF]
-    ");
+    [exit status: 1]
+    "#);
 }
 
 #[test]
@@ -1818,7 +1819,7 @@ fn test_workspaces_update_stale_at_old_operation() {
     [EOF]
     [exit status: 1]
     ");
-    // TODO: The working copy isn't snapshotted before the error is reported.
+    // The working copy isn't snapshotted before the error is reported.
     let output = main_dir.run_jj([
         "op",
         "log",
@@ -1828,7 +1829,7 @@ fn test_workspaces_update_stale_at_old_operation() {
         "-Tdescription ++ '\n'",
     ]);
     insta::assert_snapshot!(output, @"
-    snapshot working copy
+    add workspace 'default'
     [EOF]
     ");
 }
