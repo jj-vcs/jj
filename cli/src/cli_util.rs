@@ -644,6 +644,21 @@ impl CommandHelper {
         &self,
         ui: &Ui,
     ) -> Result<(WorkspaceCommandHelper, SnapshotStats), CommandError> {
+        // Recovery updates the working copy, so check that it's writable before
+        // snapshotting or loading the repo.
+        let global_args = &self.data.global_args;
+        let not_writable_reason = if global_args.ignore_working_copy {
+            Some(WorkingCopyNotWritableReason::IgnoringWorkingCopy)
+        } else if global_args.no_integrate_operation {
+            Some(WorkingCopyNotWritableReason::NotIntegratingOperations)
+        } else if !self.is_at_head_operation() {
+            Some(WorkingCopyNotWritableReason::NotAtHeadOperation)
+        } else {
+            None
+        };
+        if let Some(reason) = not_writable_reason {
+            return Err(RunnerError::WorkingCopyNotWritable(reason).into());
+        }
         let workspace = self.load_workspace()?;
         let env = self.workspace_environment(ui, &workspace)?;
         let git_import_export_lock = env.base.lock_git_import_export(&workspace)?;
