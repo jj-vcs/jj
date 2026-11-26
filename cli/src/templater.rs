@@ -925,6 +925,34 @@ where
     }
 }
 
+/// Property extraction result whose error can be handled later.
+///
+/// When formatted as a template, an error is handled by the formatter.
+#[derive(Clone, Debug)]
+pub struct CapturedResult<T>(pub Result<T, TemplatePropertyError>);
+
+// Result<T, _> doesn't directly implement Template to prevent .extract()
+// results from being captured by mistake.
+impl<T: Template> Template for CapturedResult<T> {
+    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
+        match &self.0 {
+            Ok(template) => template.format(formatter),
+            Err(err) => formatter.handle_error(err.clone()),
+        }
+    }
+}
+
+/// Extracts all properties and captures each result, including errors.
+pub struct CaptureResults<T>(pub Vec<T>);
+
+impl<T: TemplateProperty> TemplateProperty for CaptureResults<T> {
+    type Output = Vec<CapturedResult<T::Output>>;
+
+    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+        Ok(self.0.iter().map(|p| CapturedResult(p.extract())).collect())
+    }
+}
+
 /// Attempts to render or extract contents in order, returns the first
 /// successful output.
 pub struct TryList<T>(Vec<T>);

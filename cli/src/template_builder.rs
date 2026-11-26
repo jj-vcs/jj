@@ -62,6 +62,7 @@ use crate::template_value::TemplateValueType;
 use crate::template_value::TemplateValueTypeSpec;
 use crate::templater::BoxedSerializeProperty;
 use crate::templater::BoxedTemplateProperty;
+use crate::templater::CaptureResults;
 use crate::templater::CoalesceTemplate;
 use crate::templater::ConcatTemplate;
 use crate::templater::ConditionalTemplate;
@@ -786,6 +787,21 @@ fn ignore_missing_value<T: Default>(result: Result<T, TemplateValueExtractionErr
         }
         TemplateValueExtractionError::MissingValue => T::default(),
     })
+}
+
+/// Whether this type may contain compound Templates, which can have partial
+/// extraction failures.
+fn may_contain_compound_template(ty_spec: &TemplateValueTypeSpec) -> bool {
+    match ty_spec {
+        TemplateValueTypeSpec::Type(TemplateValueType::List(itme_ty_spec)) => {
+            may_contain_compound_template(itme_ty_spec)
+        }
+        TemplateValueTypeSpec::Type(ty) => *ty == ValueTemplate::value_type(),
+        TemplateValueTypeSpec::Any(AnyTemplateTypeOps {
+            serialize,
+            template,
+        }) => !serialize && *template,
+    }
 }
 
 type ValueSerializeFn = dyn Fn(TemplateValueRepr) -> Box<dyn erased_serde::Serialize>;
@@ -3087,10 +3103,23 @@ where
                     .cloned()
                     .reduce(|lty, rty| lty.and(rty, registry))
                     .expect("non-empty");
-                let contents = values.into_iter().map(|v| v.property).collect();
-                let property = TryList::new(contents).into_dyn();
-                let value = ValueProperty { ty_spec, property };
-                Ok(TemplatePropertyKind::Value(value))
+                // If any arguments are compound Template expressions that may
+                // contain partial extraction failures, collect them and select
+                // the first one that formats successfully. Unfortunately, this
+                // also converts List<Template> to Template.
+                if may_contain_compound_template(&ty_spec) {
+                    let contents = values
+                        .into_iter()
+                        .map(|v| v.try_into_template(registry).expect("supported type"))
+                        .collect();
+                    let property = CaptureResults(contents).map(TryList::new);
+                    Ok(property.into_value_template().into_dyn_wrapped())
+                } else {
+                    let contents = values.into_iter().map(|v| v.property).collect();
+                    let property = TryList::new(contents).into_dyn();
+                    let value = ValueProperty { ty_spec, property };
+                    Ok(TemplatePropertyKind::Value(value))
+                }
             }
             MaybeLegacy::Legacy(properties) => {
                 let contents = itertools::zip_eq(properties, itertools::chain([node], nodes))
@@ -6249,6 +6278,20 @@ mod tests {
         insta::assert_snapshot!(env.render_ok("try('foo' ++ bad_string, 'bar')"), @"bar");
         insta::assert_snapshot!(
             env.render_ok("try('foo' ++ bad_string, 'bar' ++ bad_i64)"), @"bar<Error: Bad i64>");
+        insta::assert_snapshot!(
+            env.render_ok("try('x'.lines().map(|x| x ++ bad_string), 'y'.lines().map(|x| x ++ '!'))"),
+            @"y!");
+        insta::assert_snapshot!(env.render_ok("try(fill(10, bad_i64), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(replace('foo', bad_string, |c| ''), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(replace('foo', 'foo', |c| bad_string), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(if(true, 'foo', bad_i64), 'bar')"), @"foo");
+        insta::assert_snapshot!(env.render_ok("try(if(false, 'foo', bad_i64), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(coalesce('foo', bad_string), 'bar')"), @"foo");
+        insta::assert_snapshot!(env.render_ok("try(coalesce(bad_string, 'foo'), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(concat('foo', bad_string), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(join('-', 'foo', bad_string), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(separate('-', 'foo', bad_string), 'bar')"), @"bar");
+        insta::assert_snapshot!(env.render_ok("try(surround('<', '>', bad_string), 'bar')"), @"bar");
         insta::assert_snapshot!(env.render_ok("try(try(bad_string, 'foo'), 'bar')"), @"foo");
         insta::assert_snapshot!(env.render_ok("try(try(bad_string, bad_i64), 'foo')"), @"foo");
 
