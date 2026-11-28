@@ -798,16 +798,18 @@ fn try_make_value_template_fn(
     ty_spec: &TemplateValueTypeSpec,
     registry: &Rc<TemplateTypeRegistry>,
 ) -> Option<Box<ValueTemplateFn>> {
+    fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
+        match &labels[..] {
+            &[] => template,
+            _ => Box::new(LabelTemplate::new(template, Literal(labels))),
+        }
+    }
     match ty_spec {
         TemplateValueTypeSpec::Type(ty) => {
             let cast = registry.get_to_template_fn(ty)?;
             Some(Box::new(move |repr| {
                 let labeled = repr.flatten_labels();
-                let template = cast(labeled.repr).expect("valid type");
-                match &labeled.labels[..] {
-                    &[] => template,
-                    _ => Box::new(LabelTemplate::new(template, Literal(labeled.labels))),
-                }
+                maybe_labeled(cast(labeled.repr).expect("valid type"), labeled.labels)
             }))
         }
         TemplateValueTypeSpec::Any(ops) if ops.template => {
@@ -817,11 +819,7 @@ fn try_make_value_template_fn(
                 let ty = labeled.repr.actual_value_type();
                 let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_template_fn(ty))
                     .expect("supported type");
-                let template = cast(labeled.repr).expect("valid type");
-                match &labeled.labels[..] {
-                    &[] => template,
-                    _ => Box::new(LabelTemplate::new(template, Literal(labeled.labels))),
-                }
+                maybe_labeled(cast(labeled.repr).expect("valid type"), labeled.labels)
             }))
         }
         TemplateValueTypeSpec::Any(_) => None,
