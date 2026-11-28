@@ -2904,15 +2904,34 @@ where
     });
     functions.insert("indent", |language, diagnostics, build_ctx, function| {
         let [prefix_node, content_node] = function.expect_exact_arguments()?;
-        let prefix = expect_template_expression(language, diagnostics, build_ctx, prefix_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let template = ReformatTemplate::new(content, move |formatter, recorded| {
-            let rewrap = formatter.rewrap_fn();
-            text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
-                prefix.format(&mut rewrap(formatter))
-            })
-        });
-        Ok(P::wrap_template(Box::new(template)))
+        let prefix =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, prefix_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        match (prefix, content) {
+            (MaybeLegacy::Value(prefix), MaybeLegacy::Value(content)) => {
+                let out_property = (prefix, content).map(|(prefix, content)| {
+                    ReformatTemplate::new(content, move |formatter, recorded| {
+                        let rewrap = formatter.rewrap_fn();
+                        text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
+                            prefix.format(&mut rewrap(formatter))
+                        })
+                    })
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (prefix, content) => {
+                let prefix = prefix.into_legacy();
+                let content = content.into_legacy();
+                let template = ReformatTemplate::new(content, move |formatter, recorded| {
+                    let rewrap = formatter.rewrap_fn();
+                    text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
+                        prefix.format(&mut rewrap(formatter))
+                    })
+                });
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("pad_start", |language, diagnostics, build_ctx, function| {
         let ([width_node, content_node], [fill_char_node]) =
