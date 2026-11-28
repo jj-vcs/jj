@@ -2951,33 +2951,15 @@ where
     functions.insert(
         "truncate_start",
         |language, diagnostics, build_ctx, function| {
-            let ([width_node, content_node], [ellipsis_node]) =
-                function.expect_named_arguments(&["", "", "ellipsis"])?;
-            let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-            let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            let ellipsis = ellipsis_node
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .transpose()?;
-            let template =
-                new_truncate_template(content, ellipsis, width, text_util::write_truncated_start);
-            Ok(P::wrap_template(template))
+            let write = text_util::write_truncated_start;
+            build_truncate_function(language, diagnostics, build_ctx, function, write)
         },
     );
     functions.insert(
         "truncate_end",
         |language, diagnostics, build_ctx, function| {
-            let ([width_node, content_node], [ellipsis_node]) =
-                function.expect_named_arguments(&["", "", "ellipsis"])?;
-            let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-            let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            let ellipsis = ellipsis_node
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .transpose()?;
-            let template =
-                new_truncate_template(content, ellipsis, width, text_util::write_truncated_end);
-            Ok(P::wrap_template(template))
+            let write = text_util::write_truncated_end;
+            build_truncate_function(language, diagnostics, build_ctx, function, write)
         },
     );
     functions.insert("hash", |language, diagnostics, build_ctx, function| {
@@ -3398,17 +3380,57 @@ where
     })
 }
 
-fn new_truncate_template<'a, W>(
-    content: Box<dyn Template + 'a>,
-    ellipsis: Option<Box<dyn Template + 'a>>,
-    width: BoxedTemplateProperty<'a, usize>,
+fn build_truncate_function<'a, L, W>(
+    language: &L,
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, '_>,
+    function: &FunctionCallNode,
     write_truncated: W,
-) -> Box<dyn Template + 'a>
+) -> TemplateParseResult<TemplatePropertyKind<'a>>
 where
-    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<usize> + 'a,
+    L: TemplateLanguage<'a> + ?Sized,
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<usize>,
+    W: Clone + 'static,
+{
+    let ([width_node, content_node], [ellipsis_node]) =
+        function.expect_named_arguments(&["", "", "ellipsis"])?;
+    let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
+    let content =
+        expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+    let ellipsis = ellipsis_node
+        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .transpose()?;
+    match (content, ellipsis) {
+        (MaybeLegacy::Value(content), ellipsis @ (None | Some(MaybeLegacy::Value(_)))) => {
+            let ellipsis = ellipsis.map(|ellipsis| match ellipsis {
+                MaybeLegacy::Value(value) => value,
+                MaybeLegacy::Legacy(_) => unreachable!(),
+            });
+            let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
+                new_truncate_template(content, ellipsis, Literal(width), write_truncated.clone())
+            });
+            Ok(property.into_value_template().into_dyn_wrapped())
+        }
+        (content, ellipsis) => {
+            let content = content.into_legacy();
+            let ellipsis = ellipsis.map(MaybeLegacyTemplate::into_legacy);
+            let template = new_truncate_template(content, ellipsis, width, write_truncated);
+            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+        }
+    }
+}
+
+fn new_truncate_template<W>(
+    content: impl Template,
+    ellipsis: Option<impl Template>,
+    width: impl TemplateProperty<Output = usize>,
+    write_truncated: W,
+) -> impl Template
+where
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<usize>,
 {
     let default_ellipsis = FormatRecorder::with_data("");
-    let template = ReformatTemplate::new(content, move |formatter, recorded| {
+    ReformatTemplate::new(content, move |formatter, recorded| {
         let width = match width.extract() {
             Ok(width) => width,
             Err(err) => return formatter.handle_error(err),
@@ -3424,8 +3446,7 @@ where
         };
         write_truncated(formatter.as_mut(), recorded, recorded_ellipsis, width)?;
         Ok(())
-    });
-    Box::new(template)
+    })
 }
 
 fn new_replace_template<'a, W>(
