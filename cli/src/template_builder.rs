@@ -141,13 +141,6 @@ impl<'a> ValueProperty<'a> {
         }
     }
 
-    fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
-        match &self.ty_spec {
-            TemplateValueTypeSpec::Type(ty) => registry.get_type_name(ty).expect("registered type"),
-            TemplateValueTypeSpec::Any(_) => "Any",
-        }
-    }
-
     fn try_into_byte_string(
         self,
         registry: &TemplateTypeRegistry,
@@ -205,62 +198,16 @@ impl<'a> ValueProperty<'a> {
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<BoxedSerializeProperty<'a>> {
-        match &self.ty_spec {
-            TemplateValueTypeSpec::Type(ty) => {
-                let cast = registry.get_to_serialize_fn(ty)?;
-                let out_property = self
-                    .property
-                    .map(move |repr| cast(repr).expect("valid type"));
-                Some(out_property.into_dyn())
-            }
-            TemplateValueTypeSpec::Any(ops) if ops.serialize => {
-                let registry = registry.clone();
-                let out_property = self.property.map(move |repr| {
-                    let ty = repr.actual_value_type();
-                    let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
-                        .expect("supported type");
-                    cast(repr).expect("valid type")
-                });
-                Some(out_property.into_dyn())
-            }
-            TemplateValueTypeSpec::Any(_) => None,
-        }
+        let serialize = try_make_value_serialize_fn(&self.ty_spec, registry)?;
+        Some(self.property.map(serialize).into_dyn())
     }
 
     fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<Box<dyn Template + 'a>> {
-        match &self.ty_spec {
-            TemplateValueTypeSpec::Type(ty) => {
-                let cast = registry.get_to_template_fn(ty)?;
-                let out_property = self.property.map(move |repr| {
-                    let labeled = repr.flatten_labels();
-                    let template = cast(labeled.repr).expect("valid type");
-                    match &labeled.labels[..] {
-                        &[] => template,
-                        _ => Box::new(LabelTemplate::new(template, Literal(labeled.labels))),
-                    }
-                });
-                Some(out_property.into_template())
-            }
-            TemplateValueTypeSpec::Any(ops) if ops.template => {
-                let registry = registry.clone();
-                let out_property = self.property.map(move |repr| {
-                    let labeled = repr.flatten_labels();
-                    let ty = labeled.repr.actual_value_type();
-                    let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_template_fn(ty))
-                        .expect("supported type");
-                    let template = cast(labeled.repr).expect("valid type");
-                    match &labeled.labels[..] {
-                        &[] => template,
-                        _ => Box::new(LabelTemplate::new(template, Literal(labeled.labels))),
-                    }
-                });
-                Some(out_property.into_template())
-            }
-            TemplateValueTypeSpec::Any(_) => None,
-        }
+        let format = try_make_value_template_fn(&self.ty_spec, registry)?;
+        Some(self.property.map(format).into_template())
     }
 
     fn try_into_eq(
@@ -408,7 +355,7 @@ impl<'a> TemplatePropertyKind<'a> {
     /// Type name of the property output.
     pub fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
         match self {
-            Self::Value(value) => value.type_name(registry),
+            Self::Value(value) => value_type_name(&value.ty_spec, registry),
             Self::Template(_) => "Template",
             Self::Any(_) => "Any",
             Self::AnyList(_) => "AnyList",
@@ -721,6 +668,16 @@ pub struct TemplateSymbolTable<'a, L: ?Sized> {
     any_list_methods: BuildAnyMethodFnMap<'a, L>,
 }
 
+fn value_type_name(
+    ty_spec: &TemplateValueTypeSpec,
+    registry: &TemplateTypeRegistry,
+) -> &'static str {
+    match ty_spec {
+        TemplateValueTypeSpec::Type(ty) => registry.get_type_name(ty).expect("registered type"),
+        TemplateValueTypeSpec::Any(_) => "Any",
+    }
+}
+
 /// Converts a type-erased property back to the concrete type.
 fn cast_value_property<'a, T: TemplateValue>(
     property: BoxedTemplateProperty<'a, TemplateValueRepr>,
@@ -810,6 +767,65 @@ fn ignore_missing_value<T: Default>(result: Result<T, TemplateValueExtractionErr
         }
         TemplateValueExtractionError::MissingValue => T::default(),
     })
+}
+
+type ValueSerializeFn = dyn Fn(TemplateValueRepr) -> Box<dyn erased_serde::Serialize>;
+type ValueTemplateFn = dyn Fn(TemplateValueRepr) -> Box<dyn Template>;
+
+fn try_make_value_serialize_fn(
+    ty_spec: &TemplateValueTypeSpec,
+    registry: &Rc<TemplateTypeRegistry>,
+) -> Option<Box<ValueSerializeFn>> {
+    match ty_spec {
+        TemplateValueTypeSpec::Type(ty) => {
+            let cast = registry.get_to_serialize_fn(ty)?;
+            Some(Box::new(move |repr| cast(repr).expect("valid type")))
+        }
+        TemplateValueTypeSpec::Any(ops) if ops.serialize => {
+            let registry = registry.clone();
+            Some(Box::new(move |repr| {
+                let ty = repr.actual_value_type();
+                let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
+                    .expect("supported type");
+                cast(repr).expect("valid type")
+            }))
+        }
+        TemplateValueTypeSpec::Any(_) => None,
+    }
+}
+
+fn try_make_value_template_fn(
+    ty_spec: &TemplateValueTypeSpec,
+    registry: &Rc<TemplateTypeRegistry>,
+) -> Option<Box<ValueTemplateFn>> {
+    match ty_spec {
+        TemplateValueTypeSpec::Type(ty) => {
+            let cast = registry.get_to_template_fn(ty)?;
+            Some(Box::new(move |repr| {
+                let labeled = repr.flatten_labels();
+                let template = cast(labeled.repr).expect("valid type");
+                match &labeled.labels[..] {
+                    &[] => template,
+                    _ => Box::new(LabelTemplate::new(template, Literal(labeled.labels))),
+                }
+            }))
+        }
+        TemplateValueTypeSpec::Any(ops) if ops.template => {
+            let registry = registry.clone();
+            Some(Box::new(move |repr| {
+                let labeled = repr.flatten_labels();
+                let ty = labeled.repr.actual_value_type();
+                let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_template_fn(ty))
+                    .expect("supported type");
+                let template = cast(labeled.repr).expect("valid type");
+                match &labeled.labels[..] {
+                    &[] => template,
+                    _ => Box::new(LabelTemplate::new(template, Literal(labeled.labels))),
+                }
+            }))
+        }
+        TemplateValueTypeSpec::Any(_) => None,
+    }
 }
 
 /// Looks up an operation for the runtime type, falling back to the scalar type.
