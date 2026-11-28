@@ -2992,10 +2992,16 @@ where
         |language, diagnostics, build_ctx, function| {
             let [content_node] = function.expect_exact_arguments()?;
             let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            Ok(P::wrap_template(Box::new(RawEscapeSequenceTemplate(
-                content,
-            ))))
+                expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+            match content {
+                MaybeLegacy::Value(content) => {
+                    let out_property = content.map(RawEscapeSequenceTemplate);
+                    Ok(out_property.into_value_template().into_dyn_wrapped())
+                }
+                MaybeLegacy::Legacy(content) => Ok(P::wrap_template(Box::new(
+                    RawEscapeSequenceTemplate(content),
+                ))),
+            }
         },
     );
     functions.insert("hyperlink", |language, diagnostics, build_ctx, function| {
