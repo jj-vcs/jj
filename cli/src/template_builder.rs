@@ -579,6 +579,7 @@ where
     register_regex_captures_methods(table);
     register_timestamp_methods(table);
     register_timestamp_range_methods(table);
+    register_value_list_methods(table);
 }
 
 /// Function that translates global function call node.
@@ -659,6 +660,19 @@ where
     }
 }
 
+/// Translates a method call node on dynamic `List<T>`.
+type BuildValueListMethodFn<'a, L> = fn(
+    &L,
+    &mut TemplateDiagnostics,
+    &BuildContext<'a, '_>,
+    &TemplateValueTypeSpec,
+    BoxedTemplateProperty<'a, TemplateValueRepr>,
+    &FunctionCallNode,
+) -> TemplateParseResult<TemplatePropertyKind<'a>>;
+
+/// Table of functions that translate method call node of dynamic `List<T>`.
+type BuildValueListMethodFnMap<'a, L> = HashMap<&'static str, BuildValueListMethodFn<'a, L>>;
+
 /// Table of functions that translate method call node of `Any*`.
 type BuildAnyMethodFnMap<'a, L> = HashMap<&'static str, BuildAnyMethodFn<'a, L>>;
 
@@ -666,6 +680,7 @@ type BuildAnyMethodFnMap<'a, L> = HashMap<&'static str, BuildAnyMethodFn<'a, L>>
 pub struct TemplateSymbolTable<'a, L: ?Sized> {
     functions: BuildFunctionFnMap<'a, L>,
     methods: HashMap<TemplateValueType, BuildValueMethodMap<'a, L>>,
+    value_list_methods: BuildValueListMethodFnMap<'a, L>,
     any_list_methods: BuildAnyMethodFnMap<'a, L>,
 }
 
@@ -900,6 +915,7 @@ impl<L: ?Sized> TemplateSymbolTable<'_, L> {
         Self {
             functions: HashMap::new(),
             methods: HashMap::new(),
+            value_list_methods: HashMap::new(),
             any_list_methods: HashMap::new(),
         }
     }
@@ -914,6 +930,7 @@ where
         let mut table = Self {
             functions: HashMap::new(),
             methods: HashMap::new(),
+            value_list_methods: HashMap::new(),
             any_list_methods: builtin_any_list_methods(),
         };
         register_symbols(&mut table);
@@ -1010,7 +1027,12 @@ where
         let unwrapped_ty = match ty {
             TemplateValueType::Scalar(_) => ty,
             TemplateValueType::Option(id) => TemplateValueType::Scalar(id),
-            TemplateValueType::List(_) => todo!(),
+            TemplateValueType::List(spec) => {
+                let type_name = "AnyList"; // TODO: "List<{spec}>"
+                let table = &self.value_list_methods;
+                let build = template_parser::lookup_method(type_name, table, function)?;
+                return build(language, diagnostics, build_ctx, &spec, property, function);
+            }
         };
         let type_name = registry
             .get_type_name(&unwrapped_ty)
@@ -2409,6 +2431,37 @@ fn builtin_any_list_methods<'a, L: TemplateLanguage<'a> + ?Sized>() -> BuildAnyM
         },
     );
     map
+}
+
+/// Registers methods for dynamically typed lists.
+fn register_value_list_methods<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
+where
+    L: TemplateLanguage<'a> + ?Sized,
+{
+    let methods = &mut table.value_list_methods;
+    methods.insert(
+        "join",
+        |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
+            let registry = language.type_registry();
+            let [separator_node] = function.expect_exact_arguments()?;
+            let separator =
+                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
+            let format_item =
+                try_make_value_template_fn(item_ty_spec, registry).ok_or_else(|| {
+                    let actual = value_type_name(item_ty_spec, registry);
+                    TemplateParseError::expected_type("Template", actual, function.name_span)
+                })?;
+            let list_property = self_property.map(|repr| {
+                let list = TemplateValueList::try_from_repr(repr).expect("list type");
+                list.items
+            });
+            let template =
+                ListPropertyTemplate::new(list_property, separator, move |formatter, repr| {
+                    format_item(repr).format(formatter)
+                });
+            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+        },
+    );
 }
 
 /// Registers list methods for formattable values.
