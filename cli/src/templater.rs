@@ -659,13 +659,13 @@ pub trait TemplatePropertyExt: TemplateProperty {
         })
     }
 
-    /// Converts this property into boxed serialize property.
-    fn into_serialize<'a>(self) -> BoxedSerializeProperty<'a>
+    /// Converts this property into serialize property.
+    fn into_serialize(self) -> impl TemplateProperty<Output = Box<dyn erased_serde::Serialize>>
     where
-        Self: Sized + 'a,
+        Self: Sized,
         Self::Output: serde::Serialize + 'static,
     {
-        Box::new(self.map(|value| Box::new(value) as Box<dyn erased_serde::Serialize>))
+        self.map(|value| Box::new(value) as Box<dyn erased_serde::Serialize>)
     }
 
     /// Converts this property into `ValueTemplate` property.

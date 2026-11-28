@@ -3542,7 +3542,9 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
                     Ok((key, value))
                 })
                 .try_collect()?;
-            Ok(SerializeMapProperty::new(entries).into_serialize())
+            Ok(SerializeMapProperty::new(entries)
+                .into_serialize()
+                .into_dyn())
         }
         _ => {
             let expression = build_expression(language, diagnostics, build_ctx, node)?;
