@@ -2934,41 +2934,18 @@ where
         }
     });
     functions.insert("pad_start", |language, diagnostics, build_ctx, function| {
-        let ([width_node, content_node], [fill_char_node]) =
-            function.expect_named_arguments(&["", "", "fill_char"])?;
-        let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let fill_char = fill_char_node
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-            .transpose()?;
-        let template = new_pad_template(content, fill_char, width, text_util::write_padded_start);
-        Ok(P::wrap_template(template))
+        let write = text_util::write_padded_start;
+        build_pad_function(language, diagnostics, build_ctx, function, write)
     });
     functions.insert("pad_end", |language, diagnostics, build_ctx, function| {
-        let ([width_node, content_node], [fill_char_node]) =
-            function.expect_named_arguments(&["", "", "fill_char"])?;
-        let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let fill_char = fill_char_node
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-            .transpose()?;
-        let template = new_pad_template(content, fill_char, width, text_util::write_padded_end);
-        Ok(P::wrap_template(template))
+        let write = text_util::write_padded_end;
+        build_pad_function(language, diagnostics, build_ctx, function, write)
     });
     functions.insert(
         "pad_centered",
         |language, diagnostics, build_ctx, function| {
-            let ([width_node, content_node], [fill_char_node]) =
-                function.expect_named_arguments(&["", "", "fill_char"])?;
-            let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-            let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            let fill_char = fill_char_node
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .transpose()?;
-            let template =
-                new_pad_template(content, fill_char, width, text_util::write_padded_centered);
-            Ok(P::wrap_template(template))
+            let write = text_util::write_padded_centered;
+            build_pad_function(language, diagnostics, build_ctx, function, write)
         },
     );
     functions.insert(
@@ -3353,17 +3330,57 @@ where
     });
 }
 
-fn new_pad_template<'a, W>(
-    content: Box<dyn Template + 'a>,
-    fill_char: Option<Box<dyn Template + 'a>>,
-    width: BoxedTemplateProperty<'a, usize>,
+fn build_pad_function<'a, L, W>(
+    language: &L,
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, '_>,
+    function: &FunctionCallNode,
     write_padded: W,
-) -> Box<dyn Template + 'a>
+) -> TemplateParseResult<TemplatePropertyKind<'a>>
 where
-    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<()> + 'a,
+    L: TemplateLanguage<'a> + ?Sized,
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<()>,
+    W: Clone + 'static,
+{
+    let ([width_node, content_node], [fill_char_node]) =
+        function.expect_named_arguments(&["", "", "fill_char"])?;
+    let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
+    let content =
+        expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+    let fill_char = fill_char_node
+        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .transpose()?;
+    match (content, fill_char) {
+        (MaybeLegacy::Value(content), fill_char @ (None | Some(MaybeLegacy::Value(_)))) => {
+            let fill_char = fill_char.map(|fill_char| match fill_char {
+                MaybeLegacy::Value(value) => value,
+                MaybeLegacy::Legacy(_) => unreachable!(),
+            });
+            let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
+                new_pad_template(content, fill_char, Literal(width), write_padded.clone())
+            });
+            Ok(property.into_value_template().into_dyn_wrapped())
+        }
+        (content, fill_char) => {
+            let content = content.into_legacy();
+            let fill_char = fill_char.map(MaybeLegacyTemplate::into_legacy);
+            let template = new_pad_template(content, fill_char, width, write_padded);
+            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+        }
+    }
+}
+
+fn new_pad_template<W>(
+    content: impl Template,
+    fill_char: Option<impl Template>,
+    width: impl TemplateProperty<Output = usize>,
+    write_padded: W,
+) -> impl Template
+where
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<()>,
 {
     let default_fill_char = FormatRecorder::with_data(" ");
-    let template = ReformatTemplate::new(content, move |formatter, recorded| {
+    ReformatTemplate::new(content, move |formatter, recorded| {
         let width = match width.extract() {
             Ok(width) => width,
             Err(err) => return formatter.handle_error(err),
@@ -3378,8 +3395,7 @@ where
             &default_fill_char
         };
         write_padded(formatter.as_mut(), recorded, recorded_fill_char, width)
-    });
-    Box::new(template)
+    })
 }
 
 fn new_truncate_template<'a, W>(
