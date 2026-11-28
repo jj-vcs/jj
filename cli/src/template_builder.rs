@@ -3007,13 +3007,29 @@ where
     functions.insert("hyperlink", |language, diagnostics, build_ctx, function| {
         let ([url_node, text_node], [fallback_node]) = function.expect_arguments()?;
         let url = expect_stringify_expression(language, diagnostics, build_ctx, url_node)?;
-        let text = expect_template_expression(language, diagnostics, build_ctx, text_node)?;
+        let text = expect_template_wrapper_expression(language, diagnostics, build_ctx, text_node)?;
         let fallback = fallback_node
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        Ok(P::wrap_template(Box::new(HyperlinkTemplate::new(
-            url, text, fallback,
-        ))))
+        match (text, fallback) {
+            (MaybeLegacy::Value(text), fallback @ (None | Some(MaybeLegacy::Value(_)))) => {
+                let fallback = fallback.map(|fallback| match fallback {
+                    MaybeLegacy::Value(value) => value,
+                    MaybeLegacy::Legacy(_) => unreachable!(),
+                });
+                let out_property = (url, text, fallback).map(|(url, text, fallback)| {
+                    HyperlinkTemplate::new(Literal(url), text, fallback)
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (text, fallback) => {
+                let text = text.into_legacy();
+                let fallback = fallback.map(MaybeLegacyTemplate::into_legacy);
+                Ok(P::wrap_template(Box::new(HyperlinkTemplate::new(
+                    url, text, fallback,
+                ))))
+            }
+        }
     });
     functions.insert("replace", |language, diagnostics, build_ctx, function| {
         let ([pattern_node, content_node, replacement_lambda_node], []) =
