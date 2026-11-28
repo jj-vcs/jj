@@ -66,7 +66,7 @@ use crate::templater::BoxedSerializeProperty;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CoalesceTemplate;
 use crate::templater::ConcatTemplate;
-use crate::templater::ConditionalProperty;
+use crate::templater::ConditionalTemplate;
 use crate::templater::ConfigValueWrapper;
 use crate::templater::Email;
 use crate::templater::HyperlinkTemplate;
@@ -330,7 +330,6 @@ pub enum TemplatePropertyKind<'a> {
     // wrapped in a TemplateProperty. Another reason is that the outermost
     // caller expects a Template, not a TemplateProperty of Template output.
     Template(Box<dyn Template + 'a>),
-    Any(BoxedAnyProperty<'a>),
     AnyList(BoxedAnyProperty<'a>),
 }
 
@@ -345,10 +344,6 @@ impl<'a> TemplatePropertyKind<'a> {
         Self::Template(template)
     }
 
-    pub fn wrap_any(property: BoxedAnyProperty<'a>) -> Self {
-        Self::Any(property)
-    }
-
     pub fn wrap_any_list(property: BoxedAnyProperty<'a>) -> Self {
         Self::AnyList(property)
     }
@@ -358,7 +353,6 @@ impl<'a> TemplatePropertyKind<'a> {
         match self {
             Self::Value(value) => value_type_name(&value.ty_spec, registry),
             Self::Template(_) => "Template",
-            Self::Any(_) => "Any",
             Self::AnyList(_) => "AnyList",
         }
     }
@@ -395,7 +389,6 @@ impl<'a> TemplatePropertyKind<'a> {
             // but it's less likely to apply label() or .map() and use the
             // result as conditional.
             Self::Template(_) => Err(self),
-            Self::Any(_) => Err(self),
             Self::AnyList(_) => Err(self),
         }
     }
@@ -427,7 +420,6 @@ impl<'a> TemplatePropertyKind<'a> {
         match self {
             Self::Value(value) => value.try_into_serialize(registry),
             Self::Template(_) => None,
-            Self::Any(_) => None,
             Self::AnyList(_) => None,
         }
     }
@@ -439,7 +431,6 @@ impl<'a> TemplatePropertyKind<'a> {
         match self {
             Self::Value(value) => value.try_into_template(registry),
             Self::Template(template) => Some(template),
-            Self::Any(property) => property.try_into_template(registry),
             Self::AnyList(property) => property.try_into_template(registry),
         }
     }
@@ -453,7 +444,6 @@ impl<'a> TemplatePropertyKind<'a> {
             (Self::Value(lhs), Self::Value(rhs)) => lhs.try_into_eq(rhs, registry),
             (Self::Value(_), _) => None,
             (Self::Template(_), _) => None,
-            (Self::Any(_), _) => None,
             (Self::AnyList(_), _) => None,
         }
     }
@@ -467,7 +457,6 @@ impl<'a> TemplatePropertyKind<'a> {
             (Self::Value(lhs), Self::Value(rhs)) => lhs.try_into_cmp(rhs, registry),
             (Self::Value(_), _) => None,
             (Self::Template(_), _) => None,
-            (Self::Any(_), _) => None,
             (Self::AnyList(_), _) => None,
         }
     }
@@ -1005,7 +994,6 @@ where
                 ..
             }) => Err(no_method_err()),
             TemplatePropertyKind::Template(_) => Err(no_method_err()),
-            TemplatePropertyKind::Any(_) => Err(no_method_err()),
             TemplatePropertyKind::AnyList(property) => {
                 let table = &self.any_list_methods;
                 let build = template_parser::lookup_method(type_name, table, function)?;
@@ -1286,24 +1274,24 @@ enum MaybeLegacy<V, L> {
 }
 
 type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>, Expression<'a>>;
+type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>, Vec<Expression<'a>>>;
 type MaybeLegacyAny<'a> = MaybeLegacy<ValueProperty<'a>, BoxedAnyProperty<'a>>;
-type MaybeLegacyAnyVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>, Vec<BoxedAnyProperty<'a>>>;
 
-impl<'a> MaybeLegacyAny<'a> {
-    fn into_legacy(self) -> BoxedAnyProperty<'a> {
+impl<'a> MaybeLegacyExpression<'a> {
+    fn into_legacy(self) -> Expression<'a> {
         match self {
             Self::Value(value) => {
                 let property = TemplatePropertyKind::Value(value);
-                Box::new(Expression::unlabeled(property))
+                Expression::unlabeled(property)
             }
-            Self::Legacy(object) => object,
+            Self::Legacy(expression) => expression,
         }
     }
 }
 
-impl<'a> FromIterator<MaybeLegacyAny<'a>> for MaybeLegacyAnyVec<'a> {
-    fn from_iter<I: IntoIterator<Item = MaybeLegacyAny<'a>>>(iter: I) -> Self {
-        collect_maybe_legacy(iter, MaybeLegacyAny::into_legacy)
+impl<'a> FromIterator<MaybeLegacyExpression<'a>> for MaybeLegacyExpressionVec<'a> {
+    fn from_iter<I: IntoIterator<Item = MaybeLegacyExpression<'a>>>(iter: I) -> Self {
+        collect_maybe_legacy(iter, MaybeLegacyExpression::into_legacy)
     }
 }
 
@@ -2980,11 +2968,12 @@ where
         let registry = language.type_registry();
         let condition =
             expect_boolean_expression(language, diagnostics, build_ctx, condition_node)?;
-        let true_any = expect_any_wrapper_expression(language, diagnostics, build_ctx, true_node)?;
-        let false_any = false_node
-            .map(|node| expect_any_wrapper_expression(language, diagnostics, build_ctx, node))
+        let true_exp =
+            expect_value_wrapper_expression(language, diagnostics, build_ctx, true_node)?;
+        let false_exp = false_node
+            .map(|node| expect_value_wrapper_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        match (true_any, false_any) {
+        match (true_exp, false_exp) {
             (MaybeLegacy::Value(then_arm), Some(MaybeLegacy::Value(else_arm))) => {
                 let ty_spec = then_arm.ty_spec.and(else_arm.ty_spec, registry);
                 let property = condition
@@ -3013,22 +3002,28 @@ where
                 let value = ValueProperty { ty_spec, property };
                 Ok(TemplatePropertyKind::Value(value))
             }
-            (true_any, false_any) => {
-                let true_any = true_any.into_legacy();
-                let false_any = false_any.map(|any| any.into_legacy());
-                let property = ConditionalProperty::new(condition, true_any, false_any);
-                Ok(P::wrap_any(Box::new(property)))
+            (true_exp, false_exp) => {
+                let true_template =
+                    expect_legacy_template(true_exp.into_legacy(), registry, true_node.span)?;
+                let false_template = false_exp
+                    .map(|any| {
+                        let node = false_node.unwrap();
+                        expect_legacy_template(any.into_legacy(), registry, node.span)
+                    })
+                    .transpose()?;
+                let template = ConditionalTemplate::new(condition, true_template, false_template);
+                Ok(P::wrap_template(Box::new(template)))
             }
         }
     });
     functions.insert("try", |language, diagnostics, build_ctx, function| {
         let ([node], nodes) = function.expect_some_arguments()?;
-        let properties: MaybeLegacyAnyVec = itertools::chain([node], nodes)
-            .map(|node| expect_any_wrapper_expression(language, diagnostics, build_ctx, node))
+        let registry = language.type_registry();
+        let properties: MaybeLegacyExpressionVec = itertools::chain([node], nodes)
+            .map(|node| expect_value_wrapper_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
         match properties {
             MaybeLegacy::Value(values) => {
-                let registry = language.type_registry();
                 let ty_spec = values
                     .iter()
                     .map(|v| &v.ty_spec)
@@ -3040,7 +3035,12 @@ where
                 let value = ValueProperty { ty_spec, property };
                 Ok(TemplatePropertyKind::Value(value))
             }
-            MaybeLegacy::Legacy(properties) => Ok(P::wrap_any(Box::new(TryList::new(properties)))),
+            MaybeLegacy::Legacy(properties) => {
+                let contents = itertools::zip_eq(properties, itertools::chain([node], nodes))
+                    .map(|(x, node)| expect_legacy_template(x, registry, node.span))
+                    .try_collect()?;
+                Ok(P::wrap_template(Box::new(TryList::new(contents))))
+            }
         }
     });
     functions.insert("with", |language, diagnostics, build_ctx, function| {
@@ -3083,12 +3083,16 @@ where
             template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
                 let lambda = template_parser::expect_lambda(node)?;
                 build_lambda_expression(build_ctx, lambda, &arg_fns, |build_ctx, body| {
-                    expect_any_wrapper_expression(language, diagnostics, build_ctx, body)
+                    expect_value_wrapper_expression(language, diagnostics, build_ctx, body)
                 })
             })?;
         match body {
             MaybeLegacy::Value(body) => Ok(TemplatePropertyKind::Value(body)),
-            MaybeLegacy::Legacy(body) => Ok(P::wrap_any(body)),
+            MaybeLegacy::Legacy(body) => {
+                let registry = language.type_registry();
+                let template = expect_legacy_template(body, registry, lambda_node.span)?;
+                Ok(P::wrap_template(template))
+            }
         }
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
@@ -3588,14 +3592,16 @@ pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     )
 }
 
-pub fn expect_any_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
+fn expect_value_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedAnyProperty<'a>> {
-    let wrapper = expect_any_wrapper_expression(language, diagnostics, build_ctx, node)?;
-    Ok(wrapper.into_legacy())
+) -> TemplateParseResult<MaybeLegacyExpression<'a>> {
+    template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
+        let expression = build_expression(language, diagnostics, build_ctx, node)?;
+        Ok(expression.into_value_wrapper())
+    })
 }
 
 fn expect_any_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
@@ -3624,6 +3630,17 @@ fn expect_expression_of_type<'a, L: TemplateLanguage<'a> + ?Sized, T>(
         f(expression)
             .ok_or_else(|| TemplateParseError::expected_type(expected_type, actual_type, node.span))
     })
+}
+
+fn expect_legacy_template<'a>(
+    expression: Expression<'a>,
+    registry: &Rc<TemplateTypeRegistry>,
+    span: pest::Span<'_>,
+) -> TemplateParseResult<Box<dyn Template + 'a>> {
+    let actual_type = expression.type_name(registry);
+    expression
+        .try_into_template(registry)
+        .ok_or_else(|| TemplateParseError::expected_type("Template", actual_type, span))
 }
 
 #[cfg(test)]
@@ -6222,7 +6239,7 @@ mod tests {
         1 | json(try('foo' ++ bad_string, ''))
           |      ^--------------------------^
           |
-          = Expected expression of type `Serialize`, but actual type is `Any`
+          = Expected expression of type `Serialize`, but actual type is `Template`
         ");
         insta::assert_snapshot!(env.parse_err("try(bad_size_hint, '')"), @"
          --> 1:1
@@ -6633,20 +6650,20 @@ mod tests {
         // If one of the cases does not support Template/Serialize, fail even if
         // that case isn't selected.
         insta::assert_snapshot!(env.parse_err(r#"if(true, label("red", "a"), size_hint)"#), @r#"
-         --> 1:1
+         --> 1:29
           |
         1 | if(true, label("red", "a"), size_hint)
-          | ^------------------------------------^
+          |                             ^-------^
           |
-          = Expected expression of type `Template`, but actual type is `Any`
+          = Expected expression of type `Template`, but actual type is `SizeHint`
         "#);
         insta::assert_snapshot!(env.parse_err(r#"json(if(true, size_hint, label("red", "a")))"#), @r#"
-         --> 1:6
+         --> 1:15
           |
         1 | json(if(true, size_hint, label("red", "a")))
-          |      ^------------------------------------^
+          |               ^-------^
           |
-          = Expected expression of type `Serialize`, but actual type is `Any`
+          = Expected expression of type `Template`, but actual type is `SizeHint`
         "#);
 
         // The `join` method should not be available on `Any`.

@@ -898,60 +898,6 @@ where
     }
 }
 
-/// AnyTemplateProperty which selects an output based on a boolean condition.
-pub struct ConditionalProperty<'a, P> {
-    pub condition: P,
-    pub on_true: BoxedAnyProperty<'a>,
-    pub on_false: Option<BoxedAnyProperty<'a>>,
-}
-
-impl<'a, P> ConditionalProperty<'a, P> {
-    pub fn new(
-        condition: P,
-        on_true: BoxedAnyProperty<'a>,
-        on_false: Option<BoxedAnyProperty<'a>>,
-    ) -> Self
-    where
-        P: TemplateProperty<Output = bool> + 'a,
-    {
-        Self {
-            condition,
-            on_true,
-            on_false,
-        }
-    }
-}
-
-impl<'a, P> AnyTemplateProperty<'a> for ConditionalProperty<'a, P>
-where
-    P: TemplateProperty<Output = bool> + 'a,
-{
-    fn try_into_template(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        Some(Box::new(ConditionalTemplate::new(
-            self.condition,
-            self.on_true.try_into_template(registry)?,
-            // NOTE: We need to propagate out the inner `None` (or else we would
-            // allow a non-template `else` property).
-            match self.on_false {
-                Some(on_false) => on_false.try_into_template(registry)?,
-                None => Box::new(Literal("")),
-            },
-        )))
-    }
-
-    fn try_join(
-        self: Box<Self>,
-        _separator: Box<dyn Template + 'a>,
-        _registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        // NOTE: This is implementable, but currently cannot be called.
-        None
-    }
-}
-
 /// Template which selects an output based on a boolean condition.
 pub struct ConditionalTemplate<P, T, U> {
     pub condition: P,
@@ -1000,30 +946,6 @@ impl<T> TryList<T> {
     pub fn new(contents: Vec<T>) -> Self {
         assert!(!contents.is_empty());
         Self(contents)
-    }
-
-    fn try_into_inner<U>(self, mut f: impl FnMut(T) -> Option<U>) -> Option<Vec<U>> {
-        self.0.into_iter().map(&mut f).collect()
-    }
-}
-
-/// Converts type-erased properties if all items support the operation.
-impl<'a> AnyTemplateProperty<'a> for TryList<BoxedAnyProperty<'a>> {
-    fn try_into_template(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        let templates = self.try_into_inner(|p| p.try_into_template(registry))?;
-        Some(Box::new(TryList(templates)))
-    }
-
-    fn try_join(
-        self: Box<Self>,
-        _separator: Box<dyn Template + 'a>,
-        _registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        // NOTE: This is implementable, but currently cannot be called.
-        None
     }
 }
 
