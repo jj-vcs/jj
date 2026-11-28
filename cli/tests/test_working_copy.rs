@@ -223,7 +223,7 @@ fn test_materialize_and_snapshot_different_conflict_markers() -> TestResult {
     >>>>>>> zsuskuln 68dcce1b "side-b"
     "#);
 
-    // Configure to use JJ-style "snapshot" conflict markers
+    // Configure to use jj-style "snapshot" conflict markers
     test_env.add_config(r#"ui.conflict-marker-style = "snapshot""#);
 
     // Update the conflict, still using Git-style conflict markers

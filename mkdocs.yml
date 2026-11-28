@@ -176,12 +176,12 @@ nav: # This lists all the files that become part of the documentation
   - Design docs:
       - git-submodules: 'design/git-submodules.md'
       - git-submodule-storage: 'design/git-submodule-storage.md'
-      - JJ run: 'design/run.md'
+      - jj run: 'design/run.md'
       - Sparse patterns v2: 'design/sparse-v2.md'
       - Copy tracking and tracing: 'design/copy-tracking.md'
       - Secure config: 'design/secure-config.md'
       - Managed config: 'design/managed-config.md'
-      - JJ converge (aka resolve-divergence): 'design/jj-converge-command.md'
+      - jj converge (aka resolve-divergence): 'design/jj-converge-command.md'
 
   - Development roadmap: 'roadmap.md'
   - Changelog: 'changelog.md'
