@@ -342,7 +342,7 @@ impl<T: Template> Template for RawEscapeSequenceTemplate<T> {
 /// Renders a hyperlink using OSC 8 escape sequences when supported, or a
 /// fallback otherwise.
 pub struct HyperlinkTemplate<U, T, F> {
-    url: U,
+    url: U, // TODO: switch to String
     text: T,
     fallback: Option<F>,
 }
