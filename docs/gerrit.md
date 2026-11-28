@@ -1,11 +1,11 @@
 # Using Jujutsu with Gerrit Code Review
 
-JJ and Gerrit share the same mental model, which makes Gerrit feel like a
-natural collaboration tool for JJ. JJ tracks a "change identity" across
+jj and Gerrit share the same mental model, which makes Gerrit feel like a
+natural collaboration tool for jj. jj tracks a "change identity" across
 rewrites, and Gerrit's `Change-Id` tracks the same logical change across patch
-sets. JJ and Gerrit's `Change-Id`s aren't natively compatible yet, but they're
+sets. jj and Gerrit's `Change-Id`s aren't natively compatible yet, but they're
 philosophically aligned. `jj gerrit upload` bridges the gap today by adding a
-Gerrit-style `Change-Id` trailer while JJ keeps its own notion of change
+Gerrit-style `Change-Id` trailer while jj keeps its own notion of change
 identity on the client. In practice, that means small, clean commits that evolve
 over time, exactly how Gerrit wants you to work.
 
@@ -15,14 +15,14 @@ This guide assumes a basic understanding of Git, Gerrit, and Jujutsu.
 
 Jujutsu communicates with Gerrit by pushing commits to a Git remote. If you're
 starting from an existing Git repository with Gerrit remotes already configured,
-you can use `jj git init` to start using JJ in that repo. Otherwise, set up your
+you can use `jj git init` to start using jj in that repo. Otherwise, set up your
 Gerrit remote:
 
 ```shell
-# Option 1: Start JJ in an existing Git repo with Gerrit remotes
+# Option 1: Start jj in an existing Git repo with Gerrit remotes
 $ jj git init
 
-# Option 2: Add a Gerrit remote to a JJ repo
+# Option 2: Add a Gerrit remote to a jj repo
 $ jj git remote add gerrit https://review.gerrithub.io/yourname/yourproject
 
 # Option 3: Clone the repo via jj
@@ -42,12 +42,12 @@ default-remote-branch = "main"  # target branch in Gerrit
 ## Basic workflow
 
 `jj gerrit upload` takes one or more revsets and uploads the stack of commits
-and their ancestors to Gerrit. Each JJ change will map to a single Gerrit change
-by generating a `Change-Id` based on the JJ change ID (or using the existing
+and their ancestors to Gerrit. Each jj change will map to a single Gerrit change
+by generating a `Change-Id` based on the jj change ID (or using the existing
 `Change-Id` trailer if already present). This should be what you want most of
-the time, but if you want to associate a JJ change with a specific change
+the time, but if you want to associate a jj change with a specific change
 already uploaded to Gerrit, you can copy the `Change-Id` trailer from Gerrit to
-the bottom of the commit description in JJ.
+the bottom of the commit description in jj.
 
 > Note: Gerrit identifies and updates changes by the `Change-Id` trailer. When
 > you re-upload a commit with the same `Change-Id`, Gerrit creates a new patch
@@ -123,23 +123,23 @@ $ jj gerrit upload -r xyz
 ## `Change-Id` management
 
 If you do not provide an explicit `Change-Id` trailer in your commits,
-`jj gerrit upload` will generate a transient one for you based on your JJ
-change ID. This means that as long as the JJ change ID remains the same (and
+`jj gerrit upload` will generate a transient one for you based on your jj
+change ID. This means that as long as the jj change ID remains the same (and
 you don't add an explicit `Change-Id` trailer), it will upload as a new patch
 set on the existing change.
 
 Keep this association in mind when splitting or squashing changes. For example,
 when splitting a change, the portion that you want associated with the
-original Gerrit change should remain in the original JJ change (the first half
+original Gerrit change should remain in the original jj change (the first half
 of the split). Similarly, when squashing new changes, you typically want to
 squash into the change that was previously uploaded to Gerrit.
 
-If your JJ changes no longer align with the desired mapping to Gerrit changes,
-you can manually copy a Gerrit `Change-Id` trailer into your JJ change
-description to directly assign a JJ change to an exist Gerrit change.
+If your jj changes no longer align with the desired mapping to Gerrit changes,
+you can manually copy a Gerrit `Change-Id` trailer into your jj change
+description to directly assign a jj change to an exist Gerrit change.
 
 As an alternative to `jj gerrit upload`'s automatic `Change-Id` mapping, you
-can configure JJ to automatically add `Change-Id` trailer to all change
+can configure jj to automatically add `Change-Id` trailer to all change
 descriptions:
 
 ```toml

@@ -2894,9 +2894,10 @@ async fn try_reset_git_head(
     // Export Git HEAD while holding the git-head lock to prevent races:
     // - Between two finish_transaction calls updating HEAD
     // - With import_git_head importing HEAD concurrently
-    // This can still fail if HEAD was updated concurrently by another JJ process
-    // (overlapping transaction) or a non-JJ process (e.g., git checkout). In that
-    // case, the actual state will be imported on the next snapshot.
+    // This can still fail if HEAD was updated concurrently by another jj
+    // process (overlapping transaction) or a non-jj process (e.g., git
+    // checkout). In that case, the actual state will be imported on the next
+    // snapshot.
     match jj_lib::git::reset_head(mut_repo, workspace_name, workspace_root, diff_wc_commit).await {
         Ok(()) => Ok(()),
         Err(err @ jj_lib::git::GitResetHeadError::UpdateHeadRef(_)) => {

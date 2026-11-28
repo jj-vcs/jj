@@ -1,4 +1,4 @@
-# Secure JJ config
+# Secure jj config
 
 Author: [Matt Stark](mailto:msta@google.com)
 

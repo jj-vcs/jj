@@ -724,8 +724,8 @@ fn commit_from_git_without_root_parent(
         .try_to_commit_ref()
         .map_err(|err| to_read_object_err(err, id))?;
 
-    // If the git header has a change-id field, we attempt to convert that to a
-    // valid JJ Change Id
+    // If the git header has a `change-id` field, we attempt to convert that to
+    // a valid jj change ID.
     let change_id = extract_change_id_from_commit(&commit)
         .unwrap_or_else(|| synthetic_change_id_from_git_commit_id(id));
 

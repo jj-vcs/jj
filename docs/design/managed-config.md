@@ -1,4 +1,4 @@
-# Repo-managed JJ configuration
+# Repo-managed jj configuration
 
 Author: [Matt Stark](mailto:msta@google.com)
 
@@ -6,7 +6,7 @@ Status: Pending implementation
 
 ## Background
 
-The design doc [Secure JJ Config](secure-config.md) introduces a mechanism,
+The design doc [Secure jj config](secure-config.md) introduces a mechanism,
 `metadata.binpb`, through which information about a repository / workspace can
 be stored. It also discusses how allowing an external user to have control over
 your config is a security risk.
