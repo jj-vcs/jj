@@ -60,8 +60,6 @@ use crate::template_value::TemplateValueList;
 use crate::template_value::TemplateValueRepr;
 use crate::template_value::TemplateValueType;
 use crate::template_value::TemplateValueTypeSpec;
-use crate::templater::AnyTemplateProperty;
-use crate::templater::BoxedAnyProperty;
 use crate::templater::BoxedSerializeProperty;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CoalesceTemplate;
@@ -72,8 +70,8 @@ use crate::templater::Email;
 use crate::templater::HyperlinkTemplate;
 use crate::templater::JoinTemplate;
 use crate::templater::LabelTemplate;
-use crate::templater::ListMapProperty;
 use crate::templater::ListPropertyTemplate;
+use crate::templater::ListTemplate;
 use crate::templater::Literal;
 use crate::templater::NoTemplateBooleanCast;
 use crate::templater::OptionalTemplateValue;
@@ -330,7 +328,7 @@ pub enum TemplatePropertyKind<'a> {
     // wrapped in a TemplateProperty. Another reason is that the outermost
     // caller expects a Template, not a TemplateProperty of Template output.
     Template(Box<dyn Template + 'a>),
-    AnyList(BoxedAnyProperty<'a>),
+    ListTemplate(Box<dyn ListTemplate + 'a>),
 }
 
 impl<'a> TemplatePropertyKind<'a> {
@@ -344,16 +342,15 @@ impl<'a> TemplatePropertyKind<'a> {
         Self::Template(template)
     }
 
-    pub fn wrap_any_list(property: BoxedAnyProperty<'a>) -> Self {
-        Self::AnyList(property)
-    }
-
     /// Type name of the property output.
     pub fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
         match self {
             Self::Value(value) => value_type_name(&value.ty_spec, registry),
             Self::Template(_) => "Template",
-            Self::AnyList(_) => "AnyList",
+            // The type name isn't changed to "ListTemplate" because List.map()
+            // can return either List<T> or ListTemplate, so it is still
+            // documented as returning "AnyList".
+            Self::ListTemplate(_) => "AnyList",
         }
     }
 
@@ -385,11 +382,11 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Result<BoxedTemplateProperty<'a, bool>, Self> {
         match self {
             Self::Value(value) => value.try_into_boolean(registry).map_err(Self::Value),
-            // Template and AnyList types could also be evaluated to boolean,
-            // but it's less likely to apply label() or .map() and use the
-            // result as conditional.
+            // Template types could also be evaluated to boolean, but it's less
+            // likely to apply label() or .map() and use the result as
+            // conditional.
             Self::Template(_) => Err(self),
-            Self::AnyList(_) => Err(self),
+            Self::ListTemplate(_) => Err(self),
         }
     }
 
@@ -420,7 +417,7 @@ impl<'a> TemplatePropertyKind<'a> {
         match self {
             Self::Value(value) => value.try_into_serialize(registry),
             Self::Template(_) => None,
-            Self::AnyList(_) => None,
+            Self::ListTemplate(_) => None,
         }
     }
 
@@ -431,7 +428,7 @@ impl<'a> TemplatePropertyKind<'a> {
         match self {
             Self::Value(value) => value.try_into_template(registry),
             Self::Template(template) => Some(template),
-            Self::AnyList(property) => property.try_into_template(registry),
+            Self::ListTemplate(template) => Some(template),
         }
     }
 
@@ -444,7 +441,7 @@ impl<'a> TemplatePropertyKind<'a> {
             (Self::Value(lhs), Self::Value(rhs)) => lhs.try_into_eq(rhs, registry),
             (Self::Value(_), _) => None,
             (Self::Template(_), _) => None,
-            (Self::AnyList(_), _) => None,
+            (Self::ListTemplate(_), _) => None,
         }
     }
 
@@ -457,7 +454,7 @@ impl<'a> TemplatePropertyKind<'a> {
             (Self::Value(lhs), Self::Value(rhs)) => lhs.try_into_cmp(rhs, registry),
             (Self::Value(_), _) => None,
             (Self::Template(_), _) => None,
-            (Self::AnyList(_), _) => None,
+            (Self::ListTemplate(_), _) => None,
         }
     }
 }
@@ -592,8 +589,8 @@ type BuildMethodFn<'a, L, T> = fn(
     &FunctionCallNode,
 ) -> TemplateParseResult<TemplatePropertyKind<'a>>;
 
-/// Function that translates method call node of `Any*`.
-type BuildAnyMethodFn<'a, L> = BuildMethodFn<'a, L, BoxedAnyProperty<'a>>;
+/// Function that translates method call node of `ListTemplate`.
+type BuildListTemplateMethodFn<'a, L> = BuildMethodFn<'a, L, Box<dyn ListTemplate + 'a>>;
 
 /// Table of functions that translate global function call node.
 type BuildFunctionFnMap<'a, L> = HashMap<&'static str, Box<BuildFunctionFn<'a, L>>>;
@@ -662,15 +659,15 @@ type BuildValueListMethodFn<'a, L> = fn(
 /// Table of functions that translate method call node of dynamic `List<T>`.
 type BuildValueListMethodFnMap<'a, L> = HashMap<&'static str, BuildValueListMethodFn<'a, L>>;
 
-/// Table of functions that translate method call node of `Any*`.
-type BuildAnyMethodFnMap<'a, L> = HashMap<&'static str, BuildAnyMethodFn<'a, L>>;
+/// Table of functions that translate method call node of `ListTemplate`.
+type BuildListTemplateMethodFnMap<'a, L> = HashMap<&'static str, BuildListTemplateMethodFn<'a, L>>;
 
 /// Symbol table of functions and methods.
 pub struct TemplateSymbolTable<'a, L: ?Sized> {
     functions: BuildFunctionFnMap<'a, L>,
     methods: HashMap<TemplateValueType, BuildValueMethodMap<'a, L>>,
     value_list_methods: BuildValueListMethodFnMap<'a, L>,
-    any_list_methods: BuildAnyMethodFnMap<'a, L>,
+    list_template_methods: BuildListTemplateMethodFnMap<'a, L>,
 }
 
 fn value_type_name(
@@ -905,7 +902,7 @@ impl<L: ?Sized> TemplateSymbolTable<'_, L> {
             functions: HashMap::new(),
             methods: HashMap::new(),
             value_list_methods: HashMap::new(),
-            any_list_methods: HashMap::new(),
+            list_template_methods: HashMap::new(),
         }
     }
 }
@@ -920,7 +917,7 @@ where
             functions: HashMap::new(),
             methods: HashMap::new(),
             value_list_methods: HashMap::new(),
-            any_list_methods: builtin_any_list_methods(),
+            list_template_methods: builtin_list_template_methods(),
         };
         register_symbols(&mut table);
         table
@@ -994,10 +991,10 @@ where
                 ..
             }) => Err(no_method_err()),
             TemplatePropertyKind::Template(_) => Err(no_method_err()),
-            TemplatePropertyKind::AnyList(property) => {
-                let table = &self.any_list_methods;
+            TemplatePropertyKind::ListTemplate(template) => {
+                let table = &self.list_template_methods;
                 let build = template_parser::lookup_method(type_name, table, function)?;
-                build(language, diagnostics, build_ctx, property, function)
+                build(language, diagnostics, build_ctx, template, function)
             }
         }
     }
@@ -1204,13 +1201,6 @@ impl<'a> Expression<'a> {
         }
     }
 
-    fn into_any_wrapper(self) -> MaybeLegacyAny<'a> {
-        match self.into_value_wrapper() {
-            MaybeLegacy::Value(value) => MaybeLegacy::Value(value),
-            MaybeLegacy::Legacy(expression) => MaybeLegacy::Legacy(Box::new(expression)),
-        }
-    }
-
     pub fn try_into_serialize(
         self,
         registry: &Rc<TemplateTypeRegistry>,
@@ -1248,23 +1238,6 @@ impl<'a> Expression<'a> {
     }
 }
 
-impl<'a> AnyTemplateProperty<'a> for Expression<'a> {
-    fn try_into_template(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        (*self).try_into_template(registry)
-    }
-
-    fn try_join(
-        self: Box<Self>,
-        _: Box<dyn Template + 'a>,
-        _: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        None
-    }
-}
-
 /// Represents either a value property or a legacy opaque object.
 enum MaybeLegacy<V, L> {
     /// `TemplateProperty<'a, Output = T<'static>>`
@@ -1275,7 +1248,6 @@ enum MaybeLegacy<V, L> {
 
 type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>, Expression<'a>>;
 type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>, Vec<Expression<'a>>>;
-type MaybeLegacyAny<'a> = MaybeLegacy<ValueProperty<'a>, BoxedAnyProperty<'a>>;
 
 impl<'a> MaybeLegacyExpression<'a> {
     fn into_legacy(self) -> Expression<'a> {
@@ -2390,10 +2362,11 @@ where
     );
 }
 
-fn builtin_any_list_methods<'a, L: TemplateLanguage<'a> + ?Sized>() -> BuildAnyMethodFnMap<'a, L> {
+fn builtin_list_template_methods<'a, L: TemplateLanguage<'a> + ?Sized>()
+-> BuildListTemplateMethodFnMap<'a, L> {
     // Not using maplit::hashmap!{} or custom declarative macro here because
     // code completion inside macro is quite restricted.
-    let mut map = BuildAnyMethodFnMap::<L>::new();
+    let mut map = BuildListTemplateMethodFnMap::<L>::new();
     map.insert(
         "join",
         |language, diagnostics, build_ctx, self_template, function| {
@@ -2401,13 +2374,7 @@ fn builtin_any_list_methods<'a, L: TemplateLanguage<'a> + ?Sized>() -> BuildAnyM
             let separator =
                 expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
             Ok(TemplatePropertyKind::wrap_template(
-                self_template
-                    .try_join(separator, language.type_registry())
-                    .ok_or_else(|| {
-                        // FIXME: This error should probably be reported on the type
-                        // within the AnyListTemplateProperty.
-                        TemplateParseError::expected_type("Template", "AnyList", function.name_span)
-                    })?,
+                self_template.join(separator),
             ))
         },
     );
@@ -2645,7 +2612,7 @@ where
                 lambda,
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
                 |build_ctx, body| {
-                    expect_any_wrapper_expression(language, diagnostics, build_ctx, body)
+                    expect_value_wrapper_expression(language, diagnostics, build_ctx, body)
                 },
             )
         })?;
@@ -2667,8 +2634,16 @@ where
             Ok(TemplatePropertyKind::Value(value))
         }
         MaybeLegacy::Legacy(mapped_item) => {
-            let mapped_list = ListMapProperty::new(self_property, item_placeholder, mapped_item);
-            Ok(TemplatePropertyKind::wrap_any_list(Box::new(mapped_list)))
+            let mapped =
+                expect_legacy_template(mapped_item, language.type_registry(), lambda_node.span)?;
+            let mapped_list = ListPropertyTemplate::new(
+                self_property,
+                Literal(" "), // separator
+                move |formatter, item| {
+                    item_placeholder.with_value(item, || mapped.format(formatter))
+                },
+            );
+            Ok(TemplatePropertyKind::ListTemplate(Box::new(mapped_list)))
         }
     }
 }
@@ -3601,18 +3576,6 @@ fn expect_value_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
         let expression = build_expression(language, diagnostics, build_ctx, node)?;
         Ok(expression.into_value_wrapper())
-    })
-}
-
-fn expect_any_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
-    language: &L,
-    diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
-    node: &ExpressionNode,
-) -> TemplateParseResult<MaybeLegacyAny<'a>> {
-    template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
-        let expression = build_expression(language, diagnostics, build_ctx, node)?;
-        Ok(expression.into_any_wrapper())
     })
 }
 
