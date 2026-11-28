@@ -684,11 +684,6 @@ impl<P: TemplateProperty + ?Sized> TemplatePropertyExt for P {}
 
 /// Abstraction trait for a type-erased TemplateProperty
 pub trait AnyTemplateProperty<'a> {
-    fn try_into_serialize(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>>;
-
     fn try_into_template(
         self: Box<Self>,
         registry: &Rc<TemplateTypeRegistry>,
@@ -881,24 +876,6 @@ where
     P::Output: IntoIterator<Item = O>,
     O: Clone + 'a,
 {
-    fn try_into_serialize(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>> {
-        let placeholder = self.placeholder;
-        let mapped = self.mapped.try_into_serialize(registry)?;
-        Some(
-            self.property
-                .and_then(move |property| {
-                    property
-                        .into_iter()
-                        .map(|i| placeholder.with_value(i, || mapped.extract()))
-                        .collect::<Result<Vec<_>, _>>()
-                })
-                .into_serialize(),
-        )
-    }
-
     fn try_into_template(
         self: Box<Self>,
         registry: &Rc<TemplateTypeRegistry>,
@@ -949,25 +926,6 @@ impl<'a, P> AnyTemplateProperty<'a> for ConditionalProperty<'a, P>
 where
     P: TemplateProperty<Output = bool> + 'a,
 {
-    fn try_into_serialize(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>> {
-        Some(
-            (
-                self.condition,
-                self.on_true.try_into_serialize(registry)?,
-                self.on_false?.try_into_serialize(registry)?,
-            )
-                .map(
-                    move |(condition, on_true, on_false)| {
-                        if condition { on_true } else { on_false }
-                    },
-                )
-                .into_dyn(),
-        )
-    }
-
     fn try_into_template(
         self: Box<Self>,
         registry: &Rc<TemplateTypeRegistry>,
@@ -1051,14 +1009,6 @@ impl<T> TryList<T> {
 
 /// Converts type-erased properties if all items support the operation.
 impl<'a> AnyTemplateProperty<'a> for TryList<BoxedAnyProperty<'a>> {
-    fn try_into_serialize(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>> {
-        let properties = self.try_into_inner(|p| p.try_into_serialize(registry))?;
-        Some(Box::new(TryList(properties)))
-    }
-
     fn try_into_template(
         self: Box<Self>,
         registry: &Rc<TemplateTypeRegistry>,

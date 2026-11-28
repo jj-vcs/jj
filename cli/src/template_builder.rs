@@ -427,8 +427,8 @@ impl<'a> TemplatePropertyKind<'a> {
         match self {
             Self::Value(value) => value.try_into_serialize(registry),
             Self::Template(_) => None,
-            Self::Any(property) => property.try_into_serialize(registry),
-            Self::AnyList(property) => property.try_into_serialize(registry),
+            Self::Any(_) => None,
+            Self::AnyList(_) => None,
         }
     }
 
@@ -1261,13 +1261,6 @@ impl<'a> Expression<'a> {
 }
 
 impl<'a> AnyTemplateProperty<'a> for Expression<'a> {
-    fn try_into_serialize(
-        self: Box<Self>,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>> {
-        (*self).try_into_serialize(registry)
-    }
-
     fn try_into_template(
         self: Box<Self>,
         registry: &Rc<TemplateTypeRegistry>,
