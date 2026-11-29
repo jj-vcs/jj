@@ -654,9 +654,6 @@ type BuildMethodFn<'a, L, T> = fn(
     &FunctionCallNode,
 ) -> TemplateParseResult<TemplatePropertyKind<'a>>;
 
-/// Function that translates method call node of `Template`.
-type BuildTemplateMethodFn<'a, L> = BuildMethodFn<'a, L, Box<dyn Template + 'a>>;
-
 /// Function that translates method call node of `Any*`.
 type BuildAnyMethodFn<'a, L> = BuildMethodFn<'a, L, BoxedAnyProperty<'a>>;
 
@@ -714,9 +711,6 @@ where
     }
 }
 
-/// Table of functions that translate method call node of `Template`.
-type BuildTemplateMethodFnMap<'a, L> = HashMap<&'static str, BuildTemplateMethodFn<'a, L>>;
-
 /// Table of functions that translate method call node of `Any*`.
 type BuildAnyMethodFnMap<'a, L> = HashMap<&'static str, BuildAnyMethodFn<'a, L>>;
 
@@ -724,8 +718,6 @@ type BuildAnyMethodFnMap<'a, L> = HashMap<&'static str, BuildAnyMethodFn<'a, L>>
 pub struct TemplateSymbolTable<'a, L: ?Sized> {
     functions: BuildFunctionFnMap<'a, L>,
     methods: HashMap<TemplateValueType, BuildValueMethodMap<'a, L>>,
-    template_methods: BuildTemplateMethodFnMap<'a, L>,
-    any_methods: BuildAnyMethodFnMap<'a, L>,
     any_list_methods: BuildAnyMethodFnMap<'a, L>,
 }
 
@@ -839,8 +831,6 @@ impl<L: ?Sized> TemplateSymbolTable<'_, L> {
         Self {
             functions: HashMap::new(),
             methods: HashMap::new(),
-            template_methods: HashMap::new(),
-            any_methods: HashMap::new(),
             any_list_methods: HashMap::new(),
         }
     }
@@ -855,8 +845,6 @@ where
         let mut table = Self {
             functions: HashMap::new(),
             methods: HashMap::new(),
-            template_methods: HashMap::new(),
-            any_methods: HashMap::new(),
             any_list_methods: builtin_any_list_methods(),
         };
         register_symbols(&mut table);
@@ -911,6 +899,16 @@ where
         function: &FunctionCallNode,
     ) -> TemplateParseResult<TemplatePropertyKind<'a>> {
         let type_name = property.type_name(language.type_registry());
+        let no_method_err = || {
+            TemplateParseError::with_span(
+                TemplateParseErrorKind::NoSuchMethod {
+                    type_name: type_name.to_owned(),
+                    name: function.name.to_owned(),
+                    candidates: vec![],
+                },
+                function.name_span,
+            )
+        };
         match property {
             TemplatePropertyKind::Value(ValueProperty {
                 ty_spec: TemplateValueTypeSpec::Type(ty),
@@ -919,24 +917,9 @@ where
             TemplatePropertyKind::Value(ValueProperty {
                 ty_spec: TemplateValueTypeSpec::Any(_),
                 ..
-            }) => Err(TemplateParseError::with_span(
-                TemplateParseErrorKind::NoSuchMethod {
-                    type_name: type_name.to_owned(),
-                    name: function.name.to_owned(),
-                    candidates: vec![],
-                },
-                function.name_span,
-            )),
-            TemplatePropertyKind::Template(template) => {
-                let table = &self.template_methods;
-                let build = template_parser::lookup_method(type_name, table, function)?;
-                build(language, diagnostics, build_ctx, template, function)
-            }
-            TemplatePropertyKind::Any(property) => {
-                let table = &self.any_methods;
-                let build = template_parser::lookup_method(type_name, table, function)?;
-                build(language, diagnostics, build_ctx, property, function)
-            }
+            }) => Err(no_method_err()),
+            TemplatePropertyKind::Template(_) => Err(no_method_err()),
+            TemplatePropertyKind::Any(_) => Err(no_method_err()),
             TemplatePropertyKind::AnyList(property) => {
                 let table = &self.any_list_methods;
                 let build = template_parser::lookup_method(type_name, table, function)?;
