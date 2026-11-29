@@ -7248,6 +7248,14 @@ workspace</code>.</p>
 <p>Use <code>jj root</code> to see the workspace root directory.</p>
 </li>
 <li>
+<p><code>--when.commit-backends</code>: List of commit backend names to match.</p>
+<p>Names are compared case-sensitively and must match the repository's commit
+backend name exactly (the output of <code>jj util backend name</code>). Outside of a
+repository, this condition never matches.</p>
+<div class="highlight"><pre><span></span><code><span class="n">--when</span><span class="p">.</span><span class="n">commit-backends</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;git&quot;</span><span class="p">]</span><span class="w">  </span><span class="c1"># matches repos using the Git backend</span>
+</code></pre></div>
+</li>
+<li>
 <p><code>--when.hostnames</code>: List of hostnames to match against the <code>operation.hostname</code>
   config setting.</p>
 <p>Hostnames are compared case-sensitively and must match exactly.</p>
