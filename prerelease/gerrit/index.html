@@ -2103,7 +2103,7 @@
   <span class="md-ellipsis">
     
   
-    JJ run
+    jj run
   
 
     
@@ -2243,7 +2243,7 @@
   <span class="md-ellipsis">
     
   
-    JJ converge (aka resolve-divergence)
+    jj converge (aka resolve-divergence)
   
 
     
@@ -2492,24 +2492,24 @@
 
 
 <h1 id="using-jujutsu-with-gerrit-code-review">Using Jujutsu with Gerrit Code Review<a class="headerlink" href="#using-jujutsu-with-gerrit-code-review" title="Permanent link">&para;</a></h1>
-<p>JJ and Gerrit share the same mental model, which makes Gerrit feel like a
-natural collaboration tool for JJ. JJ tracks a "change identity" across
+<p>jj and Gerrit share the same mental model, which makes Gerrit feel like a
+natural collaboration tool for jj. jj tracks a "change identity" across
 rewrites, and Gerrit's <code>Change-Id</code> tracks the same logical change across patch
-sets. JJ and Gerrit's <code>Change-Id</code>s aren't natively compatible yet, but they're
+sets. jj and Gerrit's <code>Change-Id</code>s aren't natively compatible yet, but they're
 philosophically aligned. <code>jj gerrit upload</code> bridges the gap today by adding a
-Gerrit-style <code>Change-Id</code> trailer while JJ keeps its own notion of change
+Gerrit-style <code>Change-Id</code> trailer while jj keeps its own notion of change
 identity on the client. In practice, that means small, clean commits that evolve
 over time, exactly how Gerrit wants you to work.</p>
 <p>This guide assumes a basic understanding of Git, Gerrit, and Jujutsu.</p>
 <h2 id="set-up-a-gerrit-remote">Set up a Gerrit remote<a class="headerlink" href="#set-up-a-gerrit-remote" title="Permanent link">&para;</a></h2>
 <p>Jujutsu communicates with Gerrit by pushing commits to a Git remote. If you're
 starting from an existing Git repository with Gerrit remotes already configured,
-you can use <code>jj git init</code> to start using JJ in that repo. Otherwise, set up your
+you can use <code>jj git init</code> to start using jj in that repo. Otherwise, set up your
 Gerrit remote:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Option 1: Start JJ in an existing Git repo with Gerrit remotes</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Option 1: Start jj in an existing Git repo with Gerrit remotes</span>
 $<span class="w"> </span>jj<span class="w"> </span>git<span class="w"> </span>init
 
-<span class="c1"># Option 2: Add a Gerrit remote to a JJ repo</span>
+<span class="c1"># Option 2: Add a Gerrit remote to a jj repo</span>
 $<span class="w"> </span>jj<span class="w"> </span>git<span class="w"> </span>remote<span class="w"> </span>add<span class="w"> </span>gerrit<span class="w"> </span>https://review.gerrithub.io/yourname/yourproject
 
 <span class="c1"># Option 3: Clone the repo via jj</span>
@@ -2524,12 +2524,12 @@ a specific repo, run <code>jj config edit --repo</code>):</p>
 </code></pre></div>
 <h2 id="basic-workflow">Basic workflow<a class="headerlink" href="#basic-workflow" title="Permanent link">&para;</a></h2>
 <p><code>jj gerrit upload</code> takes one or more revsets and uploads the stack of commits
-and their ancestors to Gerrit. Each JJ change will map to a single Gerrit change
-by generating a <code>Change-Id</code> based on the JJ change ID (or using the existing
+and their ancestors to Gerrit. Each jj change will map to a single Gerrit change
+by generating a <code>Change-Id</code> based on the jj change ID (or using the existing
 <code>Change-Id</code> trailer if already present). This should be what you want most of
-the time, but if you want to associate a JJ change with a specific change
+the time, but if you want to associate a jj change with a specific change
 already uploaded to Gerrit, you can copy the <code>Change-Id</code> trailer from Gerrit to
-the bottom of the commit description in JJ.</p>
+the bottom of the commit description in jj.</p>
 <blockquote>
 <p>Note: Gerrit identifies and updates changes by the <code>Change-Id</code> trailer. When
 you re-upload a commit with the same <code>Change-Id</code>, Gerrit creates a new patch
@@ -2589,20 +2589,20 @@ $<span class="w"> </span>jj<span class="w"> </span>gerrit<span class="w"> </span
 </code></pre></div>
 <h2 id="change-id-management"><code>Change-Id</code> management<a class="headerlink" href="#change-id-management" title="Permanent link">&para;</a></h2>
 <p>If you do not provide an explicit <code>Change-Id</code> trailer in your commits,
-<code>jj gerrit upload</code> will generate a transient one for you based on your JJ
-change ID. This means that as long as the JJ change ID remains the same (and
+<code>jj gerrit upload</code> will generate a transient one for you based on your jj
+change ID. This means that as long as the jj change ID remains the same (and
 you don't add an explicit <code>Change-Id</code> trailer), it will upload as a new patch
 set on the existing change.</p>
 <p>Keep this association in mind when splitting or squashing changes. For example,
 when splitting a change, the portion that you want associated with the
-original Gerrit change should remain in the original JJ change (the first half
+original Gerrit change should remain in the original jj change (the first half
 of the split). Similarly, when squashing new changes, you typically want to
 squash into the change that was previously uploaded to Gerrit.</p>
-<p>If your JJ changes no longer align with the desired mapping to Gerrit changes,
-you can manually copy a Gerrit <code>Change-Id</code> trailer into your JJ change
-description to directly assign a JJ change to an exist Gerrit change.</p>
+<p>If your jj changes no longer align with the desired mapping to Gerrit changes,
+you can manually copy a Gerrit <code>Change-Id</code> trailer into your jj change
+description to directly assign a jj change to an exist Gerrit change.</p>
 <p>As an alternative to <code>jj gerrit upload</code>'s automatic <code>Change-Id</code> mapping, you
-can configure JJ to automatically add <code>Change-Id</code> trailer to all change
+can configure jj to automatically add <code>Change-Id</code> trailer to all change
 descriptions:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[templates]</span>
 <span class="n">commit_trailers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;&#39;&#39;</span>
