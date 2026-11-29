@@ -2444,22 +2444,39 @@ where
         |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
             let registry = language.type_registry();
             let [separator_node] = function.expect_exact_arguments()?;
-            let separator =
-                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
+            let separator = expect_template_wrapper_expression(
+                language,
+                diagnostics,
+                build_ctx,
+                separator_node,
+            )?;
             let format_item =
                 try_make_value_template_fn(item_ty_spec, registry).ok_or_else(|| {
                     let actual = value_type_name(item_ty_spec, registry);
                     TemplateParseError::expected_type("Template", actual, function.name_span)
                 })?;
-            let list_property = self_property.map(|repr| {
-                let list = TemplateValueList::try_from_repr(repr).expect("list type");
-                list.items
-            });
-            let template =
-                ListPropertyTemplate::new(list_property, separator, move |formatter, repr| {
-                    format_item(repr).format(formatter)
-                });
-            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+            match separator {
+                MaybeLegacy::Value(separator) => {
+                    let out_property = (self_property, separator).map(move |(repr, separator)| {
+                        let list = TemplateValueList::try_from_repr(repr).expect("list type");
+                        let contents = list.items.into_iter().map(&format_item).collect();
+                        JoinTemplate::new(separator, contents)
+                    });
+                    Ok(out_property.into_value_template().into_dyn_wrapped())
+                }
+                MaybeLegacy::Legacy(separator) => {
+                    let list_property = self_property.map(|repr| {
+                        let list = TemplateValueList::try_from_repr(repr).expect("list type");
+                        list.items
+                    });
+                    let template = ListPropertyTemplate::new(
+                        list_property,
+                        separator,
+                        move |formatter, repr| format_item(repr).format(formatter),
+                    );
+                    Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+                }
+            }
         },
     );
 }
@@ -2478,13 +2495,26 @@ where
         "join",
         |language, diagnostics, build_ctx, self_property, function| {
             let [separator_node] = function.expect_exact_arguments()?;
-            let separator =
-                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
-            let template =
-                ListPropertyTemplate::new(self_property, separator, |formatter, item| {
-                    item.format(formatter)
-                });
-            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+            let separator = expect_template_wrapper_expression(
+                language,
+                diagnostics,
+                build_ctx,
+                separator_node,
+            )?;
+            match separator {
+                MaybeLegacy::Value(separator) => {
+                    let out_property = (self_property, separator)
+                        .map(|(contents, separator)| JoinTemplate::new(separator, contents));
+                    Ok(out_property.into_value_template().into_dyn_wrapped())
+                }
+                MaybeLegacy::Legacy(separator) => {
+                    let template =
+                        ListPropertyTemplate::new(self_property, separator, |formatter, item| {
+                            item.format(formatter)
+                        });
+                    Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+                }
+            }
         },
     );
 }
