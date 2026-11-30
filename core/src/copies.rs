@@ -45,7 +45,6 @@ use crate::backend::TreeValue;
 use crate::dag_walk;
 use crate::merge::Diff;
 use crate::merge::Merge;
-use crate::merge::SameChange;
 use crate::merged_tree::MergedTree;
 use crate::merged_tree::TreeDiffEntry;
 use crate::merged_tree::TreeDiffStream;
@@ -314,7 +313,13 @@ pub fn is_ancestor(copies: &CopyGraph, ancestor: &CopyId, descendant: &CopyId) -
     for history in dag_walk::dfs(
         [descendant],
         |id| *id,
-        |id| copies.get(*id).unwrap().parents.iter(),
+        |id| {
+            copies
+                .get(*id)
+                .map(|history| history.parents.iter())
+                .into_iter()
+                .flatten()
+        },
     ) {
         if history == ancestor {
             return true;
@@ -588,27 +593,19 @@ async fn classify_source(
     }
 
     let after_tree_before_path_val = after_tree.path_value(&before_path).await?;
-    // We're getting our arguments from `find_diff_sources_from_copies`, so we
-    // shouldn't have to worry about missing paths or conflicts. So let's just
-    // be lazy and `.expect()` our way out of all the `Option`s.
-    let Some(after_tree_before_path_id) = after_tree_before_path_val
-        .to_copy_id_merge()
-        .expect("expected merge of `TreeValue::File`s")
-        .resolve_trivial(SameChange::Accept)
-        .expect("expected no CopyId conflicts")
-        .clone()
-    else {
-        // before_path is no longer present in after_tree
+    let Some(after_tree_before_path_ids) = after_tree_before_path_val.to_copy_id_merge() else {
+        // before_path is no longer a regular file (e.g. symlink or directory)
         return Ok(CopyHistorySource::Rename(before_path));
     };
 
-    if is_ancestor(copy_graph, before_id, &after_tree_before_path_id)
-        || is_ancestor(copy_graph, &after_tree_before_path_id, before_id)
+    if after_tree_before_path_ids
+        .adds()
+        .flatten()
+        .any(|id| is_ancestor(copy_graph, before_id, id) || is_ancestor(copy_graph, id, before_id))
     {
         Ok(CopyHistorySource::Copy(before_path))
     } else {
-        //  before_path in before_tree & after_tree are not ancestors/descendants of
-        //  each other
+        // before_path in before_tree & after_tree are absent or unrelated
         Ok(CopyHistorySource::Rename(before_path))
     }
 }

@@ -54,6 +54,7 @@ use testutils::TestTreeBuilder;
 use testutils::assert_tree_eq;
 use testutils::create_single_tree;
 use testutils::create_tree;
+use testutils::create_tree_with;
 use testutils::create_tree_with_copy_history;
 use testutils::create_tree_with_copy_id;
 use testutils::repo_path;
@@ -4360,6 +4361,102 @@ fn test_copy_diffstream_double_rename() -> TestResult {
             expected_deletion(foo, &new_foo_val),
             expected_rename(bar, &new_bar_val, foo, &old_foo_val),
         ],
+    );
+    Ok(())
+}
+
+#[test]
+fn test_copy_diffstream_rename_then_symlink_at_old_path() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let foo = repo_path("foo.txt");
+    let bar = repo_path("bar.txt");
+    let histories = write_copy_histories(repo, &[(foo, vec![]), (bar, vec![foo])]);
+
+    let left = create_tree_with_copy_history(repo, &histories, &[(foo, "foo")]);
+    let foo_val = left.path_value(foo).block_on()?;
+    let right = create_tree_with(repo, |builder| {
+        builder.file(bar, "bar").copy_history(&histories[bar]);
+        builder.symlink(foo, "x");
+    });
+    let bar_val = right.path_value(bar).block_on()?;
+    let diffs = collect_diffs(&left, &right);
+    assert!(diffs.contains(&expected_rename(foo, &foo_val, bar, &bar_val)));
+    Ok(())
+}
+
+#[test]
+fn test_copy_diffstream_rename_then_directory_at_old_path() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let foo = repo_path("foo.txt");
+    let bar = repo_path("bar.txt");
+    let inner = repo_path("foo.txt/inner");
+    let histories = write_copy_histories(repo, &[(foo, vec![]), (bar, vec![foo]), (inner, vec![])]);
+
+    let left = create_tree_with_copy_history(repo, &histories, &[(foo, "foo")]);
+    let foo_val = left.path_value(foo).block_on()?;
+    let right = create_tree_with_copy_history(repo, &histories, &[(bar, "bar"), (inner, "inner")]);
+    let bar_val = right.path_value(bar).block_on()?;
+    let diffs = collect_diffs(&left, &right);
+    assert!(diffs.contains(&expected_rename(foo, &foo_val, bar, &bar_val)));
+    Ok(())
+}
+
+#[test]
+fn test_copy_diffstream_rename_then_unrelated_file_at_old_path() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let foo = repo_path("foo.txt");
+    let bar = repo_path("bar.txt");
+    let histories = write_copy_histories(repo, &[(foo, vec![]), (bar, vec![foo])]);
+    let unrelated_histories: HashMap<_, _> = [(
+        foo.to_owned(),
+        CopyHistory {
+            current_path: foo.to_owned(),
+            parents: vec![],
+            salt: vec![2],
+        },
+    )]
+    .into_iter()
+    .collect();
+
+    let left = create_tree_with_copy_history(repo, &histories, &[(foo, "foo")]);
+    let foo_val = left.path_value(foo).block_on()?;
+    let right = create_tree_with(repo, |builder| {
+        builder
+            .file(bar, "bar - renamed from foo")
+            .copy_history(&histories[bar]);
+        builder
+            .file(foo, "new unrelated foo")
+            .copy_history(&unrelated_histories[foo]);
+    });
+    let bar_val = right.path_value(bar).block_on()?;
+    let diffs = collect_diffs(&left, &right);
+    assert!(diffs.contains(&expected_rename(foo, &foo_val, bar, &bar_val)));
+
+    // Also verify no panic when the unrelated file carries an unregistered placeholder CopyId.
+    let right_placeholder = create_tree_with(repo, |builder| {
+        builder
+            .file(bar, "bar - renamed from foo")
+            .copy_history(&histories[bar]);
+        builder.file(foo, "new unrelated foo without history");
+    });
+    let bar_placeholder_val = right_placeholder.path_value(bar).block_on()?;
+    let placeholder_entries: Vec<_> = left
+        .diff_with_copy_history(&right_placeholder, &EverythingMatcher)
+        .collect()
+        .block_on();
+    let bar_entry = placeholder_entries
+        .into_iter()
+        .find(|entry| entry.target_path.as_ref() == bar)
+        .expect("diff should contain bar.txt");
+    assert_eq!(
+        bar_entry.diffs?,
+        expected_rename(foo, &foo_val, bar, &bar_placeholder_val).1
     );
     Ok(())
 }
