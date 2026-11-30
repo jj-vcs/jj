@@ -162,11 +162,13 @@ pub struct GitCloneArgs {
 }
 
 fn clone_destination_for_source(source: &str) -> Option<&str> {
-    let destination = source.strip_suffix(".git").unwrap_or(source);
-    let destination = destination.strip_suffix('/').unwrap_or(destination);
+    let destination = source.trim_end_matches(['/', '\\']);
+    let destination = destination.strip_suffix(".git").unwrap_or(destination);
+    let destination = destination.trim_end_matches(['/', '\\']);
     destination
-        .rsplit_once(&['/', '\\', ':'][..])
-        .map(|(_, name)| name)
+        .rsplit(['/', '\\', ':'])
+        .next()
+        .filter(|name| !name.is_empty())
 }
 
 pub async fn cmd_git_clone(
@@ -485,4 +487,35 @@ async fn fetch_new_remote(
     tx.finish(ui, "fetch from git remote into empty repo")
         .await?;
     Ok((working_branch.map(ToOwned::to_owned), working_is_default))
+}
+
+#[cfg(test)]
+mod tests {
+    use test_case::test_case;
+
+    use super::*;
+
+    #[test_case("https://github.com/user/repo", Some("repo") ; "https without .git")]
+    #[test_case("https://github.com/user/repo/", Some("repo") ; "https with trailing slash")]
+    #[test_case("https://github.com/user/repo.git", Some("repo") ; "https with .git")]
+    #[test_case("https://github.com/user/repo.git/", Some("repo") ; "https with .git and trailing slash")]
+    #[test_case("https://github.com/user/repo.git///", Some("repo") ; "https with .git and multiple trailing slashes")]
+    #[test_case("git@github.com:user/repo.git/", Some("repo") ; "scp-like with .git and trailing slash")]
+    #[test_case("git@github.com:user-repo.git", Some("user-repo") ; "scp-like without slash")]
+    #[test_case(r"git@github.com:user\repo.git\", Some("repo") ; "scp-like with backslashes")]
+    #[test_case("file:///path/to/repo/.git", Some("repo") ; "file url ending in /.git")]
+    #[test_case("file:///path/to/repo/.git/", Some("repo") ; "file url ending in /.git/")]
+    #[test_case(r"C:\path\to\repo.git\", Some("repo") ; "windows path with .git and trailing backslash")]
+    #[test_case("repo", Some("repo") ; "bare name")]
+    #[test_case("repo.git", Some("repo") ; "bare name with .git")]
+    #[test_case("/", None ; "root slash")]
+    #[test_case("/.git", None ; "root .git")]
+    #[test_case("/.git/", None ; "root .git with trailing slash")]
+    #[test_case("git@github.com:", None ; "scp-like with trailing colon")]
+    #[test_case("abc/.git/.git", Some(".git") ; "nested .git")]
+    #[test_case(r"abc\.git\.git", Some(".git") ; "nested .git with backslashes")]
+    #[test_case(r"abc\.git\.git\", Some(".git") ; "nested .git with backslashes and trailing backslash")]
+    fn test_clone_destination_for_source(source: &str, expected: Option<&str>) {
+        assert_eq!(clone_destination_for_source(source), expected);
+    }
 }
