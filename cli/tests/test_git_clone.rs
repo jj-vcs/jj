@@ -238,12 +238,29 @@ fn test_git_clone_choose_dest_path() {
         [EOF]
         [exit status: 1]
         ");
+
+        let output = root_dir.run_jj(["git", "clone", "/.git/"]);
+        insta::assert_snapshot!(output, @"
+        ------- stderr -------
+        Error: No destination specified and wasn't able to guess it
+        [EOF]
+        [exit status: 1]
+        ");
     }
 
     let output = root_dir.run_jj(["git", "clone", "source.git"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/source"
+    Nothing changed.
+    [EOF]
+    "#);
+
+    git::init(test_env.env_root().join("source2.git"));
+    let output = root_dir.run_jj(["git", "clone", "source2.git/"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Fetching into new repo in "$TEST_ENV/source2"
     Nothing changed.
     [EOF]
     "#);
