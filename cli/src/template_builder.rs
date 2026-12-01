@@ -3287,19 +3287,47 @@ where
     });
     functions.insert("surround", |language, diagnostics, build_ctx, function| {
         let [prefix_node, suffix_node, content_node] = function.expect_exact_arguments()?;
-        let prefix = expect_template_expression(language, diagnostics, build_ctx, prefix_node)?;
-        let suffix = expect_template_expression(language, diagnostics, build_ctx, suffix_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let template = ReformatTemplate::new(content, move |formatter, recorded| {
-            if recorded.data().is_empty() {
-                return Ok(());
+        let prefix =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, prefix_node)?;
+        let suffix =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, suffix_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        match (prefix, suffix, content) {
+            (
+                MaybeLegacy::Value(prefix),
+                MaybeLegacy::Value(suffix),
+                MaybeLegacy::Value(content),
+            ) => {
+                let out_property = (prefix, suffix, content).map(|(prefix, suffix, content)| {
+                    ReformatTemplate::new(content, move |formatter, recorded| {
+                        if recorded.data().is_empty() {
+                            return Ok(());
+                        }
+                        prefix.format(formatter)?;
+                        recorded.replay(formatter.as_mut())?;
+                        suffix.format(formatter)?;
+                        Ok(())
+                    })
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-            prefix.format(formatter)?;
-            recorded.replay(formatter.as_mut())?;
-            suffix.format(formatter)?;
-            Ok(())
-        });
-        Ok(P::wrap_template(Box::new(template)))
+            (prefix, suffix, content) => {
+                let prefix = prefix.into_legacy();
+                let suffix = suffix.into_legacy();
+                let content = content.into_legacy();
+                let template = ReformatTemplate::new(content, move |formatter, recorded| {
+                    if recorded.data().is_empty() {
+                        return Ok(());
+                    }
+                    prefix.format(formatter)?;
+                    recorded.replay(formatter.as_mut())?;
+                    suffix.format(formatter)?;
+                    Ok(())
+                });
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("config", |language, diagnostics, build_ctx, function| {
         let [name_node] = function.expect_exact_arguments()?;
