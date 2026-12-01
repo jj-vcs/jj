@@ -1323,6 +1323,19 @@ impl<'a> MaybeLegacyTemplate<'a> {
     }
 }
 
+impl<'a> MaybeLegacyTemplateVec<'a> {
+    fn into_legacy(self) -> Vec<Box<dyn Template + 'a>> {
+        match self {
+            Self::Value(properties) => properties
+                .into_iter()
+                .map(MaybeLegacy::Value)
+                .map(MaybeLegacyTemplate::into_legacy)
+                .collect(),
+            Self::Legacy(templates) => templates,
+        }
+    }
+}
+
 impl<'a> FromIterator<MaybeLegacyExpression<'a>> for MaybeLegacyExpressionVec<'a> {
     fn from_iter<I: IntoIterator<Item = MaybeLegacyExpression<'a>>>(iter: I) -> Self {
         collect_maybe_legacy(iter, MaybeLegacyExpression::into_legacy)
@@ -3196,14 +3209,24 @@ where
     functions.insert("join", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
         let separator =
-            expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
-        let contents = content_nodes
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, separator_node)?;
+        let contents: MaybeLegacyTemplateVec = content_nodes
             .iter()
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        Ok(P::wrap_template(Box::new(JoinTemplate::new(
-            separator, contents,
-        ))))
+        match (separator, contents) {
+            (MaybeLegacy::Value(separator), MaybeLegacy::Value(contents)) => {
+                let out_property = (separator, CaptureResults(contents))
+                    .map(|(separator, contents)| JoinTemplate::new(separator, contents));
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (separator, contents) => {
+                let separator = separator.into_legacy();
+                let contents = contents.into_legacy();
+                let template = JoinTemplate::new(separator, contents);
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("separate", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
@@ -6432,6 +6455,7 @@ mod tests {
     #[test]
     fn test_join_function() {
         let mut env = TestTemplateEnv::new();
+        env.add_error::<String>("bad_string", "Bad");
         env.add_literal("description", "".to_owned());
         env.add_literal("empty", true);
         env.add_literal("hidden", false);
@@ -6492,6 +6516,15 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok(r#"join(hidden, empty)"#),
             @"[38;5;2mtrue[39m");
+
+        // Content errors are printed inline
+        insta::assert_snapshot!(
+            env.render_plain("join('-', 'foo', bad_string, 'baz', bad_string)"),
+            @"foo-<Error: Bad>-baz-<Error: Bad>");
+        // Separator fails fast
+        insta::assert_snapshot!(
+            env.render_plain("join(bad_string, 'foo', 'bar')"),
+            @"<Error: Bad>");
 
         // Keyword arguments are rejected.
         insta::assert_snapshot!(env.parse_err(r#"join(",", "a", arg="b")"#), @r#"
