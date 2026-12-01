@@ -3231,14 +3231,24 @@ where
     functions.insert("separate", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
         let separator =
-            expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
-        let contents = content_nodes
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, separator_node)?;
+        let contents: MaybeLegacyTemplateVec = content_nodes
             .iter()
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        Ok(P::wrap_template(Box::new(SeparateTemplate::new(
-            separator, contents,
-        ))))
+        match (separator, contents) {
+            (MaybeLegacy::Value(separator), MaybeLegacy::Value(contents)) => {
+                let out_property = (separator, CaptureResults(contents))
+                    .map(|(separator, contents)| SeparateTemplate::new(separator, contents));
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (separator, contents) => {
+                let separator = separator.into_legacy();
+                let contents = contents.into_legacy();
+                let template = SeparateTemplate::new(separator, contents);
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("surround", |language, diagnostics, build_ctx, function| {
         let [prefix_node, suffix_node, content_node] = function.expect_exact_arguments()?;
@@ -6570,6 +6580,7 @@ mod tests {
     #[test]
     fn test_separate_function() {
         let mut env = TestTemplateEnv::new();
+        env.add_error::<String>("bad_string", "Bad");
         env.add_literal("description", "".to_owned());
         env.add_literal("empty", true);
         env.add_literal("hidden", false);
@@ -6623,6 +6634,15 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok(r#"separate(hidden, "X", "Y", "Z")"#),
             @"XfalseYfalseZ");
+
+        // Content errors are printed inline
+        insta::assert_snapshot!(
+            env.render_plain("separate('-', 'foo', bad_string, 'baz', bad_string)"),
+            @"foo-<Error: Bad>-baz-<Error: Bad>");
+        // Separator fails fast
+        insta::assert_snapshot!(
+            env.render_plain("separate(bad_string, 'foo', 'bar')"),
+            @"<Error: Bad>");
 
         // Keyword arguments are rejected.
         insta::assert_snapshot!(env.parse_err(r#"separate(" ", "a", value2="b")"#), @r#"
