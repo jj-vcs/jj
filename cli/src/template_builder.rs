@@ -68,7 +68,6 @@ use crate::templater::CoalesceTemplate;
 use crate::templater::ConcatTemplate;
 use crate::templater::ConfigValueWrapper;
 use crate::templater::Email;
-use crate::templater::FormattablePropertyTemplate;
 use crate::templater::HyperlinkTemplate;
 use crate::templater::JoinTemplate;
 use crate::templater::LabelTemplate;
@@ -1162,13 +1161,7 @@ impl<'a> Expression<'a> {
         self.property.try_into_serialize(registry)
     }
 
-    pub fn try_into_template(
-        self,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        Some(self.try_into_template_wrapper(registry)?.into_legacy())
-    }
-
+    // TODO: pub try_into_template()
     fn try_into_template_wrapper(
         self,
         registry: &Rc<TemplateTypeRegistry>,
@@ -1206,14 +1199,6 @@ type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>>;
 type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>>;
 type MaybeLegacyTemplate<'a> = MaybeLegacy<BoxedTemplateProperty<'a, Box<dyn Template>>>;
 type MaybeLegacyTemplateVec<'a> = MaybeLegacy<Vec<BoxedTemplateProperty<'a, Box<dyn Template>>>>;
-
-impl<'a> MaybeLegacyTemplate<'a> {
-    fn into_legacy(self) -> Box<dyn Template + 'a> {
-        match self {
-            Self::Value(property) => Box::new(FormattablePropertyTemplate::new(property)),
-        }
-    }
-}
 
 impl<'a> FromIterator<MaybeLegacyExpression<'a>> for MaybeLegacyExpressionVec<'a> {
     fn from_iter<I: IntoIterator<Item = MaybeLegacyExpression<'a>>>(iter: I) -> Self {
@@ -3395,8 +3380,9 @@ where
         local_variables: HashMap::new(),
         self_variable: &|| self_placeholder.clone().into_dyn_wrapped(),
     };
-    let template = expect_template_expression(language, diagnostics, &build_ctx, node)?;
-    Ok(TemplateRenderer::new(template, self_placeholder))
+    let MaybeLegacy::Value(property) =
+        expect_template_wrapper_expression(language, diagnostics, &build_ctx, node)?;
+    Ok(TemplateRenderer::new(self_placeholder, property))
 }
 
 /// Parses text, expands aliases, then builds template evaluation tree.
@@ -3564,16 +3550,7 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     })
 }
 
-pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
-    language: &L,
-    diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
-    node: &ExpressionNode,
-) -> TemplateParseResult<Box<dyn Template + 'a>> {
-    let template = expect_template_wrapper_expression(language, diagnostics, build_ctx, node)?;
-    Ok(template.into_legacy())
-}
-
+// TODO: pub expect_template_expression()
 fn expect_template_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
