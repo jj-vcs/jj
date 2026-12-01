@@ -6983,23 +6983,22 @@ mod tests {
         env.add_alias("sym", "'alias'");
         env.add_alias("map_sym(sym)", r#""a\nb\nc".lines().map(|sym| sym) ++ sym"#);
         env.add_alias("num", "10");
-        // The global alias is always substituted, regardless of lambda
-        // parameters.
+        // Lambda parameters shadow global aliases inside the lambda body.
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|sym| sym) ++ sym"#),
-            // -> "a\nb\nc".lines().map(|sym| 'alias') ++ 'alias'
-            @"alias alias aliasalias");
-        // The function alias parameter shadows the global alias within the
-        // entire function definition, including `|sym| sym`.
+            // -> "a\nb\nc".lines().map(|sym| sym) ++ 'alias'
+            @"a b calias");
+        // The inner lambda parameter shadows the function alias parameter.
         insta::assert_snapshot!(
             env.render_ok(r#"map_sym("arg")"#),
-            // -> "a\nb\nc".lines().map(|sym| "arg") ++ "arg"
-            @"arg arg argarg");
-        // The global alias is always substituted.
+            // -> "a\nb\nc".lines().map(|sym| sym) ++ "arg"
+            @"a b carg");
+        // The lambda parameter shadows the global alias.
         insta::assert_snapshot!(
             env.render_ok("with(num + 1, |num| num)"),
-            // -> with(10 + 1, |num| 10)
-            @"10");
+            // -> with(10 + 1, |num| num)
+            // -> with(11, |num| num)
+            @"11");
 
         // Template aliases act like macros and can see unaliased lambda
         // parameters and keywords from the callsite, unless shadowed by their
@@ -7168,21 +7167,42 @@ mod tests {
         // alias.
         env.add_alias("pat", "'foo'");
         env.add_alias("id_lambda", "|y| y");
+        // `pat` is shadowed and remains an identifier instead of expanding to
+        // `'foo'`, so it is rejected where a static string pattern or string
+        // literal is required.
         insta::assert_snapshot!(
-            env.render_ok(r#"with("bar", |pat| "foobar".replace(pat, "X"))"#),
-            // -> with("bar", |pat| "foobar".replace('foo', "X"))
-            // -> with("bar", |pat| "Xbar")
-            @"Xbar");
+            env.parse_err(r#"with("bar", |pat| "foobar".replace(pat, "X"))"#),
+            @r#"
+             --> 1:36
+              |
+            1 | with("bar", |pat| "foobar".replace(pat, "X"))
+              |                                    ^-^
+              |
+              = Expected string pattern
+            "#);
         insta::assert_snapshot!(
-            env.render_ok(r#"with("bar", |pat| "foo".replace(exact:pat, "X"))"#),
-            // -> with("bar", |pat| "foo".replace(exact:'foo', "X"))
-            // -> with("bar", |pat| "X")
-            @"X");
+            env.parse_err(r#"with("bar", |pat| "foo".replace(exact:pat, "X"))"#),
+            @r#"
+             --> 1:39
+              |
+            1 | with("bar", |pat| "foo".replace(exact:pat, "X"))
+              |                                       ^-^
+              |
+              = Expected string literal
+            "#);
+        // `id_lambda` is shadowed and remains an identifier instead of
+        // expanding to `|y| y`, so is rejected at build time for not being a
+        // lambda.
         insta::assert_snapshot!(
-            env.render_ok("with(1, |id_lambda| words.map(id_lambda))"),
-            // -> with(1, |id_lambda| ["foo", "bar"].map(|y| y))
-            // -> ["foo", "bar"].map(|y| y)
-            @"foo bar");
+            env.parse_err("with(1, |id_lambda| words.map(id_lambda))"),
+            @r#"
+             --> 1:31
+              |
+            1 | with(1, |id_lambda| words.map(id_lambda))
+              |                               ^-------^
+              |
+              = Expected lambda expression
+            "#);
 
         // Unused function alias arguments skip type checking, but still expand
         // aliases.
@@ -7231,7 +7251,7 @@ mod tests {
         // as expressions, so `sym` is resolved in both positions.
         insta::assert_snapshot!(
             env.render_ok(r#"with("k", |sym| json({sym => sym}))"#),
-            @r#"{"alias":"alias"}"#);
+            @r#"{"k":"k"}"#);
 
         // Self-referential symbol aliases inside a lambda parameter of the same
         // name.
@@ -7241,20 +7261,12 @@ mod tests {
             "words.map(|indirect_rec_a| indirect_rec_b)",
         );
         env.add_alias("indirect_rec_b", "indirect_rec_a");
-        insta::assert_snapshot!(env.parse_err("words.map(self_rec)"), @r#"
-         --> 1:11
-          |
-        1 | words.map(self_rec)
-          |           ^------^
-          |
-          = In alias `self_rec`
-         --> 1:12
-          |
-        1 | |self_rec| self_rec
-          |            ^------^
-          |
-          = Alias `self_rec` expanded recursively
-        "#);
+        insta::assert_snapshot!(
+            env.render_ok("words.map(self_rec)"),
+            // -> words.map(|self_rec| self_rec)
+            // `self_rec` shadows the global alias, so it becomes a valid lambda
+            // and there is no recursion.
+            @"foo bar");
         insta::assert_snapshot!(env.parse_err("indirect_rec_a"), @r#"
          --> 1:1
           |
@@ -7277,7 +7289,7 @@ mod tests {
         "#);
 
         // Shadowing `self` with a lambda parameter or symbol alias affects
-        // `self` and `self.method()`, while bare keywords still use the outer
+        // `self` and `self.method()`, while bare keywords still use the global
         // `self`.
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|self| self.upper() ++ ":" ++ empty)"#),
@@ -7286,8 +7298,9 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(r#"self ++ ":" ++ empty"#), @"self_alias:true");
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|self| self.upper() ++ ":" ++ empty)"#),
-            // -> "a\nb\nc".lines().map(|self| 'self_alias'.upper() ++ ":" ++ empty)
-            // -> "a\nb\nc".lines().map(|self| 'SELF_ALIAS' ++ ":" ++ empty)
-            @"SELF_ALIAS:true SELF_ALIAS:true SELF_ALIAS:true");
+            // `empty` uses the global `self` context variable, so it evaluates
+            // to `true`. `self` shadows the global variable, so `self.upper()`
+            // is called on each line value.
+            @"A:true B:true C:true");
     }
 }
