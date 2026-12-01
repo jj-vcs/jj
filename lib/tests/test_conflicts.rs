@@ -2623,6 +2623,72 @@ fn test_update_from_content_malformed_conflict() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn test_update_conflict_from_content_with_empty_diff_after_merge() -> TestResult {
+    let test_repo = TestRepo::init();
+    let store = test_repo.repo.store();
+
+    let path = repo_path("file");
+    let base = testutils::write_file(store, path, "base 1\nbase 2\n");
+    let side1 = testutils::write_file(store, path, "resolved\nbase 1\nbase 2\n");
+    let side2 = testutils::write_file(store, path, "base 1\nleft\n");
+    let side3 = testutils::write_file(store, path, "base 1\nright\n");
+    let conflict = Merge::from_vec(vec![
+        Some(side1),
+        Some(base.clone()),
+        Some(side2),
+        Some(base),
+        Some(side3),
+    ]);
+    assert_eq!(conflict.num_sides(), 3);
+
+    let parse = |conflict, content| {
+        update_from_content(conflict, store, path, content, MIN_CONFLICT_MARKER_LEN)
+            .block_on()
+            .unwrap()
+    };
+
+    // FIXME: the empty diff should be simplified away
+    let materialized =
+        materialize_conflict_string(store, path, &conflict, ConflictMarkerStyle::Diff);
+    insta::assert_snapshot!(
+        materialized,
+        @r"
+    resolved
+    base 1
+    <<<<<<< conflict 1 of 1
+    %%%%%%% diff from: base #1
+    \\\\\\\        to: side #1
+     base 2
+    %%%%%%% diff from: base #2
+    \\\\\\\        to: side #2
+    -base 2
+    +left
+    +++++++ side #3
+    right
+    >>>>>>> conflict 1 of 1 ends
+    "
+    );
+    assert_eq!(parse(&conflict, materialized.as_bytes()), conflict);
+
+    // Append a line to cause the conflict to be re-parsed.
+    let new_materialized_1 = format!("{materialized}appended 1\n");
+    let new_conflict_1 = parse(&conflict, new_materialized_1.as_bytes());
+    assert_ne!(new_conflict_1, conflict);
+    assert_eq!(new_conflict_1.num_sides(), 3);
+
+    // Update the last line to cause the conflict to be re-parsed again.
+    let new_materialized_2 = format!("{materialized}appended 2\n");
+    let new_conflict_2 = parse(&new_conflict_1, new_materialized_2.as_bytes());
+    assert_ne!(new_conflict_2, conflict);
+    assert_ne!(new_conflict_2, new_conflict_1);
+    // FIXME: parsing fails because the number of expected sides changed since
+    // the conflict was able to be simplified after the resolved hunk was parsed.
+    assert_eq!(new_conflict_2.num_sides(), 1);
+
+    Ok(())
+}
+
 fn materialize_conflict_string(
     store: &Store,
     path: &RepoPath,
