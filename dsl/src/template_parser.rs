@@ -1838,6 +1838,47 @@ mod tests {
             with_aliases([("A", "a ++ b")]).parse_normalized("|A| A"),
             parse_normalized("|A| (a ++ b)"),
         );
+        assert_eq!(
+            with_aliases([("A", "a"), ("B", "b")]).parse_normalized("|A| A ++ (|B| A ++ B) ++ B"),
+            parse_normalized("|A| a ++ (|B| a ++ b) ++ b"),
+        );
+        assert_eq!(
+            with_aliases([("A", "a")]).parse_normalized("(|A| (|A| A) ++ A) ++ A"),
+            parse_normalized("(|A| (|A| a) ++ a) ++ a"),
+        );
+        assert_eq!(
+            with_aliases([("A", "x ++ a")]).parse_normalized("|x| x ++ A"),
+            parse_normalized("|x| x ++ (x ++ a)"),
+        );
+        assert_eq!(
+            with_aliases([("A", "x ++ a"), ("x", "b")]).parse_normalized("|x| x ++ A"),
+            // -> |x| b ++ (x ++ a)
+            // -> |x| b ++ (b ++ a)
+            parse_normalized("|x| b ++ (b ++ a)"),
+        );
+        assert_eq!(
+            with_aliases([("A", "'a'")]).parse_normalized("|A| exact:A"),
+            parse_normalized("|A| exact:'a'"),
+        );
+        assert_eq!(
+            with_aliases([("self", "a")]).parse_normalized("|self| self"),
+            parse_normalized("|self| a"),
+        );
+
+        // Self-referential symbol alias inside a lambda parameter of the same
+        // name.
+        assert_eq!(
+            with_aliases([("A", "|A| A")]).parse("A").unwrap_err().kind,
+            TemplateParseErrorKind::InAliasExpansion("A".to_owned()),
+        );
+        // A -> |A| B -> |A| A -> recursive error.
+        assert_eq!(
+            with_aliases([("A", "|A| B"), ("B", "A")])
+                .parse("A")
+                .unwrap_err()
+                .kind,
+            TemplateParseErrorKind::InAliasExpansion("A".to_owned()),
+        );
 
         // Map entries should be expanded.
         assert_eq!(
@@ -1906,6 +1947,24 @@ mod tests {
         assert_eq!(
             with_aliases([("P:x", "|x| x")]).parse_normalized("P:a"),
             parse_normalized("|x| a"),
+        );
+        assert_eq!(
+            with_aliases([("P:x", "|x, y| x ++ y")]).parse_normalized("P:a"),
+            parse_normalized("|x, y| a ++ y"),
+        );
+        assert_eq!(
+            with_aliases([("P:x", "|y| x ++ y")]).parse_normalized("P:a"),
+            parse_normalized("|y| a ++ y"),
+        );
+        assert_eq!(
+            with_aliases([("P:x", "(|x| x) ++ x")]).parse_normalized("P:a"),
+            parse_normalized("(|x| a) ++ a"),
+        );
+        assert_eq!(
+            with_aliases([("P:x", "x ++ y"), ("y", "b")]).parse_normalized("|y| y ++ P:a"),
+            // -> |y| b ++ (a ++ y)
+            // -> |y| b ++ (a ++ b)
+            parse_normalized("|y| b ++ (a ++ b)"),
         );
 
         // Infinite recursion, where the top-level error isn't of RecursiveAlias kind.
@@ -1984,6 +2043,57 @@ mod tests {
         assert_eq!(
             with_aliases([("F(x)", "|x| x")]).parse_normalized("F(a ++ b)"),
             parse_normalized("|x| (a ++ b)"),
+        );
+        assert_eq!(
+            with_aliases([("F(x, y)", "|x| x ++ y")]).parse_normalized("F(a ++ b, c)"),
+            parse_normalized("|x| (a ++ b) ++ c"),
+        );
+        assert_eq!(
+            with_aliases([("F(x)", "(|x| x) ++ x")]).parse_normalized("F(a ++ b)"),
+            parse_normalized("(|x| (a ++ b)) ++ (a ++ b)"),
+        );
+        assert_eq!(
+            with_aliases([("F(x)", "(|x| (|x| x) ++ x) ++ x")]).parse_normalized("F(a ++ b)"),
+            parse_normalized("(|x| (|x| (a ++ b)) ++ (a ++ b)) ++ (a ++ b)"),
+        );
+        assert_eq!(
+            with_aliases([("F(x)", "x ++ y"), ("y", "b")]).parse_normalized("|y| y ++ F(a)"),
+            // -> |y| b ++ (a ++ y)
+            // -> |y| b ++ (a ++ b)
+            parse_normalized("|y| b ++ (a ++ b)"),
+        );
+        assert_eq!(
+            with_aliases([("F(x)", "x ++ A"), ("A", "x"), ("x", "b")]).parse_normalized("|x| F(a)"),
+            // -> |x| (a ++ A)
+            // -> |x| (a ++ x)
+            // -> |x| (a ++ b)
+            parse_normalized("|x| (a ++ b)"),
+        );
+        assert_eq!(
+            with_aliases([("F(x)", "x ++ a"), ("x", "b")]).parse_normalized("|x| F(x)"),
+            // -> |x| F(b)
+            // -> |x| (b ++ a)
+            parse_normalized("|x| (b ++ a)"),
+        );
+        assert_eq!(
+            with_aliases([("F(fn)", "words.map(fn)"), ("x", "b")]).parse_normalized("F(|x| x)"),
+            // -> F(|x| b)
+            // -> words.map(|x| b)
+            parse_normalized("words.map(|x| b)"),
+        );
+        assert_eq!(
+            with_aliases([
+                ("F(x)", "(|y| x ++ G(y)) ++ x"),
+                ("G(z)", "y ++ z ++ x"),
+                ("x", "gx"),
+                ("y", "gy"),
+            ])
+            .parse_normalized("F(a)"),
+            // -> (|y| a ++ G(y)) ++ a
+            // -> (|y| a ++ G(gy)) ++ a
+            // -> (|y| a ++ (y ++ gy ++ x)) ++ a
+            // -> (|y| a ++ (gy ++ gy ++ gx)) ++ a
+            parse_normalized("(|y| a ++ (gy ++ gy ++ gx)) ++ a"),
         );
 
         // Invalid number of arguments.

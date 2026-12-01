@@ -6971,4 +6971,323 @@ mod tests {
           = Function `with`: Unexpected keyword arguments
         "#);
     }
+
+    #[test]
+    fn test_alias_and_lambda_scoping() {
+        let mut env = TestTemplateEnv::new();
+        env.add_literal("empty", true);
+        env.add_literal("words", vec!["foo".to_owned(), "bar".to_owned()]);
+
+        // Direct lambda parameter vs. global symbol alias and function alias
+        // parameter.
+        env.add_alias("sym", "'alias'");
+        env.add_alias("map_sym(sym)", r#""a\nb\nc".lines().map(|sym| sym) ++ sym"#);
+        env.add_alias("num", "10");
+        // The global alias is always substituted, regardless of lambda
+        // parameters.
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|sym| sym) ++ sym"#),
+            // -> "a\nb\nc".lines().map(|sym| 'alias') ++ 'alias'
+            @"alias alias aliasalias");
+        // The function alias parameter shadows the global alias within the
+        // entire function definition, including `|sym| sym`.
+        insta::assert_snapshot!(
+            env.render_ok(r#"map_sym("arg")"#),
+            // -> "a\nb\nc".lines().map(|sym| "arg") ++ "arg"
+            @"arg arg argarg");
+        // The global alias is always substituted.
+        insta::assert_snapshot!(
+            env.render_ok("with(num + 1, |num| num)"),
+            // -> with(10 + 1, |num| 10)
+            @"10");
+
+        // Template aliases act like macros and can see unaliased lambda
+        // parameters and keywords from the callsite, unless shadowed by their
+        // own parameters.
+        env.add_alias("use_x", "x");
+        env.add_alias("use_x_fn(a)", "x ++ a");
+        env.add_alias("use_empty", "empty");
+        env.add_alias("override_x_fn(x)", "x");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|x| use_x)"#),
+            // -> "a\nb\nc".lines().map(|x| x)
+            @"a b c");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|x| use_x_fn("!"))"#),
+            // -> "a\nb\nc".lines().map(|x| x ++ "!")
+            @"a! b! c!");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|empty| use_empty) ++ use_empty"#),
+            // -> "a\nb\nc".lines().map(|empty| empty) ++ empty
+            // Uses the lambda parameter inside `.map`, not the implicit 0-arg
+            // keyword.
+            @"a b ctrue");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|x| override_x_fn("arg"))"#),
+            // -> "a\nb\nc".lines().map(|x| "arg")
+            @"arg arg arg");
+
+        // Function and pattern alias parameters do not leak into other called
+        // aliases, unlike lambda parameters.
+        env.add_alias("override_then_use_x(x)", "x ++ ':' ++ use_x");
+        env.add_alias("override_then_use_x_pat:x", "x ++ ':' ++ use_x");
+        insta::assert_snapshot!(
+            env.parse_err(r#"override_then_use_x("arg")"#),
+            // -> "arg" ++ ':' ++ use_x
+            // -> "arg" ++ ':' ++ x
+            @r#"
+             --> 1:1
+              |
+            1 | override_then_use_x("arg")
+              | ^------------------------^
+              |
+              = In alias `override_then_use_x(x)`
+             --> 1:13
+              |
+            1 | x ++ ':' ++ use_x
+              |             ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist
+            "#);
+        insta::assert_snapshot!(
+            env.parse_err(r#"override_then_use_x_pat:"arg""#),
+            // -> "arg" ++ ':' ++ use_x
+            // -> "arg" ++ ':' ++ x
+            @r#"
+             --> 1:1
+              |
+            1 | override_then_use_x_pat:"arg"
+              | ^---------------------------^
+              |
+              = In alias `override_then_use_x_pat:x`
+             --> 1:13
+              |
+            1 | x ++ ':' ++ use_x
+              |             ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist
+            "#);
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("outer", |x| override_then_use_x("arg"))"#),
+            // -> with("outer", |x| "arg" ++ ':' ++ use_x)
+            // -> with("outer", |x| "arg" ++ ':' ++ x)
+            @"arg:outer");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("outer", |x| override_then_use_x_pat:"arg")"#),
+            // -> with("outer", |x| "arg" ++ ':' ++ use_x)
+            // -> with("outer", |x| "arg" ++ ':' ++ x)
+            @"arg:outer");
+
+        // Alias referencing a global symbol alias inside a lambda, including
+        // when an intermediate alias parameter has the same name.
+        env.add_alias("use_sym", "sym");
+        env.add_alias("use_sym_fn(a)", "sym ++ a");
+        env.add_alias("override_then_use_sym(sym)", "sym ++ ':' ++ use_sym");
+        insta::assert_snapshot!(
+            env.render_ok(r#"override_then_use_sym("arg")"#),
+            // -> "arg" ++ ':' ++ use_sym
+            // -> "arg" ++ ':' ++ sym
+            // -> "arg" ++ ':' ++ 'alias'
+            @"arg:alias");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|sym| use_sym)"#),
+            // -> "a\nb\nc".lines().map(|sym| sym)
+            // -> "a\nb\nc".lines().map(|sym| 'alias')
+            @"alias alias alias");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|sym| use_sym_fn("!"))"#),
+            // -> "a\nb\nc".lines().map(|sym| sym ++ "!")
+            // -> "a\nb\nc".lines().map(|sym| 'alias' ++ "!")
+            @"alias! alias! alias!");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|sym| override_then_use_sym("arg"))"#),
+            // -> "a\nb\nc".lines().map(|sym| "arg" ++ ':' ++ use_sym)
+            // -> "a\nb\nc".lines().map(|sym| "arg" ++ ':' ++ sym)
+            // -> "a\nb\nc".lines().map(|sym| "arg" ++ ':' ++ 'alias')
+            @"arg:alias arg:alias arg:alias");
+
+        // Function aliases are unhygienic macros, so an internal lambda can
+        // capture a caller's lambda parameter or keyword. `with()` preserves
+        // outer scope.
+        env.add_alias("append_each(list, suffix)", "list.map(|x| x ++ suffix)");
+        env.add_alias(
+            "tag_each(list, text)",
+            r#"list.map(|empty| empty ++ ":" ++ text)"#,
+        );
+        env.add_alias("make_adder(n)", "|x| x + n");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("!", |x| append_each(words, x))"#),
+            // -> with("!", |x| words.map(|x| x ++ x))
+            // -> with("!", |x| ["foo", "bar"].map(|x| x ++ x))
+            // -> ["foo", "bar"].map(|x| x ++ x)
+            @"foofoo barbar");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("!", |x| with(x, |suffix| words.map(|x| x ++ suffix)))"#),
+            // -> with("!", |x| with(x, |suffix| ["foo", "bar"].map(|x| x ++ suffix)))
+            // Evaluating the outer `with` does not substitute `x` inside the
+            // inner lambda.
+            // -> with("!", |suffix| ["foo", "bar"].map(|x| x ++ suffix))
+            // -> ["foo", "bar"].map(|x| x ++ "!")
+            @"foo! bar!");
+        insta::assert_snapshot!(
+            env.render_ok("tag_each(words, empty)"),
+            // -> words.map(|empty| empty ++ ":" ++ empty)
+            // -> ["foo", "bar"].map(|empty| empty ++ ":" ++ empty)
+            @"foo:foo bar:bar");
+        insta::assert_snapshot!(
+            env.render_ok("with(10, |x| with(5, make_adder(x)))"),
+            // -> with(10, |x| with(5, |x| x + x))
+            // The `make_adder` lambda captures the `x` variable, so the outer
+            // `x=10` binding is lost.
+            // -> with(5, |x| x + x)
+            // -> 5 + 5
+            @"10");
+
+        // Parallel binding in `with()` evaluates all value expressions in the
+        // outer scope.
+        insta::assert_snapshot!(
+            env.render_ok("with(10, |x| with(1, x, |x, y| x + y))"),
+            // -> with(1, 10, |x, y| x + y)
+            // -> 1 + 10
+            // -> 11
+            @"11");
+
+        // Static AST positions colliding with a lambda parameter and a global
+        // alias.
+        env.add_alias("pat", "'foo'");
+        env.add_alias("id_lambda", "|y| y");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("bar", |pat| "foobar".replace(pat, "X"))"#),
+            // -> with("bar", |pat| "foobar".replace('foo', "X"))
+            // -> with("bar", |pat| "Xbar")
+            @"Xbar");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("bar", |pat| "foo".replace(exact:pat, "X"))"#),
+            // -> with("bar", |pat| "foo".replace(exact:'foo', "X"))
+            // -> with("bar", |pat| "X")
+            @"X");
+        insta::assert_snapshot!(
+            env.render_ok("with(1, |id_lambda| words.map(id_lambda))"),
+            // -> with(1, |id_lambda| ["foo", "bar"].map(|y| y))
+            // -> ["foo", "bar"].map(|y| y)
+            @"foo bar");
+
+        // Unused function alias arguments skip type checking, but still expand
+        // aliases.
+        env.add_alias("ignore_arg(unused)", "'ok'");
+        env.add_alias("rec_alias", "rec_alias");
+        insta::assert_snapshot!(env.render_ok("ignore_arg(unknown_keyword)"), @"ok");
+        insta::assert_snapshot!(env.parse_err("ignore_arg(rec_alias)"), @r#"
+         --> 1:12
+          |
+        1 | ignore_arg(rec_alias)
+          |            ^-------^
+          |
+          = In alias `rec_alias`
+         --> 1:1
+          |
+        1 | rec_alias
+          | ^-------^
+          |
+          = Alias `rec_alias` expanded recursively
+        "#);
+
+        // Separate namespaces: lambda parameters do not collide with function
+        // aliases, pattern aliases, method names, or keyword argument names.
+        env.add_alias("fn_ns(a)", "a ++ '!'");
+        env.add_alias("pat_ns:a", "a ++ '?'");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("val", |fn_ns| fn_ns ++ " " ++ fn_ns("x"))"#),
+            // -> with("val", |fn_ns| fn_ns ++ " " ++ "x" ++ '!')
+            // -> "val" ++ " " ++ "x" ++ '!'
+            @"val x!");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("val", |pat_ns| pat_ns ++ " " ++ pat_ns:"x")"#),
+            // -> with("val", |pat_ns| pat_ns ++ " " ++ "x" ++ '?')
+            // -> "val" ++ " " ++ "x" ++ '?'
+            @"val x?");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("hi", |upper| upper.upper())"#),
+            @"HI");
+        insta::assert_snapshot!(
+            env.render_ok(r#"with(true, |break_words| fill(3, "abcd", break_words=break_words))"#),
+            @"
+            abc
+            d
+            ");
+        // Unlike keyword argument names, map keys and values are both evaluated
+        // as expressions, so `sym` is resolved in both positions.
+        insta::assert_snapshot!(
+            env.render_ok(r#"with("k", |sym| json({sym => sym}))"#),
+            @r#"{"alias":"alias"}"#);
+
+        // Self-referential symbol aliases inside a lambda parameter of the same
+        // name.
+        env.add_alias("self_rec", "|self_rec| self_rec");
+        env.add_alias(
+            "indirect_rec_a",
+            "words.map(|indirect_rec_a| indirect_rec_b)",
+        );
+        env.add_alias("indirect_rec_b", "indirect_rec_a");
+        insta::assert_snapshot!(env.parse_err("words.map(self_rec)"), @r#"
+         --> 1:11
+          |
+        1 | words.map(self_rec)
+          |           ^------^
+          |
+          = In alias `self_rec`
+         --> 1:12
+          |
+        1 | |self_rec| self_rec
+          |            ^------^
+          |
+          = Alias `self_rec` expanded recursively
+        "#);
+        insta::assert_snapshot!(env.parse_err("indirect_rec_a"), @r#"
+         --> 1:1
+          |
+        1 | indirect_rec_a
+          | ^------------^
+          |
+          = In alias `indirect_rec_a`
+         --> 1:28
+          |
+        1 | words.map(|indirect_rec_a| indirect_rec_b)
+          |                            ^------------^
+          |
+          = In alias `indirect_rec_b`
+         --> 1:1
+          |
+        1 | indirect_rec_a
+          | ^------------^
+          |
+          = Alias `indirect_rec_a` expanded recursively
+        "#);
+
+        // Shadowing `self` with a lambda parameter or symbol alias affects
+        // `self` and `self.method()`, while bare keywords still use the outer
+        // `self`.
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|self| self.upper() ++ ":" ++ empty)"#),
+            @"A:true B:true C:true");
+        env.add_alias("self", "'self_alias'");
+        insta::assert_snapshot!(env.render_ok(r#"self ++ ":" ++ empty"#), @"self_alias:true");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|self| self.upper() ++ ":" ++ empty)"#),
+            // -> "a\nb\nc".lines().map(|self| 'self_alias'.upper() ++ ":" ++ empty)
+            // -> "a\nb\nc".lines().map(|self| 'SELF_ALIAS' ++ ":" ++ empty)
+            @"SELF_ALIAS:true SELF_ALIAS:true SELF_ALIAS:true");
+    }
 }
