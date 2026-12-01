@@ -66,19 +66,15 @@ use crate::templater::CaptureResults;
 use crate::templater::CapturedResult;
 use crate::templater::CoalesceTemplate;
 use crate::templater::ConcatTemplate;
-use crate::templater::ConditionalTemplate;
 use crate::templater::ConfigValueWrapper;
 use crate::templater::Email;
 use crate::templater::FormattablePropertyTemplate;
 use crate::templater::HyperlinkTemplate;
 use crate::templater::JoinTemplate;
 use crate::templater::LabelTemplate;
-use crate::templater::ListPropertyTemplate;
-use crate::templater::ListTemplate;
 use crate::templater::Literal;
 use crate::templater::NoTemplateBooleanCast;
 use crate::templater::OptionalTemplateValue;
-use crate::templater::PlainTextFormattedProperty;
 use crate::templater::PropertyPlaceholder;
 use crate::templater::RawEscapeSequenceTemplate;
 use crate::templater::RecordedTemplate;
@@ -321,19 +317,6 @@ impl<'a> ValueProperty<'a> {
 
 pub enum TemplatePropertyKind<'a> {
     Value(ValueProperty<'a>),
-
-    // Both TemplateProperty and Template can represent a value to be evaluated
-    // dynamically, which suggests that `Box<dyn Template + 'a>` could be
-    // composed as `Box<dyn TemplateProperty<Output = Box<dyn Template ..`.
-    // However, there's a subtle difference: TemplateProperty is strict on
-    // error, whereas Template is usually lax and prints an error inline. If
-    // `concat(x, y)` were a property returning Template, and if `y` failed to
-    // evaluate, the whole expression would fail. In this example, a partial
-    // evaluation output is more useful. That's one reason why Template isn't
-    // wrapped in a TemplateProperty. Another reason is that the outermost
-    // caller expects a Template, not a TemplateProperty of Template output.
-    Template(Box<dyn Template + 'a>),
-    ListTemplate(Box<dyn ListTemplate + 'a>),
 }
 
 impl<'a> TemplatePropertyKind<'a> {
@@ -343,19 +326,10 @@ impl<'a> TemplatePropertyKind<'a> {
         Self::Value(ValueProperty::new(property))
     }
 
-    pub fn wrap_template(template: Box<dyn Template + 'a>) -> Self {
-        Self::Template(template)
-    }
-
     /// Type name of the property output.
     pub fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
         match self {
             Self::Value(value) => value_type_name(&value.ty_spec, registry),
-            Self::Template(_) => "Template",
-            // The type name isn't changed to "ListTemplate" because List.map()
-            // can return either List<T> or ListTemplate, so it is still
-            // documented as returning "AnyList".
-            Self::ListTemplate(_) => "AnyList",
         }
     }
 
@@ -366,7 +340,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Result<BoxedTemplateProperty<'a, BString>, Self> {
         match self {
             Self::Value(value) => value.try_into_byte_string(registry).map_err(Self::Value),
-            _ => Err(self),
         }
     }
 
@@ -377,7 +350,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Result<BoxedTemplateProperty<'a, String>, Self> {
         match self {
             Self::Value(value) => value.try_into_string(registry).map_err(Self::Value),
-            _ => Err(self),
         }
     }
 
@@ -387,11 +359,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Result<BoxedTemplateProperty<'a, bool>, Self> {
         match self {
             Self::Value(value) => value.try_into_boolean(registry).map_err(Self::Value),
-            // Template types could also be evaluated to boolean, but it's less
-            // likely to apply label() or .map() and use the result as
-            // conditional.
-            Self::Template(_) => Err(self),
-            Self::ListTemplate(_) => Err(self),
         }
     }
 
@@ -401,7 +368,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Result<BoxedTemplateProperty<'a, i64>, Self> {
         match self {
             Self::Value(value) => value.try_into_integer(registry).map_err(Self::Value),
-            _ => Err(self),
         }
     }
 
@@ -411,7 +377,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Result<BoxedTemplateProperty<'a, Timestamp>, Self> {
         match self {
             Self::Value(value) => value.try_into_timestamp(registry).map_err(Self::Value),
-            _ => Err(self),
         }
     }
 
@@ -421,16 +386,7 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Option<BoxedSerializeProperty<'a>> {
         match self {
             Self::Value(value) => value.try_into_serialize(registry),
-            Self::Template(_) => None,
-            Self::ListTemplate(_) => None,
         }
-    }
-
-    fn try_into_template(
-        self,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<Box<dyn Template + 'a>> {
-        Some(self.try_into_template_wrapper(registry)?.into_legacy())
     }
 
     fn try_into_template_wrapper(
@@ -439,8 +395,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Option<MaybeLegacyTemplate<'a>> {
         match self {
             Self::Value(value) => value.try_into_template(registry).map(MaybeLegacy::Value),
-            Self::Template(template) => Some(MaybeLegacy::Legacy(template)),
-            Self::ListTemplate(template) => Some(MaybeLegacy::Legacy(template)),
         }
     }
 
@@ -451,9 +405,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Option<BoxedTemplateProperty<'a, bool>> {
         match (self, other) {
             (Self::Value(lhs), Self::Value(rhs)) => lhs.try_into_eq(rhs, registry),
-            (Self::Value(_), _) => None,
-            (Self::Template(_), _) => None,
-            (Self::ListTemplate(_), _) => None,
         }
     }
 
@@ -464,9 +415,6 @@ impl<'a> TemplatePropertyKind<'a> {
     ) -> Option<BoxedTemplateProperty<'a, Ordering>> {
         match (self, other) {
             (Self::Value(lhs), Self::Value(rhs)) => lhs.try_into_cmp(rhs, registry),
-            (Self::Value(_), _) => None,
-            (Self::Template(_), _) => None,
-            (Self::ListTemplate(_), _) => None,
         }
     }
 }
@@ -595,17 +543,6 @@ type BuildFunctionFn<'a, L> = dyn Fn(
     &FunctionCallNode,
 ) -> TemplateParseResult<TemplatePropertyKind<'a>>;
 
-type BuildMethodFn<'a, L, T> = fn(
-    &L,
-    &mut TemplateDiagnostics,
-    &BuildContext<'a, '_>,
-    T,
-    &FunctionCallNode,
-) -> TemplateParseResult<TemplatePropertyKind<'a>>;
-
-/// Function that translates method call node of `ListTemplate`.
-type BuildListTemplateMethodFn<'a, L> = BuildMethodFn<'a, L, Box<dyn ListTemplate + 'a>>;
-
 /// Table of functions that translate global function call node.
 type BuildFunctionFnMap<'a, L> = HashMap<&'static str, Box<BuildFunctionFn<'a, L>>>;
 
@@ -673,15 +610,11 @@ type BuildValueListMethodFn<'a, L> = fn(
 /// Table of functions that translate method call node of dynamic `List<T>`.
 type BuildValueListMethodFnMap<'a, L> = HashMap<&'static str, BuildValueListMethodFn<'a, L>>;
 
-/// Table of functions that translate method call node of `ListTemplate`.
-type BuildListTemplateMethodFnMap<'a, L> = HashMap<&'static str, BuildListTemplateMethodFn<'a, L>>;
-
 /// Symbol table of functions and methods.
 pub struct TemplateSymbolTable<'a, L: ?Sized> {
     functions: BuildFunctionFnMap<'a, L>,
     methods: HashMap<TemplateValueType, BuildValueMethodMap<'a, L>>,
     value_list_methods: BuildValueListMethodFnMap<'a, L>,
-    list_template_methods: BuildListTemplateMethodFnMap<'a, L>,
 }
 
 fn value_type_name(
@@ -931,7 +864,6 @@ impl<L: ?Sized> TemplateSymbolTable<'_, L> {
             functions: HashMap::new(),
             methods: HashMap::new(),
             value_list_methods: HashMap::new(),
-            list_template_methods: HashMap::new(),
         }
     }
 }
@@ -946,7 +878,6 @@ where
             functions: HashMap::new(),
             methods: HashMap::new(),
             value_list_methods: HashMap::new(),
-            list_template_methods: builtin_list_template_methods(),
         };
         register_symbols(&mut table);
         table
@@ -999,11 +930,10 @@ where
         property: TemplatePropertyKind<'a>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<TemplatePropertyKind<'a>> {
-        let type_name = property.type_name(language.type_registry());
         let no_method_err = || {
             TemplateParseError::with_span(
                 TemplateParseErrorKind::NoSuchMethod {
-                    type_name: type_name.to_owned(),
+                    type_name: property.type_name(language.type_registry()).to_owned(),
                     name: function.name.to_owned(),
                     candidates: vec![],
                 },
@@ -1019,12 +949,6 @@ where
                 ty_spec: TemplateValueTypeSpec::Any(_),
                 ..
             }) => Err(no_method_err()),
-            TemplatePropertyKind::Template(_) => Err(no_method_err()),
-            TemplatePropertyKind::ListTemplate(template) => {
-                let table = &self.list_template_methods;
-                let build = template_parser::lookup_method(type_name, table, function)?;
-                build(language, diagnostics, build_ctx, template, function)
-            }
         }
     }
 
@@ -1190,9 +1114,6 @@ impl<'a> Expression<'a> {
         let template = property.try_into_template_wrapper(registry)?;
         match template {
             MaybeLegacy::Value(property) => Some(property.into_plain_text().into_dyn()),
-            MaybeLegacy::Legacy(template) => {
-                Some(PlainTextFormattedProperty::new(template).into_dyn())
-            }
         }
     }
 
@@ -1216,11 +1137,6 @@ impl<'a> Expression<'a> {
             MaybeLegacy::Value(property) => {
                 Some(property.into_plain_text().and_then(from_bytes).into_dyn())
             }
-            MaybeLegacy::Legacy(template) => Some(
-                PlainTextFormattedProperty::new(template)
-                    .and_then(from_bytes)
-                    .into_dyn(),
-            ),
         }
     }
 
@@ -1236,7 +1152,6 @@ impl<'a> Expression<'a> {
                     .into_dyn();
                 MaybeLegacy::Value(ValueProperty { ty_spec, property })
             }
-            _ => MaybeLegacy::Legacy(self),
         }
     }
 
@@ -1260,14 +1175,6 @@ impl<'a> Expression<'a> {
     ) -> Option<MaybeLegacyTemplate<'a>> {
         match self.into_value_wrapper() {
             MaybeLegacy::Value(value) => value.try_into_template(registry).map(MaybeLegacy::Value),
-            MaybeLegacy::Legacy(expression) => {
-                let template = expression.property.try_into_template(registry)?;
-                let template = match &expression.labels[..] {
-                    &[] => template,
-                    _ => Box::new(LabelTemplate::new(template, Literal(expression.labels))),
-                };
-                Some(MaybeLegacy::Legacy(template))
-            }
         }
     }
 
@@ -1290,84 +1197,38 @@ impl<'a> Expression<'a> {
 }
 
 /// Represents either a value property or a legacy opaque object.
-enum MaybeLegacy<V, L> {
+enum MaybeLegacy<V> {
     /// `TemplateProperty<'a, Output = T<'static>>`
     Value(V),
-    /// `T<'a>`
-    Legacy(L),
 }
 
-type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>, Expression<'a>>;
-type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>, Vec<Expression<'a>>>;
-type MaybeLegacyTemplate<'a> =
-    MaybeLegacy<BoxedTemplateProperty<'a, Box<dyn Template>>, Box<dyn Template + 'a>>;
-type MaybeLegacyTemplateVec<'a> =
-    MaybeLegacy<Vec<BoxedTemplateProperty<'a, Box<dyn Template>>>, Vec<Box<dyn Template + 'a>>>;
-
-impl<'a> MaybeLegacyExpression<'a> {
-    fn into_legacy(self) -> Expression<'a> {
-        match self {
-            Self::Value(value) => {
-                let property = TemplatePropertyKind::Value(value);
-                Expression::unlabeled(property)
-            }
-            Self::Legacy(expression) => expression,
-        }
-    }
-}
+type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>>;
+type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>>;
+type MaybeLegacyTemplate<'a> = MaybeLegacy<BoxedTemplateProperty<'a, Box<dyn Template>>>;
+type MaybeLegacyTemplateVec<'a> = MaybeLegacy<Vec<BoxedTemplateProperty<'a, Box<dyn Template>>>>;
 
 impl<'a> MaybeLegacyTemplate<'a> {
     fn into_legacy(self) -> Box<dyn Template + 'a> {
         match self {
             Self::Value(property) => Box::new(FormattablePropertyTemplate::new(property)),
-            Self::Legacy(template) => template,
-        }
-    }
-}
-
-impl<'a> MaybeLegacyTemplateVec<'a> {
-    fn into_legacy(self) -> Vec<Box<dyn Template + 'a>> {
-        match self {
-            Self::Value(properties) => properties
-                .into_iter()
-                .map(MaybeLegacy::Value)
-                .map(MaybeLegacyTemplate::into_legacy)
-                .collect(),
-            Self::Legacy(templates) => templates,
         }
     }
 }
 
 impl<'a> FromIterator<MaybeLegacyExpression<'a>> for MaybeLegacyExpressionVec<'a> {
     fn from_iter<I: IntoIterator<Item = MaybeLegacyExpression<'a>>>(iter: I) -> Self {
-        collect_maybe_legacy(iter, MaybeLegacyExpression::into_legacy)
+        collect_maybe_legacy(iter)
     }
 }
 
 impl<'a> FromIterator<MaybeLegacyTemplate<'a>> for MaybeLegacyTemplateVec<'a> {
     fn from_iter<I: IntoIterator<Item = MaybeLegacyTemplate<'a>>>(iter: I) -> Self {
-        collect_maybe_legacy(iter, MaybeLegacyTemplate::into_legacy)
+        collect_maybe_legacy(iter)
     }
 }
 
-fn collect_maybe_legacy<V, L>(
-    iter: impl IntoIterator<Item = MaybeLegacy<V, L>>,
-    into_legacy: impl FnMut(MaybeLegacy<V, L>) -> L,
-) -> MaybeLegacy<Vec<V>, Vec<L>> {
-    let mut values = Vec::new();
-    let mut iter = iter.into_iter();
-    while let Some(item) = iter.next() {
-        match item {
-            MaybeLegacy::Value(v) => values.push(v),
-            MaybeLegacy::Legacy(_) => {
-                let objects =
-                    itertools::chain!(values.into_iter().map(MaybeLegacy::Value), [item], iter)
-                        .map(into_legacy)
-                        .collect();
-                return MaybeLegacy::Legacy(objects);
-            }
-        }
-    }
+fn collect_maybe_legacy<V>(iter: impl IntoIterator<Item = MaybeLegacy<V>>) -> MaybeLegacy<Vec<V>> {
+    let values = iter.into_iter().map(|MaybeLegacy::Value(v)| v).collect();
     MaybeLegacy::Value(values)
 }
 
@@ -2445,25 +2306,6 @@ where
     );
 }
 
-fn builtin_list_template_methods<'a, L: TemplateLanguage<'a> + ?Sized>()
--> BuildListTemplateMethodFnMap<'a, L> {
-    // Not using maplit::hashmap!{} or custom declarative macro here because
-    // code completion inside macro is quite restricted.
-    let mut map = BuildListTemplateMethodFnMap::<L>::new();
-    map.insert(
-        "join",
-        |language, diagnostics, build_ctx, self_template, function| {
-            let [separator_node] = function.expect_exact_arguments()?;
-            let separator =
-                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
-            Ok(TemplatePropertyKind::wrap_template(
-                self_template.join(separator),
-            ))
-        },
-    );
-    map
-}
-
 /// Registers methods for dynamically typed lists.
 fn register_value_list_methods<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
 where
@@ -2495,18 +2337,6 @@ where
                     });
                     Ok(out_property.into_value_template().into_dyn_wrapped())
                 }
-                MaybeLegacy::Legacy(separator) => {
-                    let list_property = self_property.map(|repr| {
-                        let list = TemplateValueList::try_from_repr(repr).expect("list type");
-                        list.items
-                    });
-                    let template = ListPropertyTemplate::new(
-                        list_property,
-                        separator,
-                        move |formatter, repr| format_item(repr).format(formatter),
-                    );
-                    Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
-                }
             }
         },
     );
@@ -2537,13 +2367,6 @@ where
                     let out_property = (self_property, separator)
                         .map(|(contents, separator)| JoinTemplate::new(separator, contents));
                     Ok(out_property.into_value_template().into_dyn_wrapped())
-                }
-                MaybeLegacy::Legacy(separator) => {
-                    let template =
-                        ListPropertyTemplate::new(self_property, separator, |formatter, item| {
-                            item.format(formatter)
-                        });
-                    Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
                 }
             }
         },
@@ -2746,18 +2569,6 @@ where
             let value = ValueProperty { ty_spec, property };
             Ok(TemplatePropertyKind::Value(value))
         }
-        MaybeLegacy::Legacy(mapped_item) => {
-            let mapped =
-                expect_legacy_template(mapped_item, language.type_registry(), lambda_node.span)?;
-            let mapped_list = ListPropertyTemplate::new(
-                self_property,
-                Literal(" "), // separator
-                move |formatter, item| {
-                    item_placeholder.with_value(item, || mapped.format(formatter))
-                },
-            );
-            Ok(TemplatePropertyKind::ListTemplate(Box::new(mapped_list)))
-        }
     }
 }
 
@@ -2888,20 +2699,6 @@ where
                     });
                 Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-            MaybeLegacy::Legacy(content) => {
-                let template = ReformatTemplate::new(content, move |formatter, recorded| {
-                    match (width.extract(), break_words.extract()) {
-                        (Ok(width), Ok(break_words)) => text_util::write_wrapped(
-                            formatter.as_mut(),
-                            recorded,
-                            width,
-                            break_words.unwrap_or(false),
-                        ),
-                        (Err(err), _) | (_, Err(err)) => formatter.handle_error(err),
-                    }
-                });
-                Ok(P::wrap_template(Box::new(template)))
-            }
         }
     });
     functions.insert("indent", |language, diagnostics, build_ctx, function| {
@@ -2921,17 +2718,6 @@ where
                     })
                 });
                 Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-            (prefix, content) => {
-                let prefix = prefix.into_legacy();
-                let content = content.into_legacy();
-                let template = ReformatTemplate::new(content, move |formatter, recorded| {
-                    let rewrap = formatter.rewrap_fn();
-                    text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
-                        prefix.format(&mut rewrap(formatter))
-                    })
-                });
-                Ok(P::wrap_template(Box::new(template)))
             }
         }
     });
@@ -2984,9 +2770,6 @@ where
                     .map(|(content, labels)| LabelTemplate::new(content, Literal(labels)));
                 Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-            MaybeLegacy::Legacy(content) => Ok(P::wrap_template(Box::new(LabelTemplate::new(
-                content, labels,
-            )))),
         }
     });
     functions.insert(
@@ -3000,9 +2783,6 @@ where
                     let out_property = content.map(RawEscapeSequenceTemplate);
                     Ok(out_property.into_value_template().into_dyn_wrapped())
                 }
-                MaybeLegacy::Legacy(content) => Ok(P::wrap_template(Box::new(
-                    RawEscapeSequenceTemplate(content),
-                ))),
             }
         },
     );
@@ -3017,19 +2797,11 @@ where
             (MaybeLegacy::Value(text), fallback @ (None | Some(MaybeLegacy::Value(_)))) => {
                 let fallback = fallback.map(|fallback| match fallback {
                     MaybeLegacy::Value(value) => value,
-                    MaybeLegacy::Legacy(_) => unreachable!(),
                 });
                 let out_property = (url, text, fallback).map(|(url, text, fallback)| {
                     HyperlinkTemplate::new(Literal(url), text, fallback)
                 });
                 Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-            (text, fallback) => {
-                let text = text.into_legacy();
-                let fallback = fallback.map(MaybeLegacyTemplate::into_legacy);
-                Ok(P::wrap_template(Box::new(HyperlinkTemplate::new(
-                    url, text, fallback,
-                ))))
             }
         }
     });
@@ -3074,17 +2846,6 @@ where
                     Ok(RecordedTemplate::record(&template)?)
                 });
                 Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-            (content, replacement_template) => {
-                let content = content.into_legacy();
-                let replacement_template = replacement_template.into_legacy();
-                let template = new_replace_template(
-                    content,
-                    regex.clone(),
-                    captures_placeholder.clone(),
-                    move |formatter| replacement_template.format(formatter),
-                );
-                Ok(P::wrap_template(Box::new(template)))
             }
         }
     });
@@ -3139,18 +2900,6 @@ where
                 let value = ValueProperty { ty_spec, property };
                 Ok(TemplatePropertyKind::Value(value))
             }
-            (true_exp, false_exp) => {
-                let true_template =
-                    expect_legacy_template(true_exp.into_legacy(), registry, true_node.span)?;
-                let false_template = false_exp
-                    .map(|any| {
-                        let node = false_node.unwrap();
-                        expect_legacy_template(any.into_legacy(), registry, node.span)
-                    })
-                    .transpose()?;
-                let template = ConditionalTemplate::new(condition, true_template, false_template);
-                Ok(P::wrap_template(Box::new(template)))
-            }
         }
     });
     functions.insert("try", |language, diagnostics, build_ctx, function| {
@@ -3184,12 +2933,6 @@ where
                     let value = ValueProperty { ty_spec, property };
                     Ok(TemplatePropertyKind::Value(value))
                 }
-            }
-            MaybeLegacy::Legacy(properties) => {
-                let contents = itertools::zip_eq(properties, itertools::chain([node], nodes))
-                    .map(|(x, node)| expect_legacy_template(x, registry, node.span))
-                    .try_collect()?;
-                Ok(P::wrap_template(Box::new(TryList::new(contents))))
             }
         }
     });
@@ -3238,11 +2981,6 @@ where
             })?;
         match body {
             MaybeLegacy::Value(body) => Ok(TemplatePropertyKind::Value(body)),
-            MaybeLegacy::Legacy(body) => {
-                let registry = language.type_registry();
-                let template = expect_legacy_template(body, registry, lambda_node.span)?;
-                Ok(P::wrap_template(template))
-            }
         }
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
@@ -3255,9 +2993,6 @@ where
             MaybeLegacy::Value(contents) => {
                 let out_property = CaptureResults(contents).map(CoalesceTemplate);
                 Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-            MaybeLegacy::Legacy(contents) => {
-                Ok(P::wrap_template(Box::new(CoalesceTemplate(contents))))
             }
         }
     });
@@ -3279,12 +3014,6 @@ where
                     .map(|(separator, contents)| JoinTemplate::new(separator, contents));
                 Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-            (separator, contents) => {
-                let separator = separator.into_legacy();
-                let contents = contents.into_legacy();
-                let template = JoinTemplate::new(separator, contents);
-                Ok(P::wrap_template(Box::new(template)))
-            }
         }
     });
     functions.insert("separate", |language, diagnostics, build_ctx, function| {
@@ -3300,12 +3029,6 @@ where
                 let out_property = (separator, CaptureResults(contents))
                     .map(|(separator, contents)| SeparateTemplate::new(separator, contents));
                 Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-            (separator, contents) => {
-                let separator = separator.into_legacy();
-                let contents = contents.into_legacy();
-                let template = SeparateTemplate::new(separator, contents);
-                Ok(P::wrap_template(Box::new(template)))
             }
         }
     });
@@ -3335,21 +3058,6 @@ where
                     })
                 });
                 Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-            (prefix, suffix, content) => {
-                let prefix = prefix.into_legacy();
-                let suffix = suffix.into_legacy();
-                let content = content.into_legacy();
-                let template = ReformatTemplate::new(content, move |formatter, recorded| {
-                    if recorded.data().is_empty() {
-                        return Ok(());
-                    }
-                    prefix.format(formatter)?;
-                    recorded.replay(formatter.as_mut())?;
-                    suffix.format(formatter)?;
-                    Ok(())
-                });
-                Ok(P::wrap_template(Box::new(template)))
             }
         }
     });
@@ -3410,18 +3118,11 @@ where
         (MaybeLegacy::Value(content), fill_char @ (None | Some(MaybeLegacy::Value(_)))) => {
             let fill_char = fill_char.map(|fill_char| match fill_char {
                 MaybeLegacy::Value(value) => value,
-                MaybeLegacy::Legacy(_) => unreachable!(),
             });
             let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
                 new_pad_template(content, fill_char, Literal(width), write_padded.clone())
             });
             Ok(property.into_value_template().into_dyn_wrapped())
-        }
-        (content, fill_char) => {
-            let content = content.into_legacy();
-            let fill_char = fill_char.map(MaybeLegacyTemplate::into_legacy);
-            let template = new_pad_template(content, fill_char, width, write_padded);
-            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
         }
     }
 }
@@ -3478,18 +3179,11 @@ where
         (MaybeLegacy::Value(content), ellipsis @ (None | Some(MaybeLegacy::Value(_)))) => {
             let ellipsis = ellipsis.map(|ellipsis| match ellipsis {
                 MaybeLegacy::Value(value) => value,
-                MaybeLegacy::Legacy(_) => unreachable!(),
             });
             let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
                 new_truncate_template(content, ellipsis, Literal(width), write_truncated.clone())
             });
             Ok(property.into_value_template().into_dyn_wrapped())
-        }
-        (content, ellipsis) => {
-            let content = content.into_legacy();
-            let ellipsis = ellipsis.map(MaybeLegacyTemplate::into_legacy);
-            let template = new_truncate_template(content, ellipsis, width, write_truncated);
-            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
         }
     }
 }
@@ -3581,7 +3275,6 @@ fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
     build_ctx: &BuildContext<'a, '_>,
     nodes: &[ExpressionNode],
 ) -> TemplateParseResult<TemplatePropertyKind<'a>> {
-    type P<'a> = TemplatePropertyKind<'a>;
     let contents: MaybeLegacyTemplateVec = nodes
         .iter()
         .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
@@ -3591,7 +3284,6 @@ fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
             let property = CaptureResults(contents).map(ConcatTemplate);
             Ok(property.into_value_template().into_dyn_wrapped())
         }
-        MaybeLegacy::Legacy(contents) => Ok(P::wrap_template(Box::new(ConcatTemplate(contents)))),
     }
 }
 
@@ -3924,17 +3616,6 @@ fn expect_expression_of_type<'a, L: TemplateLanguage<'a> + ?Sized, T>(
         f(expression)
             .ok_or_else(|| TemplateParseError::expected_type(expected_type, actual_type, node.span))
     })
-}
-
-fn expect_legacy_template<'a>(
-    expression: Expression<'a>,
-    registry: &Rc<TemplateTypeRegistry>,
-    span: pest::Span<'_>,
-) -> TemplateParseResult<Box<dyn Template + 'a>> {
-    let actual_type = expression.type_name(registry);
-    expression
-        .try_into_template(registry)
-        .ok_or_else(|| TemplateParseError::expected_type("Template", actual_type, span))
 }
 
 #[cfg(test)]
