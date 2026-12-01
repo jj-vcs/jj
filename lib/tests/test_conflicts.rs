@@ -1007,6 +1007,29 @@ fn test_materialize_conflict_with_labels() {
 }
 
 #[test]
+fn test_materialize_conflict_with_absent_and_empty() {
+    let test_repo = TestRepo::init();
+    let store = test_repo.repo.store();
+
+    let path = repo_path("file");
+    let side1 = testutils::write_file(store, path, "");
+    let side2 = testutils::write_file(store, path, "present\n");
+
+    let conflict = Merge::from_vec(vec![Some(side1), None, Some(side2)]);
+    // FIXME: this should not result in a resolved file, since the conflict cannot
+    // be resolved using `MergedTree::resolve`.
+    insta::assert_snapshot!(
+        &materialize_conflict_string(
+            store,
+            path,
+            &conflict,
+            ConflictMarkerStyle::Diff,
+        ),
+        @"present"
+    );
+}
+
+#[test]
 fn test_parse_conflict_resolved() {
     assert_eq!(
         parse_conflict(
