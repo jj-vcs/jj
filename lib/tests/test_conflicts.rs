@@ -1016,8 +1016,6 @@ fn test_materialize_conflict_with_absent_and_empty() {
     let side2 = testutils::write_file(store, path, "present\n");
 
     let conflict = Merge::from_vec(vec![Some(side1), None, Some(side2)]);
-    // FIXME: this should not result in a resolved file, since the conflict cannot
-    // be resolved using `MergedTree::resolve`.
     insta::assert_snapshot!(
         &materialize_conflict_string(
             store,
@@ -1025,7 +1023,14 @@ fn test_materialize_conflict_with_absent_and_empty() {
             &conflict,
             ConflictMarkerStyle::Diff,
         ),
-        @"present"
+        @r"
+    <<<<<<< conflict 1 of 1
+    %%%%%%% diff from: base
+    \\\\\\\        to: side #1
+    +++++++ side #2
+    present
+    >>>>>>> conflict 1 of 1 ends
+    "
     );
 }
 

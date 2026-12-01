@@ -130,6 +130,24 @@ pub async fn extract_as_single_hunk(
         .await
 }
 
+/// Merge hunks unless there are empty terms.
+///
+/// In most cases, empty terms would already prevent any hunks from being
+/// resolved. But in cases where one term was absent and the other term was just
+/// empty, merging hunks could cause the file content to be resolved even though
+/// the conflict itself isn't resolved, leading to confusing conflicts for the
+/// user.
+fn merge_hunks_unless_empty_term<T: AsRef<[u8]>>(
+    contents: &Merge<T>,
+    merge_options: &MergeOptions,
+) -> MergeResult {
+    if contents.iter().any(|contents| contents.as_ref().is_empty()) {
+        MergeResult::Conflict(vec![contents.map(|content| content.as_ref().into())])
+    } else {
+        files::merge_hunks(contents, merge_options)
+    }
+}
+
 /// A type similar to `MergedTreeValue` but with associated data to include in
 /// e.g. the working copy or in a diff.
 pub enum MaterializedTreeValue {
@@ -474,7 +492,7 @@ impl MaterializedMergeResult {
         labels: ConflictLabels,
         merge_options: &MergeOptions,
     ) -> Self {
-        let merge_result = files::merge_hunks(contents, merge_options);
+        let merge_result = merge_hunks_unless_empty_term(contents, merge_options);
         let marker_len = choose_materialized_conflict_marker_len(contents);
         let eol = detect_eol(contents);
         Self {
@@ -1088,7 +1106,7 @@ pub async fn update_from_content(
     let simplified_file_ids = file_ids.apply_simplified_mapping(&simplified_mapping);
 
     let old_contents = extract_as_single_hunk(&simplified_file_ids, store, path).await?;
-    let old_hunks = files::merge_hunks(&old_contents, store.merge_options());
+    let old_hunks = merge_hunks_unless_empty_term(&old_contents, store.merge_options());
 
     // Parse conflicts from the new content using the arity of the simplified
     // conflicts.
