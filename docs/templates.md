@@ -23,6 +23,44 @@ available as keywords. For example:
 * In `jj file list`, `self` is [the `TreeEntry` type](#treeentry-type), so
   `path` is equivalent to `self.path()`.
 
+## Scoping rules
+
+Jujutsu resolves an identifier in an expression in the following order:
+
+1. The innermost lambda parameter or [function/pattern alias](#configuration)
+   parameter in the current scope. Inner parameters shadow outer parameters,
+   global aliases, and keywords of the same name.
+2. Global aliases from [`[template-aliases]`](#configuration).
+3. The top-level `self` variable, or 0-argument keywords on it. Even if `self`
+   is shadowed by a parameter or alias, bare 0-argument keywords (e.g.,
+   `commit_id`) still look up methods on the top-level `self` object.
+
+Identifier names (parameters, keyword aliases, and 0-argument keywords),
+function names, and pattern names occupy separate namespaces and do not shadow
+each other. For example, a lambda parameter `x` does not interfere with a
+function alias `x(...)` or a pattern alias `x:...`.
+
+Template aliases are lexically scoped:
+
+* An alias body can reference its own parameters, global aliases, top-level
+  `self` (if not shadowed), and 0-argument keywords, but not parameters from its
+  call site. Pass values explicitly as alias arguments instead.
+* Arguments passed to a function or pattern alias are evaluated in the caller's
+  scope, so lambdas inside the alias do not capture caller parameters.
+
+For example, with:
+
+```toml
+[template-aliases]
+'add_two(y)' = 'with(2, |x| x + y)'
+'bad_alias' = 'x + 1'
+```
+
+* `with(1, |x| add_two(x))` evaluates to `3`: the argument `x` resolves to `1`
+  in the caller's scope and is not captured by the inner `|x|` inside `add_two`.
+* `with(1, |x| bad_alias)` is an error, because `|x|` does not leak into
+  `bad_alias`.
+
 ## Operators
 
 The following operators are supported. `x` and `y` below can be any expression.
@@ -129,9 +167,8 @@ The following functions are defined.
   `Any`.
 * `with(values..., |names...| body)`: Binds each value expression to its
   respective lambda parameter, returning the lambda evaluated with the new name
-  bindings. The expressions are re-evaluated at every use of bound names, so
-  this is effectively the same as defining temporary template aliases with local
-  scoping rules.
+  bindings. The expressions are re-evaluated at every use of the bound names, so
+  there is no performance benefit compared to repeating them inline.
 * `coalesce(content: Template...) -> Template`: Returns the first **non-empty**
   content.
 * `concat(content: Template...) -> Template`:
@@ -965,8 +1002,10 @@ New keywords, functions, and `<name>:<value>` patterns can be defined as
 aliases, by using any combination of the predefined keywords/functions and other
 aliases.
 
-Alias functions can be overloaded by the number of parameters. However, builtin
-functions will be shadowed by name, and can't co-exist with aliases.
+Alias functions can be overloaded by the number of parameters. However, built-in
+functions will be completely shadowed by name and can't co-exist with function
+aliases (so defining `template-aliases.'if(a)'` will make `if(cond, expr)` a
+parse error).
 
 For example:
 
