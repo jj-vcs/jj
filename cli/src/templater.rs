@@ -412,6 +412,40 @@ impl<T: Template> Template for ConcatTemplate<T> {
     }
 }
 
+/// Caches pre-rendered contents.
+#[derive(Clone, Debug)]
+pub struct RecordedTemplate {
+    plain_content: FormatRecorder,
+    color_content: FormatRecorder,
+}
+
+impl RecordedTemplate {
+    /// Renders `content` into a buffer using strict error propagation.
+    pub fn record<T: Template + ?Sized>(content: &T) -> io::Result<Self> {
+        // While FormatRecorder captures color labels, HyperlinkTemplate
+        // switches output contents based on formatter.maybe_color().
+        let mut plain_content = FormatRecorder::new(false);
+        let mut color_content = FormatRecorder::new(true);
+        for recorder in [&mut plain_content, &mut color_content] {
+            let mut wrapper = TemplateFormatter::new(recorder, propagate_property_error);
+            content.format(&mut wrapper)?;
+        }
+        Ok(Self {
+            plain_content,
+            color_content,
+        })
+    }
+}
+
+impl Template for RecordedTemplate {
+    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
+        match formatter.maybe_color() {
+            false => self.plain_content.replay(formatter.as_mut()),
+            true => self.color_content.replay(formatter.as_mut()),
+        }
+    }
+}
+
 /// Renders the content to buffer, and transforms it without losing labels.
 pub struct ReformatTemplate<T, F> {
     content: T,
