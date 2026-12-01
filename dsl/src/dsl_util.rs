@@ -857,22 +857,22 @@ pub trait AliasExpandError: Sized {
 
 /// Expands aliases recursively in tree of `T`.
 #[derive(Debug)]
-struct AliasExpander<'i, 'a, T, P> {
+struct AliasExpander<'i, T, P> {
     /// Alias symbols and functions that are globally available.
     aliases_map: &'i AliasesMap<P, String>,
-    /// Local variables set in the outermost scope.
-    locals: &'a HashMap<&'i str, ExpressionNode<'i, T>>,
-    /// Stack of aliases and local parameters currently expanding.
+    /// Stack of scopes currently expanding. `states[0]` always exists as the
+    /// root scope.
     states: Vec<AliasExpandingState<'i, T>>,
 }
 
 #[derive(Debug)]
 struct AliasExpandingState<'i, T> {
-    id: AliasId<'i>,
+    /// Currently expanding alias, or `None` for the root scope.
+    id: Option<AliasId<'i>>,
     locals: HashMap<&'i str, ExpressionNode<'i, T>>,
 }
 
-impl<'i, T, P, E> AliasExpander<'i, '_, T, P>
+impl<'i, T, P, E> AliasExpander<'i, T, P>
 where
     T: AliasExpandableExpression<'i> + Clone,
     P: AliasDefinitionParser<Output<'i> = T, Error = E>,
@@ -880,7 +880,8 @@ where
 {
     /// Local variables available to the current scope.
     fn current_locals(&self) -> &HashMap<&'i str, ExpressionNode<'i, T>> {
-        self.states.last().map_or(self.locals, |s| &s.locals)
+        // `states` is never empty.
+        &self.states.last().unwrap().locals
     }
 
     fn expand_defn(
@@ -891,10 +892,13 @@ where
         span: pest::Span<'i>,
     ) -> Result<T, E> {
         // The stack should be short, so let's simply do linear search.
-        if self.states.iter().any(|s| s.id == id) {
+        if self.states.iter().any(|s| s.id == Some(id)) {
             return Err(E::recursive_expansion(id, span));
         }
-        self.states.push(AliasExpandingState { id, locals });
+        self.states.push(AliasExpandingState {
+            id: Some(id),
+            locals,
+        });
         // Parsed defn could be cached if needed.
         let result = self
             .aliases_map
@@ -908,7 +912,7 @@ where
     }
 }
 
-impl<'i, T, P, E> ExpressionFolder<'i, T> for AliasExpander<'i, '_, T, P>
+impl<'i, T, P, E> ExpressionFolder<'i, T> for AliasExpander<'i, T, P>
 where
     T: AliasExpandableExpression<'i> + Clone,
     P: AliasDefinitionParser<Output<'i> = T, Error = E>,
@@ -1008,8 +1012,10 @@ where
 {
     let mut expander = AliasExpander {
         aliases_map,
-        locals,
-        states: Vec::new(),
+        states: vec![AliasExpandingState {
+            id: None,
+            locals: locals.clone(),
+        }],
     };
     expander.fold_expression(node)
 }
