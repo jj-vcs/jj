@@ -63,6 +63,7 @@ use crate::template_value::TemplateValueTypeSpec;
 use crate::templater::BoxedSerializeProperty;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CaptureResults;
+use crate::templater::CapturedResult;
 use crate::templater::CoalesceTemplate;
 use crate::templater::ConcatTemplate;
 use crate::templater::ConditionalTemplate;
@@ -80,6 +81,7 @@ use crate::templater::OptionalTemplateValue;
 use crate::templater::PlainTextFormattedProperty;
 use crate::templater::PropertyPlaceholder;
 use crate::templater::RawEscapeSequenceTemplate;
+use crate::templater::RecordedTemplate;
 use crate::templater::ReformatTemplate;
 use crate::templater::RegexCaptures;
 use crate::templater::SeparateTemplate;
@@ -3034,7 +3036,8 @@ where
     functions.insert("replace", |language, diagnostics, build_ctx, function| {
         let ([pattern_node, content_node, replacement_lambda_node], []) =
             function.expect_arguments()?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
         let pattern = template_parser::expect_string_pattern(pattern_node)?;
 
         let regex = pattern.to_regex();
@@ -3050,19 +3053,40 @@ where
                     lambda,
                     &[&|| Expression::unlabeled(captures_placeholder.clone().into_dyn_wrapped())],
                     |build_ctx, body| {
-                        expect_template_expression(language, diagnostics, build_ctx, body)
+                        expect_template_wrapper_expression(language, diagnostics, build_ctx, body)
                     },
                 )
             },
         )?;
 
-        let template = new_replace_template(
-            content,
-            regex.clone(),
-            captures_placeholder.clone(),
-            move |formatter| replacement_template.format(formatter),
-        );
-        Ok(P::wrap_template(template))
+        match (content, replacement_template) {
+            (MaybeLegacy::Value(content), MaybeLegacy::Value(replacement)) => {
+                let out_property = content.and_then(move |content| {
+                    let template = new_replace_template(
+                        content,
+                        regex.clone(),
+                        captures_placeholder.clone(),
+                        // The replacement must be extracted with the placeholder value.
+                        |formatter| CapturedResult(replacement.extract()).format(formatter),
+                    );
+                    // Drop lifetime 'a of the replacement property. Formatting
+                    // error is propagated here.
+                    Ok(RecordedTemplate::record(&template)?)
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (content, replacement_template) => {
+                let content = content.into_legacy();
+                let replacement_template = replacement_template.into_legacy();
+                let template = new_replace_template(
+                    content,
+                    regex.clone(),
+                    captures_placeholder.clone(),
+                    move |formatter| replacement_template.format(formatter),
+                );
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("stringify", |language, diagnostics, build_ctx, function| {
         let [content_node] = function.expect_exact_arguments()?;
@@ -3499,14 +3523,14 @@ where
     })
 }
 
-fn new_replace_template<'a, W>(
-    content: Box<dyn Template + 'a>,
+fn new_replace_template<W>(
+    content: impl Template,
     regex: regex::bytes::Regex,
     captures_placeholder: PropertyPlaceholder<RegexCaptures>,
     write_replacement_content: W,
-) -> Box<dyn Template + 'a>
+) -> impl Template
 where
-    W: Fn(&mut TemplateFormatter) -> io::Result<()> + 'a,
+    W: Fn(&mut TemplateFormatter) -> io::Result<()>,
 {
     // Build named capture group map once from the regex.
     let names_map: HashMap<String, usize> = regex
@@ -3515,7 +3539,7 @@ where
         .filter_map(|(i, name)| name.map(|n| (n.to_string(), i)))
         .collect();
 
-    let template = ReformatTemplate::new(content, move |formatter, recorded| {
+    ReformatTemplate::new(content, move |formatter, recorded| {
         let data = recorded.data();
 
         let mut recorded_replacements = vec![];
@@ -3548,9 +3572,7 @@ where
             &content_ranges,
             |formatter, index| recorded_replacements[index].replay(formatter),
         )
-    });
-
-    Box::new(template)
+    })
 }
 
 fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
@@ -5949,17 +5971,25 @@ mod tests {
         // Out-of-bounds index throws an error.
         insta::assert_snapshot!(
             env.render_ok(r#"replace("Hi", "Hi world", |c| c.get(99))"#),
-            @"[38;5;1m<Error: Could not get capture group with index 99>[39m world");
+            @"[38;5;1m<Error: Could not get capture group with index 99>[39m");
 
         // Unknown named group throws an error.
         insta::assert_snapshot!(
             env.render_ok(r#"replace("Hi", "Hi world", |c| c.name("no_such_group"))"#),
-            @"[38;5;1m<Error: Could not get capture group with name no_such_group>[39m world");
+            @"[38;5;1m<Error: Could not get capture group with name no_such_group>[39m");
 
         // Invalid UTF-8 in a capture group isn't an error.
         insta::assert_snapshot!(
             env.render_ok(r#"replace(regex:'(?-u)^(.{3})(.)$', "🥺", |c| json(c.get(1)))"#),
             @"[240,159,165]");
+
+        // hyperlink() switches its contents based on formatter.maybe_color().
+        insta::assert_snapshot!(
+            env.render_ok("replace(regex:'.*', hyperlink('url', 'foo', 'bar'), |c| c.get(0).upper())"),
+            @r"]8;;url\FOO]8;;\");
+        insta::assert_snapshot!(
+            env.render_plain("replace(regex:'.*', hyperlink('url', 'foo', 'bar'), |c| c.get(0).upper())"),
+            @"BAR");
     }
 
     #[test]
