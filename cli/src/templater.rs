@@ -49,8 +49,7 @@ use crate::template_value::ToTemplateCondition;
 use crate::text_util;
 use crate::time_util;
 
-/// Represents a printable type or a compiled template containing a placeholder
-/// value.
+/// Represents a printable type or a compiled template.
 ///
 /// This is analogous to [`std::fmt::Display`], but with customized error
 /// handling.
@@ -764,34 +763,6 @@ impl<O: Clone> TemplateProperty for Literal<O> {
     }
 }
 
-/// Adapter to extract template value from property for displaying.
-pub struct FormattablePropertyTemplate<P> {
-    property: P,
-}
-
-impl<P> FormattablePropertyTemplate<P> {
-    pub fn new(property: P) -> Self
-    where
-        P: TemplateProperty,
-        P::Output: Template,
-    {
-        Self { property }
-    }
-}
-
-impl<P> Template for FormattablePropertyTemplate<P>
-where
-    P: TemplateProperty,
-    P::Output: Template,
-{
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        match self.property.extract() {
-            Ok(template) => template.format(formatter),
-            Err(err) => formatter.handle_error(err),
-        }
-    }
-}
-
 /// Wrapper for `(key, value)` property pairs that can be evaluated to
 /// serializable objects.
 pub struct SerializeMapProperty<'a> {
@@ -976,16 +947,19 @@ impl<O: Clone> TemplateProperty for PropertyPlaceholder<O> {
 
 /// Adapter that renders compiled `template` with the `placeholder` value set.
 pub struct TemplateRenderer<'a, C> {
-    template: Box<dyn Template + 'a>,
     placeholder: PropertyPlaceholder<C>,
+    property: BoxedTemplateProperty<'a, Box<dyn Template>>,
     labels: Vec<String>,
 }
 
 impl<'a, C: Clone> TemplateRenderer<'a, C> {
-    pub fn new(template: Box<dyn Template + 'a>, placeholder: PropertyPlaceholder<C>) -> Self {
+    pub fn new(
+        placeholder: PropertyPlaceholder<C>,
+        property: BoxedTemplateProperty<'a, Box<dyn Template>>,
+    ) -> Self {
         Self {
-            template,
             placeholder,
+            property,
             labels: Vec::new(),
         }
     }
@@ -1002,10 +976,11 @@ impl<'a, C: Clone> TemplateRenderer<'a, C> {
     }
 
     pub fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
+        let template = self
+            .placeholder
+            .with_value(context.clone(), || CapturedResult(self.property.extract()));
         let mut wrapper = TemplateFormatter::new(formatter, format_property_error_inline);
-        self.placeholder.with_value(context.clone(), || {
-            format_labeled(&mut wrapper, &self.template, &self.labels)
-        })
+        format_labeled(&mut wrapper, &template, &self.labels)
     }
 
     /// Renders template into buffer ignoring any color labels.
