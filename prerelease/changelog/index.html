@@ -9664,6 +9664,11 @@ and this project adheres to
   files are listed instead.</p>
 </li>
 <li>
+<p><code>jj git clone</code> now strips trailing slashes before removing the <code>.git</code> suffix
+  when deriving the default destination directory, so URLs like
+  <code>https://github.com/user/repo.git/</code> clone into <code>repo</code> instead of <code>repo.git</code>.</p>
+</li>
+<li>
 <p>Initializing a workspace from, or importing <code>HEAD</code> in, a Git repository that
   uses an unsupported reference storage backend such as <code>reftable</code> now fails
   with an error instead of leaving an incomplete <code>.jj</code> directory or treating
