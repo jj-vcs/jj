@@ -1418,7 +1418,12 @@ impl Backend for GitBackend {
             if let Some(sign) = &mut sign_with {
                 // we don't use gix pool, but at least use their heuristic
                 let mut data = Vec::with_capacity(512);
-                commit.write_to(&mut data).unwrap();
+                commit
+                    .write_to(&mut data)
+                    .map_err(|err| BackendError::WriteObject {
+                        object_type: "commit",
+                        source: Box::new(err),
+                    })?;
 
                 let sig = sign(&data).map_err(|err| BackendError::WriteObject {
                     object_type: "commit",
@@ -2669,6 +2674,42 @@ mod tests {
 
         initial
         ");
+        Ok(())
+    }
+
+    #[test]
+    fn write_signed_commit_with_invalid_signature_name() -> TestResult {
+        let settings = backend_settings();
+        let temp_dir = new_temp_dir();
+        let backend = GitBackend::init_internal(&settings, temp_dir.path(), gix::hash::Kind::Sha1)?;
+
+        // gix rejects '<', '>' and '\n' in the author/committer name or email
+        // while serializing the commit to sign.
+        let mut signature = create_signature();
+        signature.name = "Someone <invalid>".to_string();
+        let commit = Commit {
+            parents: vec![backend.root_commit_id().clone()],
+            predecessors: vec![],
+            root_tree: Merge::resolved(backend.empty_tree_id().clone()),
+            conflict_labels: Merge::resolved(String::new()),
+            change_id: ChangeId::new(vec![42; 16]),
+            description: "initial".to_string(),
+            author: signature.clone(),
+            committer: signature,
+            secure_sig: None,
+        };
+
+        let mut signer = |_: &_| Ok(b"test sig".to_vec());
+        let result = backend
+            .write_commit(commit, Some(&mut signer as &mut SigningFn))
+            .block_on();
+        assert_matches!(
+            result,
+            Err(BackendError::WriteObject {
+                object_type: "commit",
+                ..
+            })
+        );
         Ok(())
     }
 
