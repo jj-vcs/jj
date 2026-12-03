@@ -776,11 +776,7 @@ where
 {
     /// Creates new symbol table containing the builtin functions and methods.
     pub fn builtin() -> Self {
-        let mut table = Self {
-            functions: HashMap::new(),
-            methods: HashMap::new(),
-            value_list_methods: HashMap::new(),
-        };
+        let mut table = Self::empty();
         register_symbols(&mut table);
         table
     }
