@@ -3896,6 +3896,85 @@ fn get_index_state(workspace_root: &Path) -> String {
 }
 
 #[test]
+fn test_reset_head_updates_intent_to_add_mode() -> TestResult {
+    let test_workspace = TestWorkspace::init_colocated_git();
+    let repo = &test_workspace.repo;
+    let workspace_root = test_workspace.workspace.workspace_root();
+
+    let mut tx = repo.start_transaction();
+    let parent = tx
+        .repo_mut()
+        .new_commit(
+            vec![repo.store().root_commit_id().clone()],
+            repo.store().empty_merged_tree(),
+        )
+        .write_unwrap();
+    let tree0 = testutils::create_tree_with(repo, |builder| {
+        builder.file(repo_path("x"), "hi\n").executable(false);
+    });
+    let tree1 = testutils::create_tree_with(repo, |builder| {
+        builder.file(repo_path("x"), "hi\n").executable(true);
+    });
+    let wc0 = tx
+        .repo_mut()
+        .new_commit(vec![parent.id().clone()], tree0)
+        .write_unwrap();
+    reset_head(tx.repo_mut(), &test_workspace.workspace, &wc0)?;
+    insta::assert_snapshot!(get_index_state(workspace_root), @"Unconflicted x Mode(FILE)");
+
+    // chmod of the intent-to-add file in the working-copy commit should be
+    // reflected in the Git index even though the index isn't rebuilt.
+    let wc1 = tx
+        .repo_mut()
+        .rewrite_commit(&wc0)
+        .block_on()
+        .set_tree(tree1)
+        .write_unwrap();
+    reset_head_from(tx.repo_mut(), &test_workspace.workspace, (Some(&wc0), &wc1))?;
+    insta::assert_snapshot!(get_index_state(workspace_root), @"Unconflicted x Mode(FILE | FILE_EXECUTABLE)");
+    Ok(())
+}
+
+#[test]
+fn test_reset_head_keeps_non_intent_to_add_mode() -> TestResult {
+    let test_workspace = TestWorkspace::init_colocated_git();
+    let repo = &test_workspace.repo;
+    let workspace_root = test_workspace.workspace.workspace_root();
+
+    let mut tx = repo.start_transaction();
+    // A parent commit that tracks "x" so that the index entry of the working
+    // copy isn't an intent-to-add placeholder.
+    let parent_tree = testutils::create_tree_with(repo, |builder| {
+        builder.file(repo_path("x"), "hi\n").executable(false);
+    });
+    let parent = tx
+        .repo_mut()
+        .new_commit(vec![repo.store().root_commit_id().clone()], parent_tree)
+        .write_unwrap();
+    let wc0 = tx
+        .repo_mut()
+        .new_commit(vec![parent.id().clone()], parent.tree())
+        .write_unwrap();
+    let tree1 = testutils::create_tree_with(repo, |builder| {
+        builder.file(repo_path("x"), "hi\n").executable(true);
+    });
+    reset_head(tx.repo_mut(), &test_workspace.workspace, &wc0)?;
+    insta::assert_snapshot!(get_index_state(workspace_root), @"Unconflicted x Mode(FILE)");
+
+    // Executable-bit changes of entries the user may have modified in the
+    // Git index are left untouched by the incremental update.
+    let wc1 = tx
+        .repo_mut()
+        .rewrite_commit(&wc0)
+        .block_on()
+        .set_tree(tree1)
+        .write_unwrap();
+    reset_head_from(tx.repo_mut(), &test_workspace.workspace, (Some(&wc0), &wc1))?;
+    insta::assert_snapshot!(get_index_state(workspace_root), @"Unconflicted x Mode(FILE)");
+    Ok(())
+}
+
+#[test]
 fn test_reset_head_with_index() -> TestResult {
     let test_workspace = TestWorkspace::init_colocated_git();
     let repo = &test_workspace.repo;

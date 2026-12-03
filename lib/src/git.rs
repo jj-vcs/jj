@@ -2477,6 +2477,7 @@ async fn update_intent_to_add_impl(
     let mut diff_stream = old_tree.diff(new_tree, &EverythingMatcher);
     let mut added_paths = vec![];
     let mut removed_paths = HashSet::new();
+    let mut mode_changed_paths = vec![];
     while let Some(TreeDiffEntry { path, values }) = diff_stream.next().await {
         let values = values?;
         if values.before.is_absent() {
@@ -2499,11 +2500,52 @@ async fn update_intent_to_add_impl(
             }
         } else if values.after.is_absent() {
             removed_paths.insert(BString::from(path.into_internal_string()));
+        } else if let (Some(before), Some(after)) =
+            (values.before.as_normal(), values.after.as_normal())
+            && let (
+                TreeValue::File {
+                    executable: before_executable,
+                    ..
+                },
+                TreeValue::File {
+                    executable: after_executable,
+                    ..
+                },
+            ) = (before, after)
+            && before_executable != after_executable
+        {
+            mode_changed_paths.push((
+                BString::from(path.into_internal_string()),
+                *after_executable,
+            ));
         }
     }
 
-    if added_paths.is_empty() && removed_paths.is_empty() {
+    if added_paths.is_empty() && removed_paths.is_empty() && mode_changed_paths.is_empty() {
         return Ok(());
+    }
+
+    if !mode_changed_paths.is_empty() {
+        for (path, executable) in mode_changed_paths {
+            // Update the mode of an existing intent-to-add entry. jj doesn't
+            // maintain a copy of the Git index, so entries the user may have
+            // modified (including conflicted ones) are left untouched; the
+            // mode would be corrected by the next full index reset.
+            if let Ok(entry_index) = index.entry_index_by_path(BStr::new(&path)) {
+                let entry = &mut index.entries_mut()[entry_index];
+                if entry.stage() == gix::index::entry::Stage::Unconflicted
+                    && entry
+                        .flags
+                        .contains(gix::index::entry::Flags::INTENT_TO_ADD)
+                {
+                    entry.mode = if executable {
+                        gix::index::entry::Mode::FILE_EXECUTABLE
+                    } else {
+                        gix::index::entry::Mode::FILE
+                    };
+                }
+            }
+        }
     }
 
     if !added_paths.is_empty() {
