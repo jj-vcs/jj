@@ -258,7 +258,7 @@ jobs:
           # and all other workflows that install uv
           version: "0.8.13"
       - name: Test the changelog tool
-        run: uv run python changelog/test_changelog.py
+        run: uv run python tools/test_changelog.py
       - name: Check changelog notes and CHANGELOG.md
         run: uv run changelog check
 

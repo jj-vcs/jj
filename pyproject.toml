@@ -2,7 +2,7 @@
 # documentation. `uv` will install these in a virtual environment.
 #
 # The project itself provides the `changelog` command (`uv run changelog`),
-# implemented in changelog/changelog.py.
+# implemented in tools/changelog.py.
 
 [project]
 name = "jj-docs"
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-changelog = "changelog.changelog:main"
+changelog = "tools.changelog:main"
 
 [build-system]
 # uv uses the build backend bundled with it, without downloading `uv_build`,
@@ -26,7 +26,7 @@ requires = ["uv_build>=0.8.13,<0.13"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "changelog"
+module-name = "tools"
 module-root = ""
 
 [dependency-groups]
