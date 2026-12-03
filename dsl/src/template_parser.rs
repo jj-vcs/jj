@@ -483,10 +483,13 @@ impl<'i> FoldableExpression<'i> for ExpressionKind<'i> {
                 Ok(Self::MethodCall(method))
             }
             Self::Lambda(lambda) => {
+                // Fold the lambda body with its formal parameters shadowing
+                // outer aliases.
+                let body = folder.fold_scoped_expression(lambda.body, &lambda.params)?;
                 let lambda = Box::new(LambdaNode {
                     params: lambda.params,
                     params_span: lambda.params_span,
-                    body: folder.fold_expression(lambda.body)?,
+                    body,
                 });
                 Ok(Self::Lambda(lambda))
             }
@@ -1831,12 +1834,63 @@ mod tests {
             with_aliases([("A", "a")]).parse_normalized("|| A"),
             parse_normalized("|| a"),
         );
-        // No matter if 'A' is a formal parameter. Alias substitution isn't scoped.
-        // If we don't like this behavior, maybe we can turn off alias substitution
-        // for lambda parameters.
+        // Formal parameter should precede the symbol alias, but should not leak
+        // into nested alias expansions.
         assert_eq!(
             with_aliases([("A", "a ++ b")]).parse_normalized("|A| A"),
-            parse_normalized("|A| (a ++ b)"),
+            parse_normalized("|A| A"),
+        );
+        // Inner `|B|` shadows the alias `B` in its body only.
+        assert_eq!(
+            with_aliases([("A", "a"), ("B", "b")]).parse_normalized("|A| A ++ (|B| A ++ B) ++ B"),
+            parse_normalized("|A| A ++ (|B| A ++ B) ++ b"),
+        );
+        // Exiting the inner `|A|` keeps the outer `|A|` shadowed; exiting the
+        // outer `|A|` restores alias `A`.
+        assert_eq!(
+            with_aliases([("A", "a")]).parse_normalized("(|A| (|A| A) ++ A) ++ A"),
+            parse_normalized("(|A| (|A| A) ++ A) ++ a"),
+        );
+        assert_eq!(
+            with_aliases([("A", "x ++ a")]).parse_normalized("|x| x ++ A"),
+            parse_normalized("|x| x ++ (x ++ a)"),
+        );
+        // `|x|` shadows `x` in the lambda body, but does not leak into `A`'s
+        // definition. Therefore the `x` in `A` gets substituted to the global
+        // alias.
+        assert_eq!(
+            with_aliases([("A", "x ++ a"), ("x", "b")]).parse_normalized("|x| x ++ A"),
+            // -> |x| x ++ (x ++ a)
+            // -> |x| x ++ (b ++ a)
+            parse_normalized("|x| x ++ (b ++ a)"),
+        );
+        assert_eq!(
+            with_aliases([("A", "'a'")]).parse_normalized("|A| exact:A"),
+            parse_normalized("|A| exact:A"),
+        );
+        assert_eq!(
+            with_aliases([("self", "a")]).parse_normalized("|self| self"),
+            parse_normalized("|self| self"),
+        );
+
+        // Self-referential symbol alias is shadowed directly inside its own
+        // lambda, but not across nested alias expansions.
+        assert_eq!(
+            with_aliases([("A", "|A| A")]).parse_normalized("A"),
+            parse_normalized("|A| A"),
+        );
+        // A
+        // -> |A| B
+        // -> |A| A
+        // The `A` inside the lambda is not shadowed since it came from the
+        // nested definition of `B`. Therefore it tries to be substituted again,
+        // which results in a recursive error.
+        assert_eq!(
+            with_aliases([("A", "|A| B"), ("B", "A")])
+                .parse("A")
+                .unwrap_err()
+                .kind,
+            TemplateParseErrorKind::InAliasExpansion("A".to_owned()),
         );
 
         // Map entries should be expanded.
@@ -1901,11 +1955,36 @@ mod tests {
             parse_normalized("a")
         );
 
-        // Formal parameter shouldn't be substituted by alias parameter, but
-        // the expression should be substituted.
+        // Formal parameter shouldn't be substituted by alias parameter, and
+        // outer formal parameter shouldn't leak into expanded pattern alias.
         assert_eq!(
             with_aliases([("P:x", "|x| x")]).parse_normalized("P:a"),
-            parse_normalized("|x| a"),
+            parse_normalized("|x| x"),
+        );
+        // The lambda `x` shadows the pattern's `P:x` parameter.
+        assert_eq!(
+            with_aliases([("P:x", "|x, y| x ++ y")]).parse_normalized("P:a"),
+            parse_normalized("|x, y| x ++ y"),
+        );
+        assert_eq!(
+            with_aliases([("P:x", "|y| x ++ y")]).parse_normalized("P:a"),
+            parse_normalized("|y| a ++ y"),
+        );
+        // The lambda `x` shadows the pattern's `P:x` parameter inside the
+        // lambda body, while `x` outside the lambda still resolves to the `P:x`
+        // parameter.
+        assert_eq!(
+            with_aliases([("P:x", "(|x| x) ++ x")]).parse_normalized("P:a"),
+            parse_normalized("(|x| x) ++ a"),
+        );
+        // `|y|` shadows `y` in the lambda body, but does not leak into `P`'s
+        // definition. Therefore the `y` in `P` gets substituted to the global
+        // alias.
+        assert_eq!(
+            with_aliases([("P:x", "x ++ y"), ("y", "b")]).parse_normalized("|y| y ++ P:a"),
+            // -> |y| y ++ (a ++ y)
+            // -> |y| y ++ (a ++ b)
+            parse_normalized("|y| y ++ (a ++ b)"),
         );
 
         // Infinite recursion, where the top-level error isn't of RecursiveAlias kind.
@@ -1979,11 +2058,74 @@ mod tests {
             parse_normalized("x.F()"),
         );
 
-        // Formal parameter shouldn't be substituted by alias parameter, but
-        // the expression should be substituted.
+        // Formal parameter shouldn't be substituted by alias parameter, and
+        // outer formal parameter shouldn't leak into expanded function alias.
         assert_eq!(
             with_aliases([("F(x)", "|x| x")]).parse_normalized("F(a ++ b)"),
+            parse_normalized("|x| x"),
+        );
+        // The lambda `x` shadows the function alias parameter.
+        assert_eq!(
+            with_aliases([("F(x, y)", "|x| x ++ y")]).parse_normalized("F(a ++ b, c)"),
+            parse_normalized("|x| x ++ c"),
+        );
+        assert_eq!(
+            with_aliases([("F(x)", "(|x| x) ++ x")]).parse_normalized("F(a ++ b)"),
+            parse_normalized("(|x| x) ++ (a ++ b)"),
+        );
+        // The lambda `x` shadows the function alias' `x` parameter inside the
+        // lambda bodies, while `x` outside still resolves to the function
+        // parameter.
+        assert_eq!(
+            with_aliases([("F(x)", "(|x| (|x| x) ++ x) ++ x")]).parse_normalized("F(a ++ b)"),
+            parse_normalized("(|x| (|x| x) ++ x) ++ (a ++ b)"),
+        );
+        // `|y|` shadows `y` in the lambda body, but does not leak into `F(x)`'s
+        // definition. Therefore the `y` in `F(x)` gets substituted to the
+        // global alias.
+        assert_eq!(
+            with_aliases([("F(x)", "x ++ y"), ("y", "b")]).parse_normalized("|y| y ++ F(a)"),
+            // -> |y| y ++ (a ++ y)
+            // -> |y| y ++ (a ++ b)
+            parse_normalized("|y| y ++ (a ++ b)"),
+        );
+        // `|x|` shadows `x` in the lambda body, but it isn't used. `F(x)` is
+        // called with `x` set to `a`. The nested alias `A` expands to use `x`,
+        // which is no longer shadowed from the lambda nor `F` and thus expands
+        // to the global alias.
+        assert_eq!(
+            with_aliases([("F(x)", "x ++ A"), ("A", "x"), ("x", "b")]).parse_normalized("|x| F(a)"),
+            // -> |x| (a ++ A)
+            // -> |x| (a ++ x)
+            // -> |x| (a ++ b)
             parse_normalized("|x| (a ++ b)"),
+        );
+        // The function alias `x` argument is shadowed by the lambda parameter
+        // and resolves in caller scope.
+        assert_eq!(
+            with_aliases([("F(x)", "x ++ a"), ("x", "b")]).parse_normalized("|x| F(x)"),
+            parse_normalized("|x| (x ++ a)"),
+        );
+        assert_eq!(
+            with_aliases([("F(fn)", "words.map(fn)"), ("x", "b")]).parse_normalized("F(|x| x)"),
+            parse_normalized("words.map(|x| x)"),
+        );
+        assert_eq!(
+            with_aliases([
+                ("F(x)", "(|y| x ++ G(y)) ++ x"),
+                ("G(z)", "y ++ z ++ x"),
+                ("x", "gx"),
+                ("y", "gy"),
+            ])
+            .parse_normalized("F(a)"),
+            // -> (|y| a ++ G(y)) ++ a
+            // `|y|` shadows `y` in the lambda body, so `G(z)` is called with
+            // `z = y` (the shadowed lambda parameter). Inside `G`'s body,
+            // neither `|y|` nor `F`'s `x` leaks in, so `G`'s own `y` and `x`
+            // expand to the global aliases, while `z` substitutes to the
+            // caller's `y`.
+            // -> (|y| a ++ (gy ++ y ++ gx)) ++ a
+            parse_normalized("(|y| a ++ (gy ++ y ++ gx)) ++ a"),
         );
 
         // Invalid number of arguments.
