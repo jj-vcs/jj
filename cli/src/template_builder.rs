@@ -30,6 +30,7 @@ use jj_lib::backend::Timestamp;
 use jj_lib::config::ConfigGetResultExt as _;
 use jj_lib::config::ConfigNamePathBuf;
 use jj_lib::content_hash::blake2b_hash;
+use jj_lib::dsl_util::AliasId;
 use jj_lib::file_util;
 use jj_lib::hex_util;
 use jj_lib::op_store::TimestampRange;
@@ -1289,14 +1290,84 @@ fn collect_maybe_legacy<V, L>(
 }
 
 /// Environment (locals and self) in a stack frame.
+#[derive(Clone)]
 pub struct BuildContext<'a, 'i> {
-    /// Map of functions to create `Expression`.
+    /// Map of functions to create `Expression` in the current scope.
     local_variables: HashMap<&'i str, &'i dyn Fn() -> Expression<'a>>,
+    /// Stack of `local_variables` from enclosing alias call sites. This ensures
+    /// that variables from outer scopes do not leak into nested expansions, and
+    /// caller scopes can be restored when evaluating the alias parameters.
+    caller_locals: Vec<HashMap<&'i str, &'i dyn Fn() -> Expression<'a>>>,
     /// Function to create a `self` property.
     ///
     /// This could be `local_variables["self"]`, but keyword lookup shouldn't be
     /// overridden by a user-defined `self` variable.
     self_variable: &'i dyn Fn() -> TemplatePropertyKind<'a>,
+}
+
+impl<'a, 'i> BuildContext<'a, 'i> {
+    fn enter_alias(&mut self) {
+        // Save the current `local_variables` to the caller stack and clear it
+        // for the alias body so caller locals do not leak into the alias.
+        let prev = std::mem::take(&mut self.local_variables);
+        self.caller_locals.push(prev);
+    }
+
+    fn enter_parameter(&mut self) {
+        // Restore the caller's scope for parameter substitution, discarding any
+        // locals introduced inside the alias body.
+        self.local_variables = self
+            .caller_locals
+            .pop()
+            // If `caller_locals` is empty, then an alias wasn't entered, so
+            // where did this parameter come from?
+            .expect("alias parameter should only occur inside an alias");
+    }
+
+    fn has_outer_local(&self, name: &str) -> bool {
+        self.caller_locals
+            .iter()
+            .any(|locals| locals.contains_key(name))
+    }
+}
+
+/// Unwraps `AliasExpanded` nodes while updating `build_ctx` for alias and
+/// parameter boundaries.
+///
+/// Use this instead of `template_parser::catch_aliases` whenever the closure
+/// builds expressions with `build_ctx` so that local variable scoping rules are
+/// maintained.
+fn catch_aliases_with_ctx<'a, 'b, 'c, 'i, T>(
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, 'b>,
+    node: &'c ExpressionNode<'i>,
+    f: impl FnOnce(
+        &mut TemplateDiagnostics,
+        &BuildContext<'a, 'b>,
+        &'c ExpressionNode<'i>,
+    ) -> TemplateParseResult<T>,
+) -> TemplateParseResult<T> {
+    if !matches!(node.kind, ExpressionKind::AliasExpanded(..)) {
+        return f(diagnostics, build_ctx, node);
+    }
+    let mut inner_build_ctx = build_ctx.clone();
+    let mut cur = node;
+    while let ExpressionKind::AliasExpanded(id, subst) = &cur.kind {
+        match id {
+            AliasId::Symbol(_) | AliasId::Pattern(..) | AliasId::Function(..) => {
+                inner_build_ctx.enter_alias();
+            }
+            AliasId::Parameter(_) => {
+                inner_build_ctx.enter_parameter();
+            }
+        }
+        cur = subst;
+    }
+    // Pass the original `node` so diagnostics are attached to the full alias
+    // expansion.
+    template_parser::catch_aliases(diagnostics, node, |diagnostics, inner_node| {
+        f(diagnostics, &inner_build_ctx, inner_node)
+    })
 }
 
 fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
@@ -2562,8 +2633,11 @@ where
 {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
-    let item_predicate =
-        template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
+    let item_predicate = catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        lambda_node,
+        |diagnostics, build_ctx, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
@@ -2571,7 +2645,8 @@ where
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
                 |build_ctx, body| expect_boolean_expression(language, diagnostics, build_ctx, body),
             )
-        })?;
+        },
+    )?;
     let out_property = self_property.and_then(move |items| {
         items
             .into_iter()
@@ -2604,8 +2679,11 @@ where
 {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
-    let mapped_item =
-        template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
+    let mapped_item = catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        lambda_node,
+        |diagnostics, build_ctx, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
@@ -2615,7 +2693,8 @@ where
                     expect_value_wrapper_expression(language, diagnostics, build_ctx, body)
                 },
             )
-        })?;
+        },
+    )?;
     match mapped_item {
         MaybeLegacy::Value(mapped_value) => {
             let list = TemplateValueList::empty(mapped_value.ty_spec.into());
@@ -2665,8 +2744,11 @@ where
 {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
-    let item_predicate =
-        template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
+    let item_predicate = catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        lambda_node,
+        |diagnostics, build_ctx, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
@@ -2674,7 +2756,8 @@ where
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
                 |build_ctx, body| expect_boolean_expression(language, diagnostics, build_ctx, body),
             )
-        })?;
+        },
+    )?;
 
     let out_property = self_property.and_then(move |items| {
         items
@@ -2702,8 +2785,11 @@ where
 {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
-    let item_predicate =
-        template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
+    let item_predicate = catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        lambda_node,
+        |diagnostics, build_ctx, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
@@ -2711,7 +2797,8 @@ where
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
                 |build_ctx, body| expect_boolean_expression(language, diagnostics, build_ctx, body),
             )
-        })?;
+        },
+    )?;
 
     let out_property = self_property.and_then(move |items| {
         items
@@ -2740,6 +2827,7 @@ fn build_lambda_expression<'a, 'i, T>(
     local_variables.extend(iter::zip(&lambda.params, arg_fns));
     let inner_build_ctx = BuildContext {
         local_variables,
+        caller_locals: build_ctx.caller_locals.clone(),
         self_variable: build_ctx.self_variable,
     };
     build_body(&inner_build_ctx, &lambda.body)
@@ -2902,10 +2990,11 @@ where
         let regex = pattern.to_regex();
 
         let captures_placeholder = PropertyPlaceholder::new();
-        let replacement_template = template_parser::catch_aliases(
+        let replacement_template = catch_aliases_with_ctx(
             diagnostics,
+            build_ctx,
             replacement_lambda_node,
-            |diagnostics, node| {
+            |diagnostics, build_ctx, node| {
                 let lambda = template_parser::expect_lambda(node)?;
                 build_lambda_expression(
                     build_ctx,
@@ -3054,13 +3143,17 @@ where
             .iter()
             .map(|f| f as &dyn Fn() -> Expression<'a>)
             .collect_vec();
-        let body =
-            template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
+        let body = catch_aliases_with_ctx(
+            diagnostics,
+            build_ctx,
+            lambda_node,
+            |diagnostics, build_ctx, node| {
                 let lambda = template_parser::expect_lambda(node)?;
                 build_lambda_expression(build_ctx, lambda, &arg_fns, |build_ctx, body| {
                     expect_value_wrapper_expression(language, diagnostics, build_ctx, body)
                 })
-            })?;
+            },
+        )?;
         match body {
             MaybeLegacy::Value(body) => Ok(TemplatePropertyKind::Value(body)),
             MaybeLegacy::Legacy(body) => {
@@ -3279,94 +3372,121 @@ pub fn build_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<Expression<'a>> {
-    template_parser::catch_aliases(diagnostics, node, |diagnostics, node| match &node.kind {
-        ExpressionKind::Identifier(name) => {
-            if let Some(make) = build_ctx.local_variables.get(name) {
-                Ok(make())
-            } else if *name == "self" {
-                // "self" is a special variable, so don't label it
-                let make = build_ctx.self_variable;
-                Ok(Expression::unlabeled(make()))
-            } else {
-                let property = build_keyword(language, diagnostics, build_ctx, name, node.span)
-                    .map_err(|err| {
-                        err.extend_keyword_candidates(itertools::chain(
-                            build_ctx.local_variables.keys().copied(),
-                            ["self"],
-                        ))
-                    })?;
-                Ok(Expression::with_label(property, *name))
+    catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        node,
+        |diagnostics, build_ctx, node| {
+            match &node.kind {
+                ExpressionKind::Identifier(name) => {
+                    if let Some(make) = build_ctx.local_variables.get(name) {
+                        Ok(make())
+                    } else if *name == "self" {
+                        // "self" is a special variable, so don't label it.
+                        let make = build_ctx.self_variable;
+                        Ok(Expression::unlabeled(make()))
+                    } else {
+                        let property =
+                            build_keyword(language, diagnostics, build_ctx, name, node.span)
+                                .map_err(|err| {
+                                    if matches!(
+                                        err.kind(),
+                                        TemplateParseErrorKind::NoSuchKeyword { .. }
+                                    ) && build_ctx.has_outer_local(name)
+                                    {
+                                        TemplateParseError::expression(
+                                            format!(
+                                                "Keyword `{name}` doesn't exist (cannot reference \
+                                                 outer lambda parameter `{name}` inside alias)"
+                                            ),
+                                            node.span,
+                                        )
+                                    } else {
+                                        err.extend_keyword_candidates(itertools::chain(
+                                            build_ctx.local_variables.keys().copied(),
+                                            ["self"],
+                                        ))
+                                    }
+                                })?;
+                        Ok(Expression::with_label(property, *name))
+                    }
+                }
+                ExpressionKind::Boolean(value) => {
+                    let property = Literal(*value).into_dyn_wrapped();
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::Integer(value) => {
+                    let property = Literal(*value).into_dyn_wrapped();
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::String(value) => {
+                    let property = Literal(value.clone()).into_dyn_wrapped();
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::Pattern(_) => Err(TemplateParseError::expression(
+                    "String patterns may not be used as expression values",
+                    node.span,
+                )),
+                ExpressionKind::Unary(op, arg_node) => {
+                    let property =
+                        build_unary_operation(language, diagnostics, build_ctx, *op, arg_node)?;
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::Binary(op, lhs_node, rhs_node) => {
+                    let property = build_binary_operation(
+                        language,
+                        diagnostics,
+                        build_ctx,
+                        *op,
+                        lhs_node,
+                        rhs_node,
+                        node.span,
+                    )?;
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::Concat(nodes) => {
+                    let templates = nodes
+                        .iter()
+                        .map(|node| {
+                            expect_template_expression(language, diagnostics, build_ctx, node)
+                        })
+                        .try_collect()?;
+                    let property =
+                        TemplatePropertyKind::wrap_template(Box::new(ConcatTemplate(templates)));
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::FunctionCall(function) => {
+                    let table = language.symbol_table();
+                    let property =
+                        table.build_function(language, diagnostics, build_ctx, function)?;
+                    Ok(Expression::unlabeled(property))
+                }
+                ExpressionKind::MethodCall(method) => {
+                    let table = language.symbol_table();
+                    let mut expression =
+                        build_expression(language, diagnostics, build_ctx, &method.object)?;
+                    expression.property = table.build_method(
+                        language,
+                        diagnostics,
+                        build_ctx,
+                        expression.property,
+                        &method.function,
+                    )?;
+                    expression.labels.push(method.function.name.to_owned());
+                    Ok(expression)
+                }
+                ExpressionKind::Lambda(_) => Err(TemplateParseError::expression(
+                    "Lambda cannot be defined here",
+                    node.span,
+                )),
+                ExpressionKind::Map(_) => Err(TemplateParseError::expression(
+                    "Map cannot be defined here",
+                    node.span,
+                )),
+                ExpressionKind::AliasExpanded(..) => unreachable!(),
             }
-        }
-        ExpressionKind::Boolean(value) => {
-            let property = Literal(*value).into_dyn_wrapped();
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::Integer(value) => {
-            let property = Literal(*value).into_dyn_wrapped();
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::String(value) => {
-            let property = Literal(value.clone()).into_dyn_wrapped();
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::Pattern(_) => Err(TemplateParseError::expression(
-            "String patterns may not be used as expression values",
-            node.span,
-        )),
-        ExpressionKind::Unary(op, arg_node) => {
-            let property = build_unary_operation(language, diagnostics, build_ctx, *op, arg_node)?;
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::Binary(op, lhs_node, rhs_node) => {
-            let property = build_binary_operation(
-                language,
-                diagnostics,
-                build_ctx,
-                *op,
-                lhs_node,
-                rhs_node,
-                node.span,
-            )?;
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::Concat(nodes) => {
-            let templates = nodes
-                .iter()
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .try_collect()?;
-            let property = TemplatePropertyKind::wrap_template(Box::new(ConcatTemplate(templates)));
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::FunctionCall(function) => {
-            let table = language.symbol_table();
-            let property = table.build_function(language, diagnostics, build_ctx, function)?;
-            Ok(Expression::unlabeled(property))
-        }
-        ExpressionKind::MethodCall(method) => {
-            let table = language.symbol_table();
-            let mut expression =
-                build_expression(language, diagnostics, build_ctx, &method.object)?;
-            expression.property = table.build_method(
-                language,
-                diagnostics,
-                build_ctx,
-                expression.property,
-                &method.function,
-            )?;
-            expression.labels.push(method.function.name.to_owned());
-            Ok(expression)
-        }
-        ExpressionKind::Lambda(_) => Err(TemplateParseError::expression(
-            "Lambda cannot be defined here",
-            node.span,
-        )),
-        ExpressionKind::Map(_) => Err(TemplateParseError::expression(
-            "Map cannot be defined here",
-            node.span,
-        )),
-        ExpressionKind::AliasExpanded(..) => unreachable!(),
-    })
+        },
+    )
 }
 
 /// Builds template evaluation tree from AST nodes, with fresh build context.
@@ -3382,6 +3502,7 @@ where
     let self_placeholder = PropertyPlaceholder::new();
     let build_ctx = BuildContext {
         local_variables: HashMap::new(),
+        caller_locals: Vec::new(),
         self_variable: &|| self_placeholder.clone().into_dyn_wrapped(),
     };
     let template = expect_template_expression(language, diagnostics, &build_ctx, node)?;
@@ -3525,30 +3646,43 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedSerializeProperty<'a>> {
-    template_parser::catch_aliases(diagnostics, node, |diagnostics, node| match &node.kind {
-        ExpressionKind::Map(entries) => {
-            let entries = entries
-                .iter()
-                .map(|(key_node, value_node)| -> TemplateParseResult<_> {
-                    let key =
-                        expect_serialize_expression(language, diagnostics, build_ctx, key_node)?;
-                    let value =
-                        expect_serialize_expression(language, diagnostics, build_ctx, value_node)?;
-                    Ok((key, value))
-                })
-                .try_collect()?;
-            Ok(SerializeMapProperty::new(entries).into_serialize())
-        }
-        _ => {
-            let expression = build_expression(language, diagnostics, build_ctx, node)?;
-            let actual_type = expression.type_name(language.type_registry());
-            expression
-                .try_into_serialize(language.type_registry())
-                .ok_or_else(|| {
-                    TemplateParseError::expected_type("Serialize", actual_type, node.span)
-                })
-        }
-    })
+    catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        node,
+        |diagnostics, build_ctx, node| match &node.kind {
+            ExpressionKind::Map(entries) => {
+                let entries = entries
+                    .iter()
+                    .map(|(key_node, value_node)| -> TemplateParseResult<_> {
+                        let key = expect_serialize_expression(
+                            language,
+                            diagnostics,
+                            build_ctx,
+                            key_node,
+                        )?;
+                        let value = expect_serialize_expression(
+                            language,
+                            diagnostics,
+                            build_ctx,
+                            value_node,
+                        )?;
+                        Ok((key, value))
+                    })
+                    .try_collect()?;
+                Ok(SerializeMapProperty::new(entries).into_serialize())
+            }
+            _ => {
+                let expression = build_expression(language, diagnostics, build_ctx, node)?;
+                let actual_type = expression.type_name(language.type_registry());
+                expression
+                    .try_into_serialize(language.type_registry())
+                    .ok_or_else(|| {
+                        TemplateParseError::expected_type("Serialize", actual_type, node.span)
+                    })
+            }
+        },
+    )
 }
 
 pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
@@ -3573,10 +3707,15 @@ fn expect_value_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<MaybeLegacyExpression<'a>> {
-    template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
-        let expression = build_expression(language, diagnostics, build_ctx, node)?;
-        Ok(expression.into_value_wrapper())
-    })
+    catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        node,
+        |diagnostics, build_ctx, node| {
+            let expression = build_expression(language, diagnostics, build_ctx, node)?;
+            Ok(expression.into_value_wrapper())
+        },
+    )
 }
 
 fn expect_expression_of_type<'a, L: TemplateLanguage<'a> + ?Sized, T>(
@@ -3587,12 +3726,18 @@ fn expect_expression_of_type<'a, L: TemplateLanguage<'a> + ?Sized, T>(
     expected_type: &str,
     f: impl FnOnce(Expression<'a>) -> Option<T>,
 ) -> TemplateParseResult<T> {
-    template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
-        let expression = build_expression(language, diagnostics, build_ctx, node)?;
-        let actual_type = expression.type_name(language.type_registry());
-        f(expression)
-            .ok_or_else(|| TemplateParseError::expected_type(expected_type, actual_type, node.span))
-    })
+    catch_aliases_with_ctx(
+        diagnostics,
+        build_ctx,
+        node,
+        |diagnostics, build_ctx, node| {
+            let expression = build_expression(language, diagnostics, build_ctx, node)?;
+            let actual_type = expression.type_name(language.type_registry());
+            f(expression).ok_or_else(|| {
+                TemplateParseError::expected_type(expected_type, actual_type, node.span)
+            })
+        },
+    )
 }
 
 fn expect_legacy_template<'a>(
@@ -6796,8 +6941,21 @@ mod tests {
             env.render_ok("with(5, |x| add_one(x))"),
             @"6");
         insta::assert_snapshot!(
-            env.render_ok("with(5, |x| use_x)"),
-            @"10");
+            env.parse_err("with(5, |x| use_x)"),
+            @r#"
+             --> 1:13
+              |
+            1 | with(5, |x| use_x)
+              |             ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x * 2
+              | ^
+              |
+              = Keyword `x` doesn't exist (cannot reference outer lambda parameter `x` inside alias)
+            "#);
         insta::assert_snapshot!(
             env.render_ok("with(5, double_lambda)"),
             @"10");
@@ -7000,34 +7158,62 @@ mod tests {
             // -> with(11, |num| num)
             @"11");
 
-        // Template aliases act like macros and can see unaliased lambda
-        // parameters and keywords from the callsite, unless shadowed by their
-        // own parameters.
+        // Template aliases are lexically scoped and cannot see outer lambda
+        // parameters from the call site, while implicit 0-arg keywords on
+        // `self` and the alias' own parameters remain accessible.
         env.add_alias("use_x", "x");
         env.add_alias("use_x_fn(a)", "x ++ a");
         env.add_alias("use_empty", "empty");
         env.add_alias("override_x_fn(x)", "x");
         insta::assert_snapshot!(
-            env.render_ok(r#""a\nb\nc".lines().map(|x| use_x)"#),
-            // -> "a\nb\nc".lines().map(|x| x)
-            @"a b c");
+            env.parse_err(r#""a\nb\nc".lines().map(|x| use_x)"#),
+            @r#"
+             --> 1:27
+              |
+            1 | "a\nb\nc".lines().map(|x| use_x)
+              |                           ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist (cannot reference outer lambda parameter `x` inside alias)
+            "#);
         insta::assert_snapshot!(
-            env.render_ok(r#""a\nb\nc".lines().map(|x| use_x_fn("!"))"#),
-            // -> "a\nb\nc".lines().map(|x| x ++ "!")
-            @"a! b! c!");
+            env.parse_err(r#""a\nb\nc".lines().map(|x| use_x_fn("!"))"#),
+            @r#"
+             --> 1:27
+              |
+            1 | "a\nb\nc".lines().map(|x| use_x_fn("!"))
+              |                           ^-----------^
+              |
+              = In alias `use_x_fn(a)`
+             --> 1:1
+              |
+            1 | x ++ a
+              | ^
+              |
+              = Keyword `x` doesn't exist (cannot reference outer lambda parameter `x` inside alias)
+            "#);
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|empty| use_empty) ++ use_empty"#),
-            // -> "a\nb\nc".lines().map(|empty| empty) ++ empty
-            // Uses the lambda parameter inside `.map`, not the implicit 0-arg
-            // keyword.
-            @"a b ctrue");
+            // -> "a\nb\nc".lines().map(|empty2| empty) ++ empty
+            // The lambda parameter is marked as `empty2` here. It's actually
+            // called `empty`, but it doesn't leak into `use_empty`, so `empty`
+            // in the lambda body uses the implicit 0-arg keyword instead.
+            // -> "a\nb\nc".lines().map(|empty2| true) ++ true
+            @"true true truetrue");
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|x| override_x_fn("arg"))"#),
             // -> "a\nb\nc".lines().map(|x| "arg")
             @"arg arg arg");
 
-        // Function and pattern alias parameters do not leak into other called
-        // aliases, unlike lambda parameters.
+        // Function/pattern alias parameters and lambda parameters do not leak
+        // into nested aliases. Outer lambda parameters get a tailored error
+        // message, while outer function and pattern alias parameters get the
+        // regular unknown-keyword error (we do not track alias parameters).
         env.add_alias("override_then_use_x(x)", "x ++ ':' ++ use_x");
         env.add_alias("override_then_use_x_pat:x", "x ++ ':' ++ use_x");
         insta::assert_snapshot!(
@@ -7079,15 +7265,109 @@ mod tests {
               = Keyword `x` doesn't exist
             "#);
         insta::assert_snapshot!(
-            env.render_ok(r#"with("outer", |x| override_then_use_x("arg"))"#),
-            // -> with("outer", |x| "arg" ++ ':' ++ use_x)
-            // -> with("outer", |x| "arg" ++ ':' ++ x)
-            @"arg:outer");
+            env.parse_err(r#"with("outer", |x| override_then_use_x("arg"))"#),
+            @r#"
+             --> 1:19
+              |
+            1 | with("outer", |x| override_then_use_x("arg"))
+              |                   ^------------------------^
+              |
+              = In alias `override_then_use_x(x)`
+             --> 1:13
+              |
+            1 | x ++ ':' ++ use_x
+              |             ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist (cannot reference outer lambda parameter `x` inside alias)
+            "#);
         insta::assert_snapshot!(
-            env.render_ok(r#"with("outer", |x| override_then_use_x_pat:"arg")"#),
-            // -> with("outer", |x| "arg" ++ ':' ++ use_x)
-            // -> with("outer", |x| "arg" ++ ':' ++ x)
-            @"arg:outer");
+            env.parse_err(r#"with("outer", |x| override_then_use_x_pat:"arg")"#),
+            @r#"
+             --> 1:19
+              |
+            1 | with("outer", |x| override_then_use_x_pat:"arg")
+              |                   ^---------------------------^
+              |
+              = In alias `override_then_use_x_pat:x`
+             --> 1:13
+              |
+            1 | x ++ ':' ++ use_x
+              |             ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist (cannot reference outer lambda parameter `x` inside alias)
+            "#);
+
+        // Passing an alias as an argument to another alias evaluates it in the
+        // caller's scope, not the callee's internal lambda scope.
+        env.add_alias("with_x(body)", r#"with("inner", |x| body)"#);
+        insta::assert_snapshot!(
+            env.parse_err("with_x(use_x)"),
+            @r#"
+             --> 1:1
+              |
+            1 | with_x(use_x)
+              | ^-----------^
+              |
+              = In alias `with_x(body)`
+             --> 1:19
+              |
+            1 | with("inner", |x| body)
+              |                   ^--^
+              |
+              = In function parameter `body`
+             --> 1:8
+              |
+            1 | with_x(use_x)
+              |        ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist
+            "#);
+        insta::assert_snapshot!(
+            env.parse_err(r#"with("outer", |x| with_x(use_x))"#),
+            @r#"
+             --> 1:19
+              |
+            1 | with("outer", |x| with_x(use_x))
+              |                   ^-----------^
+              |
+              = In alias `with_x(body)`
+             --> 1:19
+              |
+            1 | with("inner", |x| body)
+              |                   ^--^
+              |
+              = In function parameter `body`
+             --> 1:26
+              |
+            1 | with("outer", |x| with_x(use_x))
+              |                          ^---^
+              |
+              = In alias `use_x`
+             --> 1:1
+              |
+            1 | x
+              | ^
+              |
+              = Keyword `x` doesn't exist (cannot reference outer lambda parameter `x` inside alias)
+            "#);
 
         // Alias referencing a global symbol alias inside a lambda, including
         // when an intermediate alias parameter has the same name.
@@ -7117,21 +7397,24 @@ mod tests {
             // -> "a\nb\nc".lines().map(|sym| "arg" ++ ':' ++ 'alias')
             @"arg:alias arg:alias arg:alias");
 
-        // Function aliases are unhygienic macros, so an internal lambda can
-        // capture a caller's lambda parameter or keyword. `with()` preserves
-        // outer scope.
+        // Function alias arguments preserve their caller's scope, so internal
+        // lambdas inside the alias do not capture caller variables or keywords.
         env.add_alias("append_each(list, suffix)", "list.map(|x| x ++ suffix)");
         env.add_alias(
             "tag_each(list, text)",
             r#"list.map(|empty| empty ++ ":" ++ text)"#,
         );
         env.add_alias("make_adder(n)", "|x| x + n");
+        env.add_alias("apply_adder(m)", "with(5, make_adder(m))");
         insta::assert_snapshot!(
             env.render_ok(r#"with("!", |x| append_each(words, x))"#),
-            // -> with("!", |x| words.map(|x| x ++ x))
-            // -> with("!", |x| ["foo", "bar"].map(|x| x ++ x))
-            // -> ["foo", "bar"].map(|x| x ++ x)
-            @"foofoo barbar");
+            // -> with("!", |x| words.map(|x2| x2 ++ x))
+            // The lambda parameter in `append_each` is marked as `x2` here. The
+            // caller variable comes through the alias parameter but is not
+            // captured by the inner lambda.
+            // -> with("!", |x| ["foo", "bar"].map(|x2| x2 ++ x))
+            // -> ["foo", "bar"].map(|x2| x2 ++ "!")
+            @"foo! bar!");
         insta::assert_snapshot!(
             env.render_ok(r#"with("!", |x| with(x, |suffix| words.map(|x| x ++ suffix)))"#),
             // -> with("!", |x| with(x, |suffix| ["foo", "bar"].map(|x| x ++ suffix)))
@@ -7142,17 +7425,26 @@ mod tests {
             @"foo! bar!");
         insta::assert_snapshot!(
             env.render_ok("tag_each(words, empty)"),
-            // -> words.map(|empty| empty ++ ":" ++ empty)
-            // -> ["foo", "bar"].map(|empty| empty ++ ":" ++ empty)
-            @"foo:foo bar:bar");
+            // -> words.map(|empty2| empty2 ++ ":" ++ empty)
+            // The lambda parameter in `tag_each` is marked as `empty2` here.
+            // The caller's 0-arg keyword comes through the alias parameter but
+            // is not captured by the inner lambda.
+            // -> ["foo", "bar"].map(|empty2| empty2 ++ ":" ++ true)
+            @"foo:true bar:true");
         insta::assert_snapshot!(
             env.render_ok("with(10, |x| with(5, make_adder(x)))"),
-            // -> with(10, |x| with(5, |x| x + x))
-            // The `make_adder` lambda captures the `x` variable, so the outer
-            // `x=10` binding is lost.
-            // -> with(5, |x| x + x)
-            // -> 5 + 5
-            @"10");
+            // -> with(10, |x| with(5, |x2| x2 + x))
+            // The lambda parameter in `make_adder` is marked as `x2` here. The
+            // caller variable comes through the alias parameter but is not
+            // captured by the inner lambda.
+            // -> with(5, |x2| x2 + 10)
+            // -> 5 + 10
+            @"15");
+        insta::assert_snapshot!(
+            env.render_ok("with(10, |x| apply_adder(x))"),
+            // -> with(10, |x| with(5, make_adder(x)))
+            // This is the same as above, with one more level of indirection.
+            @"15");
 
         // Parallel binding in `with()` evaluates all value expressions in the
         // outer scope.
@@ -7288,12 +7580,16 @@ mod tests {
           = Alias `indirect_rec_a` expanded recursively
         "#);
 
-        // Shadowing `self` with a lambda parameter or symbol alias affects
-        // `self` and `self.method()`, while bare keywords still use the global
-        // `self`.
+        // Shadowing `self` with a lambda parameter affects `self` and
+        // `self.method()` in the lambda body, while bare keywords and nested
+        // aliases still use the global `self`.
+        env.add_alias("use_self_empty", "self.empty()");
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|self| self.upper() ++ ":" ++ empty)"#),
             @"A:true B:true C:true");
+        insta::assert_snapshot!(env.render_ok("with(1, |self| use_self_empty)"), @"true");
+        // Shadowing `self` with a global symbol alias does not affect bare
+        // keywords.
         env.add_alias("self", "'self_alias'");
         insta::assert_snapshot!(env.render_ok(r#"self ++ ":" ++ empty"#), @"self_alias:true");
         insta::assert_snapshot!(
