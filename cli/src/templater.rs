@@ -731,12 +731,6 @@ impl<P: TemplateProperty + ?Sized> TemplatePropertyExt for P {}
 /// Adapter that wraps literal value in `TemplateProperty`.
 pub struct Literal<O>(pub O);
 
-impl<O: Template> Template for Literal<O> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        self.0.format(formatter)
-    }
-}
-
 impl<O: Clone> TemplateProperty for Literal<O> {
     type Output = O;
 

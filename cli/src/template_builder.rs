@@ -696,7 +696,7 @@ fn try_make_value_template_fn(
     fn format_list(repr: TemplateValueRepr, format_item: &ValueTemplateFn) -> Box<dyn Template> {
         let list = TemplateValueList::try_from_repr(repr).expect("list type");
         let contents = list.items.into_iter().map(format_item).collect();
-        Box::new(JoinTemplate::new(Literal(" "), contents))
+        Box::new(JoinTemplate::new(" ", contents))
     }
     fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
         match &labels[..] {
