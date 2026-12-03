@@ -191,6 +191,7 @@ impl WorkspacePool {
         clean: bool,
         sparsity: Option<Vec<RepoPathBuf>>,
         conflict_marker_style: ConflictMarkerStyle,
+        ignore_filters: HashSet<String>,
     ) -> Result<Self, RunError> {
         // The parent() call is needed to not write under `.jj/repo/`.
         let base_path = repo_path.parent().unwrap().join("run").join("default");
@@ -206,7 +207,7 @@ impl WorkspacePool {
                 eol_conversion_mode: EolConversionMode::None,
                 exec_change_setting: ExecChangeSetting::Auto,
                 fsmonitor_settings: FsmonitorSettings::None,
-                ignore_filters: HashSet::new(),
+                ignore_filters,
             },
         })
     }
@@ -857,6 +858,7 @@ pub async fn cmd_run(
         }
     };
 
+    let ignore_filters: HashSet<String> = workspace_command.settings().get("git.ignore-filters")?;
     let mut tx = workspace_command.start_transaction();
 
     let rt = {
@@ -874,6 +876,7 @@ pub async fn cmd_run(
         args.clean,
         sparsity,
         conflict_marker_style,
+        ignore_filters,
     )?);
 
     let spec = Arc::new(CommandSpec {

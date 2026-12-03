@@ -569,6 +569,14 @@
                     "enum": ["always", "never", "on-multiple"],
                     "description": "When to prompt user before pushing changes to remote",
                     "default": "never"
+                },
+                "ignore-filters": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "Names of `.gitattributes` filter attributes whose matching files should be excluded from snapshots in Git-backed repositories",
+                    "default": []
                 }
             }
         },
