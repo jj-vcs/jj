@@ -12,6 +12,7 @@ register-snapshot-trigger = false
 [git]
 abandon-unreachable-commits = true
 executable-path = "git"
+ignore-filters = []
 record-synthetic-predecessors = true
 write-change-id-header = true
 

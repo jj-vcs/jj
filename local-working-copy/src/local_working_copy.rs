@@ -100,6 +100,10 @@ use jj_local_util::file_util::new_temp_file_with_default_permissions;
 use jj_local_util::file_util::persist_temp_file;
 use jj_local_util::file_util::symlink_file;
 use jj_local_util::lock::FileLock;
+use jj_working_copy::gitattributes::DiskFileLoader;
+use jj_working_copy::gitattributes::GitAttributes;
+use jj_working_copy::gitattributes::SearchPriority;
+use jj_working_copy::gitattributes::TreeFileLoader;
 use jj_working_copy::gitignore::GitIgnoreFile;
 use jj_working_copy::working_copy::CheckoutError;
 use jj_working_copy::working_copy::CheckoutStats;
@@ -996,6 +1000,10 @@ pub struct TreeStateSettings {
     pub exec_change_setting: ExecChangeSetting,
     /// The fsmonitor (e.g. Watchman) to use, if any.
     pub fsmonitor_settings: FsmonitorSettings,
+
+    /// Names of .gitattributes filters whose matching files should be ignored
+    /// in the working copy.
+    pub ignore_filters: HashSet<String>,
 }
 
 impl TreeStateSettings {
@@ -1006,6 +1014,7 @@ impl TreeStateSettings {
             eol_conversion_mode: EolConversionMode::try_from_settings(user_settings)?,
             exec_change_setting: user_settings.get("working-copy.exec-bit-change")?,
             fsmonitor_settings: FsmonitorSettings::from_settings(user_settings)?,
+            ignore_filters: user_settings.get("git.ignore-filters")?,
         })
     }
 }
@@ -1031,6 +1040,8 @@ pub struct TreeState {
     exec_policy: ExecChangePolicy,
     fsmonitor_settings: FsmonitorSettings,
     target_eol_strategy: TargetEolStrategy,
+
+    ignore_filters: HashSet<String>,
 }
 
 /// Error when reading or writing the [`TreeState`].
@@ -1133,9 +1144,18 @@ impl TreeState {
             eol_conversion_mode,
             exec_change_setting,
             fsmonitor_settings,
+            ignore_filters: settings_ignore_filters,
         }: &TreeStateSettings,
     ) -> Self {
         let exec_policy = ExecChangePolicy::new(*exec_change_setting, &state_path);
+
+        // Only enable ignore filters when using Git.
+        let ignore_filters = if store.backend().name() == "git" {
+            settings_ignore_filters.clone()
+        } else {
+            HashSet::new()
+        };
+
         Self {
             store: store.clone(),
             working_copy_path,
@@ -1150,6 +1170,7 @@ impl TreeState {
             exec_policy,
             fsmonitor_settings: fsmonitor_settings.clone(),
             target_eol_strategy: TargetEolStrategy::new(*eol_conversion_mode),
+            ignore_filters,
         }
     }
 
@@ -1394,6 +1415,10 @@ impl TreeState {
         let (untracked_paths_tx, untracked_paths_rx) = channel();
         let (invalid_utf8_paths_tx, invalid_utf8_paths_rx) = channel();
         let (deleted_files_tx, deleted_files_rx) = channel();
+        let git_attributes = Arc::new(GitAttributes::new(
+            TreeFileLoader::new(self.tree.clone()),
+            DiskFileLoader::new(self.working_copy_path.clone()),
+        ));
 
         trace_span!("traverse filesystem").in_scope(|| -> Result<(), SnapshotError> {
             let snapshotter = FileSnapshotter {
@@ -1412,6 +1437,8 @@ impl TreeState {
                 error: OnceLock::new(),
                 progress: *progress,
                 max_new_file_size: *max_new_file_size,
+                git_attributes,
+                ignore_filters: self.ignore_filters.clone(),
             };
             let directory_to_visit = DirectoryToVisit {
                 dir: RepoPathBuf::root(),
@@ -1602,6 +1629,9 @@ struct FileSnapshotter<'a> {
     error: OnceLock<SnapshotError>,
     progress: Option<&'a SnapshotProgress<'a>>,
     max_new_file_size: u64,
+
+    git_attributes: Arc<GitAttributes>,
+    ignore_filters: HashSet<String>,
 }
 
 impl FileSnapshotter<'_> {
@@ -1674,7 +1704,7 @@ impl FileSnapshotter<'_> {
             })
             .collect::<Result<_, _>>()?;
         let present_entries = PresentDirEntries { dirs, files };
-        self.emit_deleted_files(&dir, file_states, &present_entries);
+        self.emit_deleted_files(&dir, file_states, &present_entries)?;
         Ok(())
     }
 
@@ -1843,6 +1873,16 @@ impl FileSnapshotter<'_> {
             if let Some(progress) = self.progress {
                 progress(&path);
             }
+            if self
+                .git_attributes
+                .filter_matches(&path, &self.ignore_filters, SearchPriority::Disk)
+                .block_on()?
+            {
+                // Skip gitattributes files that we want to ignore - this
+                // would result in them showing up as deleted, but we also
+                // omit them in `emit_deleted_files` to avoid that.
+                return Ok(None);
+            }
             if maybe_current_file_state.is_none()
                 && (git_ignore.matches_file(&path) && !self.force_tracking_matcher.matches(&path))
             {
@@ -1901,6 +1941,13 @@ impl FileSnapshotter<'_> {
                 continue;
             }
             if !self.matcher.matches(tracked_path) {
+                continue;
+            }
+            if self
+                .git_attributes
+                .filter_matches(tracked_path, &self.ignore_filters, SearchPriority::Disk)
+                .await?
+            {
                 continue;
             }
             let disk_path = tracked_path.to_fs_path(&self.tree_state.working_copy_path)?;
@@ -1964,7 +2011,7 @@ impl FileSnapshotter<'_> {
         dir: &RepoPath,
         file_states: FileStates<'_>,
         present_entries: &PresentDirEntries,
-    ) {
+    ) -> Result<(), SnapshotError> {
         let file_state_chunks = file_states.iter().chunk_by(|(path, _state)| {
             // Extract <name> from <dir>, <dir>/<name>, or <dir>/<name>/**.
             // (file_states may contain <dir> file on file->dir transition.)
@@ -1977,18 +2024,33 @@ impl FileSnapshotter<'_> {
                 None => (PresentDirEntryKind::File, tail),
             }
         });
-        file_state_chunks
+        for (_, chunk) in file_state_chunks
             .into_iter()
             .filter(|&((kind, name), _)| match kind {
                 PresentDirEntryKind::Dir => !present_entries.dirs.contains(name),
                 PresentDirEntryKind::File => !present_entries.files.contains(name),
             })
-            .flat_map(|(_, chunk)| chunk)
-            // Whether or not the entry exists, submodule should be ignored
-            .filter(|(_, state)| state.file_type != FileType::GitSubmodule)
-            .filter(|(path, _)| self.matcher.matches(path))
-            .try_for_each(|(path, _)| self.deleted_files_tx.send(path.to_owned()))
-            .ok();
+        {
+            for (path, state) in chunk {
+                // Whether or not the entry exists, submodule should be ignored.
+                if state.file_type == FileType::GitSubmodule {
+                    continue;
+                }
+                if self
+                    .git_attributes
+                    .filter_matches(path, &self.ignore_filters, SearchPriority::Disk)
+                    .block_on()?
+                {
+                    // Whether or not the entry exists, ignored gitattributes
+                    // files should be omitted.
+                    continue;
+                }
+                if self.matcher.matches(path) {
+                    self.deleted_files_tx.send(path.to_owned()).ok();
+                }
+            }
+        }
+        Ok(())
     }
 
     async fn get_updated_tree_value(
