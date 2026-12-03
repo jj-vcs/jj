@@ -37,7 +37,6 @@ use jj_lib::backend::BackendError;
 use jj_lib::backend::CommitId;
 use jj_lib::commit::Commit;
 use jj_lib::commit::CommitIteratorExt as _;
-use jj_lib::conflicts::ConflictMarkerStyle;
 use jj_lib::fsmonitor::FsmonitorSettings;
 use jj_lib::gitignore::GitIgnoreFile;
 use jj_lib::local_working_copy::EolConversionMode;
@@ -193,7 +192,7 @@ impl WorkspacePool {
         max_new_file_size: u64,
         clean: bool,
         sparsity: Option<Vec<RepoPathBuf>>,
-        conflict_marker_style: ConflictMarkerStyle,
+        tree_state_settings: TreeStateSettings,
     ) -> Result<Self, RunError> {
         // The parent() call is needed to not write under `.jj/repo/`.
         let base_path = repo_path.parent().unwrap().join("run").join("default");
@@ -205,13 +204,7 @@ impl WorkspacePool {
             max_new_file_size,
             clean,
             sparsity,
-            tree_state_settings: TreeStateSettings {
-                conflict_marker_style,
-                eol_conversion_mode: EolConversionMode::None,
-                exec_change_setting: ExecChangeSetting::Auto,
-                fsmonitor_settings: FsmonitorSettings::None,
-                ignore_filters: HashSet::new(),
-            },
+            tree_state_settings,
         })
     }
 
@@ -861,6 +854,7 @@ pub async fn cmd_run(
         }
     };
 
+    let ignore_filters: HashSet<String> = workspace_command.settings().get("git.ignore-filters")?;
     let mut tx = workspace_command.start_transaction();
 
     let rt = {
@@ -878,7 +872,13 @@ pub async fn cmd_run(
         max_new_file_size,
         args.clean,
         sparsity,
-        conflict_marker_style,
+        TreeStateSettings {
+            conflict_marker_style,
+            eol_conversion_mode: EolConversionMode::None,
+            exec_change_setting: ExecChangeSetting::Auto,
+            fsmonitor_settings: FsmonitorSettings::None,
+            ignore_filters,
+        },
     )?);
 
     let spec = Arc::new(CommandSpec {
