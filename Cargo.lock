@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "gen-protos"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "itertools 0.15.0",
  "prost-build",
@@ -2734,7 +2734,7 @@ dependencies = [
 
 [[package]]
 name = "jj-cli"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "ansi-to-tui",
  "anstream",
@@ -2804,7 +2804,7 @@ dependencies = [
 
 [[package]]
 name = "jj-config"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "eyre",
  "indoc",
@@ -2825,7 +2825,7 @@ dependencies = [
 
 [[package]]
 name = "jj-core"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "blake2",
@@ -2859,7 +2859,7 @@ dependencies = [
 
 [[package]]
 name = "jj-core-proc-macros"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2868,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "jj-default-index"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "blake2",
@@ -2895,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "jj-dsl"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "eyre",
  "insta",
@@ -2909,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "jj-frontend"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "jiff 1.0.3",
@@ -2920,7 +2920,7 @@ dependencies = [
 
 [[package]]
 name = "jj-git-backend"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "blake2",
@@ -2945,7 +2945,7 @@ dependencies = [
 
 [[package]]
 name = "jj-lib"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "blake2",
@@ -2997,7 +2997,7 @@ dependencies = [
 
 [[package]]
 name = "jj-local-util"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "blake2",
  "dunce",
@@ -3020,7 +3020,7 @@ dependencies = [
 
 [[package]]
 name = "jj-local-working-copy"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "bstr",
@@ -3047,7 +3047,7 @@ dependencies = [
 
 [[package]]
 name = "jj-simple-stores"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "blake2",
@@ -3068,7 +3068,7 @@ dependencies = [
 
 [[package]]
 name = "jj-working-copy"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "gix-ignore",
@@ -4920,7 +4920,7 @@ dependencies = [
 
 [[package]]
 name = "testutils"
-version = "0.47.1"
+version = "0.48.0"
 dependencies = [
  "async-trait",
  "bstr",
