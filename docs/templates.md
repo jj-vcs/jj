@@ -127,11 +127,8 @@ The following functions are defined.
   errors (such as type errors) pass through. If all arguments share the same
   type, the expression evaluates to that type. Otherwise, the returned type is
   `Any`.
-* `with(values..., |names...| body)`: Binds each value expression to its
-  respective lambda parameter, returning the lambda evaluated with the new name
-  bindings. The expressions are re-evaluated at every use of bound names, so
-  this is effectively the same as defining temporary template aliases with local
-  scoping rules.
+* `with(values..., |names...| body)`: Evaluates the value expressions and binds
+  them to the corresponding lambda parameters, then evaluates the body.
 * `coalesce(content: Template...) -> Template`: Returns the first **non-empty**
   content.
 * `concat(content: Template...) -> Template`:
