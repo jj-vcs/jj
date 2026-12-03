@@ -43,7 +43,7 @@ use crate::formatter::Formatter;
 use crate::formatter::FormatterExt as _;
 use crate::formatter::LabeledScope;
 use crate::formatter::PlainTextFormatter;
-use crate::template_builder::TemplatePropertyKind;
+use crate::template_builder::ValueProperty;
 use crate::template_value::TemplateValue;
 use crate::template_value::ToTemplateCondition;
 use crate::text_util;
@@ -735,12 +735,12 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 
     /// Converts this property into wrapped (or tagged) type.
-    fn into_dyn_wrapped<'a>(self) -> TemplatePropertyKind<'a>
+    fn into_dyn_wrapped<'a>(self) -> ValueProperty<'a>
     where
         Self: Sized + 'a,
         Self::Output: TemplateValue,
     {
-        TemplatePropertyKind::wrap_property(self)
+        ValueProperty::new(self)
     }
 }
 
