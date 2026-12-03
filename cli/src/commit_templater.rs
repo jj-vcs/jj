@@ -2676,7 +2676,7 @@ mod tests {
 
     use super::*;
     use crate::template_builder::BuildContext;
-    use crate::template_builder::TemplatePropertyKind;
+    use crate::template_builder::ValueProperty;
     use crate::templater::TemplateRenderer;
 
     // TemplateBuildFunctionFn defined for<'a>
@@ -2685,7 +2685,7 @@ mod tests {
         &mut TemplateDiagnostics,
         &BuildContext<'a, '_>,
         &FunctionCallNode,
-    ) -> TemplateParseResult<TemplatePropertyKind<'a>>;
+    ) -> TemplateParseResult<ValueProperty<'a>>;
 
     struct CommitTemplateTestEnv {
         test_workspace: TestWorkspace,
