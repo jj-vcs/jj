@@ -1382,6 +1382,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#graph-colors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Graph colors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#node-style" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1574,6 +1585,17 @@
     <span class="md-ellipsis">
       
         Alias descriptions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#alias-arbitrary-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alias arbitrary commands
       
     </span>
   </a>
@@ -2034,6 +2056,17 @@
     <span class="md-ellipsis">
       
         Generated bookmark names on push
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ask-for-confirmation-on-push" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ask for confirmation on push
       
     </span>
   </a>
@@ -3105,6 +3138,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../project-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../design_docs/" class="md-nav__link">
         
   
@@ -3362,7 +3423,7 @@
   <span class="md-ellipsis">
     
   
-    JJ run
+    jj run
   
 
     
@@ -3502,7 +3563,7 @@
   <span class="md-ellipsis">
     
   
-    JJ converge (aka resolve-divergence)
+    jj converge (aka resolve-divergence)
   
 
     
@@ -3971,6 +4032,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#graph-colors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Graph colors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#node-style" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4163,6 +4235,17 @@
     <span class="md-ellipsis">
       
         Alias descriptions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#alias-arbitrary-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alias arbitrary commands
       
     </span>
   </a>
@@ -4630,6 +4713,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ask-for-confirmation-on-push" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ask for confirmation on push
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#set-of-private-commits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5077,8 +5171,8 @@ Every type of config except for the built-in settings is optional.</p>
 <p>You can enable JSON Schema validation in your editor by adding a <code>#:schema</code>
 reference at the top of your TOML config files. See <a href="#json-schema-support">JSON Schema Support</a> for
 details.</p>
-<p>See the <a href="https://toml.io/en/">TOML site</a> and the <a href="https://toml.io/en/latest">syntax guide</a> for a detailed description of the
-syntax. We cover some of the basics below.</p>
+<p>See the <a href="https://toml.io/en/">TOML site</a> and the <a href="https://toml.io/en/v1.1.0">syntax guide (v1.1.0)</a> for a
+detailed description of the syntax. We cover some of the basics below.</p>
 <p>The first thing to remember is that the value of a setting (the part to the
 right of the <code>=</code> sign) should be surrounded in quotes if it's a string.</p>
 <h3 id="dotted-style-and-headings">Dotted style and headings<a class="headerlink" href="#dotted-style-and-headings" title="Permanent link">&para;</a></h3>
@@ -5142,7 +5236,7 @@ want.</p>
 </code></pre></div>
 <p>Don't forget to change these to your own details!</p>
 <p>These can also be set with environment variables (handy with tools like
-<a href="https://direenv.net/">direnv</a>):</p>
+<a href="https://direnv.net/">direnv</a>):</p>
 <div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">JJ_USER</span><span class="o">=</span><span class="s2">&quot;Your Name&quot;</span>
 <span class="nb">export</span><span class="w"> </span><span class="nv">JJ_EMAIL</span><span class="o">=</span><span class="s2">&quot;you@example.com&quot;</span>
 </code></pre></div>
@@ -5331,7 +5425,10 @@ added again. To deduplicate based only on the trailer key, use the
 <li><code>format_signed_off_by_trailer(commit)</code> creates a "Signed-off-by" trailer
   using the committer info.</li>
 <li><code>format_gerrit_change_id_trailer(commit)</code> creates a "Change-Id" trailer
-  suitable to be used with Gerrit. It is based Jujutsu's change id.</li>
+  suitable to be used with Gerrit. It is based on Jujutsu's change ID. See the
+  <a href="../gerrit/#change-id-management">Gerrit docs</a>.</li>
+<li><code>format_gerrit_link_trailer(commit)</code> creates a "Link" trailer suitable to be
+  used with Gerrit. See the <a href="../gerrit/#alternative-link-trailer">Gerrit docs</a>.</li>
 </ul>
 <p>Existing trailers are also accessible via <code>commit.trailers()</code>.</p>
 <h3 id="diff-colors-and-styles">Diff colors and styles<a class="headerlink" href="#diff-colors-and-styles" title="Permanent link">&para;</a></h3>
@@ -5618,6 +5715,28 @@ your config:</p>
 <span class="c1"># Possible values: &quot;curved&quot; (default), &quot;square&quot;, &quot;ascii&quot;, &quot;ascii-large&quot;</span>
 <span class="n">graph</span><span class="p">.</span><span class="n">style</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;square&quot;</span>
 </code></pre></div>
+<h4 id="graph-colors">Graph colors<a class="headerlink" href="#graph-colors" title="Permanent link">&para;</a></h4>
+<p>Each line of the graph can have its own color, so that you can follow a line
+from a fork to a merge. A line keeps its color when it moves to another column.
+Lines use the labels <code>graph line0</code> to <code>graph line11</code>, and a graph with more
+lines wraps around to <code>graph line0</code> again. Node symbols also receive the <code>graph</code>
+and line labels. The line labels have no color by default. You can customize
+the line colors in the <a href="#custom-colors-and-styles"><code>[colors]</code> table</a>.
+For example, these are the default colors of <code>git log --graph</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[colors]</span>
+<span class="s2">&quot;graph line0&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;red&quot;</span>
+<span class="s2">&quot;graph line1&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;green&quot;</span>
+<span class="s2">&quot;graph line2&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;yellow&quot;</span>
+<span class="s2">&quot;graph line3&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;blue&quot;</span>
+<span class="s2">&quot;graph line4&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;magenta&quot;</span>
+<span class="s2">&quot;graph line5&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;cyan&quot;</span>
+<span class="s2">&quot;graph line6&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">fg</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;red&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">bold</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="s2">&quot;graph line7&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">fg</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;green&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">bold</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="s2">&quot;graph line8&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">fg</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;yellow&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">bold</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="s2">&quot;graph line9&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">fg</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;blue&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">bold</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="s2">&quot;graph line10&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">fg</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;magenta&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">bold</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="s2">&quot;graph line11&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">fg</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;cyan&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">bold</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
 <h4 id="node-style">Node style<a class="headerlink" href="#node-style" title="Permanent link">&para;</a></h4>
 <p>The symbols used to represent commits or operations can be customized via
 templates.</p>
@@ -5652,13 +5771,13 @@ the terminal width.</p>
 <h3 id="display-of-commit-and-change-ids">Display of commit and change ids<a class="headerlink" href="#display-of-commit-and-change-ids" title="Permanent link">&para;</a></h3>
 <p>Can be customized by the <code>format_short_id()</code> template alias.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[template-aliases]</span>
-<span class="c1"># Highlight unique prefix and show at least 12 characters (default)</span>
+<span class="c1"># Highlight unique prefix and show at least 12 characters (default config uses 8).</span>
 <span class="s1">&#39;format_short_id(id)&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;id.shortest(12)&#39;</span>
-<span class="c1"># Just the shortest possible unique prefix</span>
+<span class="c1"># Just the shortest possible unique prefix.</span>
 <span class="s1">&#39;format_short_id(id)&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;id.shortest()&#39;</span>
-<span class="c1"># Show unique prefix and the rest surrounded by brackets</span>
+<span class="c1"># Show unique prefix and the rest of a 12-character prefix surrounded by brackets.</span>
 <span class="s1">&#39;format_short_id(id)&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;id.shortest(12).prefix() ++ &quot;[&quot; ++ id.shortest(12).rest() ++ &quot;]&quot;&#39;</span>
-<span class="c1"># Always show 12 characters</span>
+<span class="c1"># Always show 12 characters without highlighting the unique prefix.</span>
 <span class="s1">&#39;format_short_id(id)&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;id.short(12)&#39;</span>
 </code></pre></div>
 <p>To customize these separately, use the <code>format_short_commit_id()</code> and
@@ -5865,10 +5984,11 @@ as a table with <code>.doc</code> and <code>.definition</code> properties. For e
 <span class="n">l</span><span class="p">.</span><span class="n">definition</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;log&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;-r&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;(main..@):: | (main..@)-&quot;</span><span class="p">]</span>
 <span class="n">l</span><span class="p">.</span><span class="n">doc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Log pending changes&quot;</span>
 </code></pre></div>
-<p>This alias syntax can only run a single jj command. However, you may want to
-execute multiple jj commands with a single alias, or run arbitrary scripts that
-complement your version control workflow. This can be done, but be aware of the
-danger:</p>
+<h3 id="alias-arbitrary-commands">Alias arbitrary commands<a class="headerlink" href="#alias-arbitrary-commands" title="Permanent link">&para;</a></h3>
+<p>The alias syntax above can only run a single jj command. However, you may want
+to execute multiple jj commands with a single alias, or run arbitrary scripts
+that complement your version control workflow. This can be done, but be aware of
+the danger:</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>The following technique just provides a convenient syntax for running
@@ -6473,19 +6593,20 @@ to do with signing commits on modification of a change (e.g., rebasing or edits)
 <span class="c1"># Could be &quot;~signed()&quot;, or any other revset</span>
 <span class="n">git-sign-on-push</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;~signed() &amp; mine()&quot;</span>
 </code></pre></div>
-<p>With this setup, commits are not signed when they are created or rewritten. At
-push time, <code>revsets.git-sign-on-push</code> is evaluated and all matching mutable
-commits to be pushed will be signed beforehand.</p>
+<p>With this setup, commits are not signed when they are created or rewritten.
+Both <code>jj git push</code> and <code>jj gerrit upload</code> evaluate <code>revsets.git-sign-on-push</code>
+against local commits and sign matching mutable commits before pushing.</p>
 <p>This is useful when the signing backend requires user interaction or is slow,
 because the signing work is deferred to push time. If <code>signing.behavior</code> is set
 to <code>own</code> or <code>force</code>, commits may already be signed when written, and
 <code>revsets.git-sign-on-push</code> would have little or nothing left to sign.</p>
-<p>The commits are signed in their own transaction which is committed before
-the push starts. If the push fails, the commits stay signed and retrying
-does not have to sign them again. If nothing needs signing, no extra
-transaction is created.</p>
-<p>Because signing and pushing are separate operations, <code>jj undo</code> of the push
-operation would not undo the commit signatures.</p>
+<p><code>jj git push</code> saves the signed commits locally before pushing, in a separate
+transaction. They remain signed if the push fails or is undone. If nothing needs
+signing, no extra transaction is created. Because signing and pushing are separate
+operations, <code>jj undo</code> of the push operation would not undo the commit signatures.</p>
+<p><code>jj gerrit upload</code> signs the upload versions after adding Gerrit trailers and
+updating parents, leaving local commits unchanged. Each upload attempt signs
+the selected commits again, including retries after a failure.</p>
 <h2 id="commit-signature-verification">Commit Signature Verification<a class="headerlink" href="#commit-signature-verification" title="Permanent link">&para;</a></h2>
 <p>By default signature verification and display is <strong>disabled</strong> as it incurs a
 performance cost when rendering medium to large change logs. You can enable it
@@ -6513,7 +6634,8 @@ is in the <a href="https://git-scm.com/docs/hash-function-transition">process of
 namely SHA-256.</p>
 <p>Currently, the object hash function can only be set when initializing a new Git
 repository. The setting <code>git.object-hash</code> controls the default choice for that
-purpose. It can take the values <code>sha1</code> (default) and <code>sha256</code>.</p>
+purpose. It can take the values <code>sha1</code> (default) and <code>sha256</code>. <code>jj git clone</code>
+uses the object hash function of the remote repository instead.</p>
 <p>Note that at the moment there is no interopability between the formats, and not
 all code forges support SHA-256 repositories yet.</p>
 <h3 id="default-remotes-for-jj-git-fetch-and-jj-git-push">Default remotes for <code>jj git fetch</code> and <code>jj git push</code><a class="headerlink" href="#default-remotes-for-jj-git-fetch-and-jj-git-push" title="Permanent link">&para;</a></h3>
@@ -6655,6 +6777,15 @@ default. You can pick a different prefix and formatting by setting the
 </code></pre></div>
 <p>This template should include expressions like <code>change_id</code> to generate unique and
 stable bookmark.</p>
+<h3 id="ask-for-confirmation-on-push">Ask for confirmation on push<a class="headerlink" href="#ask-for-confirmation-on-push" title="Permanent link">&para;</a></h3>
+<p>The command <code>jj git push</code> can be configured to ask for confirmation before
+applying any changes to a remote using the setting <code>git.confirm-before-push</code>.
+Possible values are <code>always</code>, <code>never</code> and <code>on-multiple</code> (default: <code>never</code>);
+a value of <code>on-multiple</code> will prompt the user only when multiple bookmarks
+or tags are about to be updated in a single push. For example:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[git]</span>
+<span class="n">confirm-before-push</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;on-multiple&#39;</span>
+</code></pre></div>
 <h3 id="set-of-private-commits">Set of private commits<a class="headerlink" href="#set-of-private-commits" title="Permanent link">&para;</a></h3>
 <p>You can configure the set of private commits by setting <code>git.private-commits</code> to
 a revset. The value is a revset of commits that Jujutsu will refuse to push. If
@@ -6663,9 +6794,10 @@ unset, all commits are eligible to be pushed.</p>
 <span class="c1"># Prevent pushing work in progress or anything explicitly labeled &quot;private&quot;</span>
 <span class="n">private-commits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;description(&#39;wip:*&#39;) | description(&#39;private:*&#39;)&quot;</span>
 </code></pre></div>
-<p>If a commit is in <code>git.private-commits</code> but is already on the remote, then it is
-not considered a private commit. Commits that are immutable are also excluded
-from the private set.</p>
+<p>If a commit is in <code>git.private-commits</code> but is already on the remote being
+pushed to, then it is not considered a private commit. Commits that are on
+other remotes are still considered private, since the remote being pushed to
+may be more public.</p>
 <p>Private commits prevent their descendants from being pushed, since doing so
 would require pushing the private commit as well.</p>
 <h3 id="git-subprocessing-behavior">Git subprocessing behavior<a class="headerlink" href="#git-subprocessing-behavior" title="Permanent link">&para;</a></h3>
@@ -7114,6 +7246,14 @@ workspace</code>.</p>
 <p><code>--when.workspaces</code>: List of paths to match the workspace path prefix.</p>
 <p>The same concerns about the path as for <code>--when.repositories</code> applies.</p>
 <p>Use <code>jj root</code> to see the workspace root directory.</p>
+</li>
+<li>
+<p><code>--when.commit-backends</code>: List of commit backend names to match.</p>
+<p>Names are compared case-sensitively and must match the repository's commit
+backend name exactly (the output of <code>jj util backend name</code>). Outside of a
+repository, this condition never matches.</p>
+<div class="highlight"><pre><span></span><code><span class="n">--when</span><span class="p">.</span><span class="n">commit-backends</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;git&quot;</span><span class="p">]</span><span class="w">  </span><span class="c1"># matches repos using the Git backend</span>
+</code></pre></div>
 </li>
 <li>
 <p><code>--when.hostnames</code>: List of hostnames to match against the <code>operation.hostname</code>

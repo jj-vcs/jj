@@ -1622,6 +1622,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#redacted-log-output-for-bug-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redacted log output for bug reports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#color-labels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2269,6 +2280,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../project-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../design_docs/" class="md-nav__link">
         
   
@@ -2526,7 +2565,7 @@
   <span class="md-ellipsis">
     
   
-    JJ run
+    jj run
   
 
     
@@ -2666,7 +2705,7 @@
   <span class="md-ellipsis">
     
   
-    JJ converge (aka resolve-divergence)
+    jj converge (aka resolve-divergence)
   
 
     
@@ -3291,6 +3330,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#redacted-log-output-for-bug-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redacted log output for bug reports
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#color-labels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3510,11 +3560,19 @@ including capture group 0 for the full match.</p>
 <li><code>json(value: Serialize) -&gt; String</code>: Serialize <code>value</code> in JSON format. To
   serialize multiple values as a JSON object, use <code>json({key =&gt; value, ..})</code>.
   For example, <code>json({"commit_id" =&gt; commit_id, "tags" =&gt; tags})</code>.</li>
-<li><code>if(condition: Boolean, then: Any, [else: Any]) -&gt; Any</code>:
-  Conditionally evaluates to <code>then</code> / <code>else</code> content.</li>
-<li><code>try(expr: Any, fallback: Any...) -&gt; Any</code>: Evaluates each expression in order
-  and returns the first successful result. Suppresses preceding runtime errors,
-  but lets parsing errors (such as type errors) pass through.</li>
+<li><code>if(condition: Boolean, then, [else])</code>: Conditionally evaluates to <code>then</code> or
+  <code>else</code>. If <code>then</code> and <code>else</code> share the same type, the expression evaluates to
+  that type. Otherwise, the returned type is <code>Any</code>.</li>
+<li><code>try(expr, fallback...)</code>: Evaluates each expression in order and returns the
+  first successful result. Suppresses preceding runtime errors, but lets parsing
+  errors (such as type errors) pass through. If all arguments share the same
+  type, the expression evaluates to that type. Otherwise, the returned type is
+  <code>Any</code>.</li>
+<li><code>with(values..., |names...| body)</code>: Binds each value expression to its
+  respective lambda parameter, returning the lambda evaluated with the new name
+  bindings. The expressions are re-evaluated at every use of bound names, so
+  this is effectively the same as defining temporary template aliases with local
+  scoping rules.</li>
 <li><code>coalesce(content: Template...) -&gt; Template</code>: Returns the first <strong>non-empty</strong>
   content.</li>
 <li><code>concat(content: Template...) -&gt; Template</code>:
@@ -3550,6 +3608,9 @@ parsing, for example <code>self.change_id()</code>, are evaluated per call at ru
 <li><code>.original_line_number() -&gt; Integer</code>: 1-based line number in the original commit.</li>
 <li><code>.first_line_in_hunk() -&gt; Boolean</code>: False when the directly preceding line
   references the same commit.</li>
+<li><code>.hunk_index() -&gt; Integer</code>: 0-based hunk index, incremented whenever the
+  directly preceding line references a different commit. Useful for things like
+  alternating colors per hunk using <code>hunk_index % 2 == 0</code>.</li>
 </ul>
 <h3 id="any-type"><code>Any</code> type<a class="headerlink" href="#any-type" title="Permanent link">&para;</a></h3>
 <p><em>Conversion: <code>Boolean</code>: no, <code>Serialize</code>: maybe, <code>Template</code>: maybe</em></p>
@@ -3624,10 +3685,14 @@ labels are stripped.</p>
 <p><em>Conversion: <code>Boolean</code>: no, <code>Serialize</code>: yes, <code>Template</code>: yes</em></p>
 <p>The following methods are defined.</p>
 <ul>
-<li><code>.normal_hex() -&gt; String</code>: Normal hex representation (0-9a-f) instead of the
-  canonical "reversed" (z-k) representation.</li>
-<li><code>.short([len: Integer]) -&gt; String</code></li>
-<li><code>.shortest([min_len: Integer]) -&gt; ShortestIdPrefix</code>: Shortest unique prefix.</li>
+<li><code>.normal_hex() -&gt; String</code>: Returns the normal hex representation (<code>0-9a-f</code>)
+  instead of the canonical "reversed" (<code>z-k</code>) representation.</li>
+<li><code>.short([len: Integer]) -&gt; String</code>: Returns a prefix of length <code>len</code>
+  (default 12) of the change ID. This is a plain string, so unique prefixes are
+  not labeled with colors; see <code>.shortest()</code>.</li>
+<li><code>.shortest([min_len: Integer]) -&gt; ShortestIdPrefix</code>: Returns a prefix of
+  length <code>min_len</code> of the change ID, with the shortest unique prefix labeled.
+  If <code>min_len</code> is not given, defaults to only the shortest unique prefix.</li>
 </ul>
 <h3 id="commit-type"><code>Commit</code> type<a class="headerlink" href="#commit-type" title="Permanent link">&para;</a></h3>
 <p><em>Conversion: <code>Boolean</code>: no, <code>Serialize</code>: yes, <code>Template</code>: no</em></p>
@@ -3700,8 +3765,12 @@ labels are stripped.</p>
 <p><em>Conversion: <code>Boolean</code>: no, <code>Serialize</code>: yes, <code>Template</code>: yes</em></p>
 <p>The following methods are defined.</p>
 <ul>
-<li><code>.short([len: Integer]) -&gt; String</code></li>
-<li><code>.shortest([min_len: Integer]) -&gt; ShortestIdPrefix</code>: Shortest unique prefix.</li>
+<li><code>.short([len: Integer]) -&gt; String</code>: Returns a prefix of length <code>len</code>
+  (default 12) of the commit ID. This is a plain string, so unique prefixes are
+  not labeled with colors; see <code>.shortest()</code>.</li>
+<li><code>.shortest([min_len: Integer]) -&gt; ShortestIdPrefix</code>: Returns a prefix of
+  length <code>min_len</code> of the commit ID, with the shortest unique prefix labeled.
+  If <code>min_len</code> is not given, defaults to only the shortest unique prefix.</li>
 </ul>
 <h3 id="commitref-type"><code>CommitRef</code> type<a class="headerlink" href="#commitref-type" title="Permanent link">&para;</a></h3>
 <p><em>Conversion: <code>Boolean</code>: no, <code>Serialize</code>: yes, <code>Template</code>: yes</em></p>
@@ -4144,6 +4213,20 @@ ID. The following methods are defined.</p>
 workspace root paths.</p>
 </li>
 </ul>
+<h2 id="redacted-log-output-for-bug-reports">Redacted log output for bug reports<a class="headerlink" href="#redacted-log-output-for-bug-reports" title="Permanent link">&para;</a></h2>
+<p>Two built-in templates are useful for sharing log output in bug reports or
+support requests:</p>
+<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-T<span class="w"> </span>builtin_log_redacted
+jj<span class="w"> </span>op<span class="w"> </span>log<span class="w"> </span>-T<span class="w"> </span>builtin_op_log_redacted
+</code></pre></div>
+<p><code>builtin_log_redacted</code> keeps the commit graph, change IDs, commit IDs,
+timestamps, and structural labels such as empty, immutable, or conflicted, but
+replaces commit descriptions with <code>(redacted)</code>. User, bookmark, tag, and
+workspace names are replaced with stable hashed labels such as <code>user-0a1b</code> or
+<code>workspace-0a1b@</code>.</p>
+<p><code>builtin_op_log_redacted</code> keeps the operation graph, operation IDs, operation
+descriptions, and timestamps. User and workspace names are replaced with stable
+hashed labels, and operation attributes are replaced with <code>(redacted)</code>.</p>
 <h2 id="color-labels">Color labels<a class="headerlink" href="#color-labels" title="Permanent link">&para;</a></h2>
 <p>You can <a href="../config/#custom-colors-and-styles">customize the output colors</a> by using color labels. <code>jj</code>
 adds some labels automatically; they can also be added manually.</p>
@@ -4160,6 +4243,13 @@ documented. You can discover the actual label names used with the
 <p>This can be useful if you are trying to figure out whether or not a label is
 present or which labels you should define or override colors for to get the
 output that you want.</p>
+<p>When a function returns a value from one of its arguments, the selected value
+can retain that argument's automatic labels. For example, <code>if(condition,
+author.name(), committer.name())</code> retains the labels of the selected branch.
+Calling a method on the returned value drops those labels and adds the new
+method's label. For example, <code>if(condition, author.name(),
+committer.name()).upper()</code> has the "upper" label, but not the selected branch's
+"author name" or "committer name" labels.</p>
 <p>Additionally, you can <strong>manually</strong> insert arbitrary labels using the
 <code>label(label, content)</code> function. For example,</p>
 <div class="highlight"><pre><span></span><code>jj<span class="w"> </span>op<span class="w"> </span>log<span class="w"> </span>-T<span class="w"> </span><span class="s1">&#39;&quot;ID: &quot; ++ self.id().short().substr(0, 1) ++ label(&quot;id short&quot;, &quot;&lt;redacted&gt;&quot;)&#39;</span>

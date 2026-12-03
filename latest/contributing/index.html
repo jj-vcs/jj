@@ -1659,6 +1659,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#paid-contributors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paid contributors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#commit-guidelines" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1666,6 +1677,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Commit guidelines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#commit-message-guidelines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commit message guidelines
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -2162,6 +2190,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../project-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../design_docs/" class="md-nav__link">
         
   
@@ -2419,7 +2475,7 @@
   <span class="md-ellipsis">
     
   
-    JJ run
+    jj run
   
 
     
@@ -2559,7 +2615,7 @@
   <span class="md-ellipsis">
     
   
-    JJ converge (aka resolve-divergence)
+    jj converge (aka resolve-divergence)
   
 
     
@@ -2695,6 +2751,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#paid-contributors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paid contributors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#commit-guidelines" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2702,6 +2769,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Commit guidelines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#commit-message-guidelines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commit message guidelines
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -3166,6 +3250,8 @@ whether you have already signed the CLA or to sign it.</p>
 again. In other words, the Google CLA is not scoped to a specific project. If
 you sign the Google CLA, it applies to other Google open-source projects as
 well (including future projects).</p>
+<p>The <code>cla/google</code> check on pull requests requires CLA coverage for every commit
+author and every person listed in a <code>Co-authored-by</code> trailer.</p>
 <h3 id="use-of-ai-and-llm-tools">Use of AI and LLM tools<a class="headerlink" href="#use-of-ai-and-llm-tools" title="Permanent link">&para;</a></h3>
 <p>You are welcome to use generative AI and LLM tools ("AI") to help create
 contributions as long as you review and edit what it produces to follow the
@@ -3206,6 +3292,15 @@ Assisted-by: GPT 5.6 Sol
  your writing in its original language.</p>
 </li>
 </ol>
+<h3 id="paid-contributors">Paid contributors<a class="headerlink" href="#paid-contributors" title="Permanent link">&para;</a></h3>
+<p>If your employer pays anyone (not necessarily you) to contribute to Jujutsu,
+please make sure your GitHub username is <a href="../paid_contributors/">recorded</a>.
+To avoid conflicts of interest, please don't merge a PR that has only been
+approved by someone from the same organization. Similarly, as a reviewer, there
+is no need to approve your coworkers' PRs, since the author should await an
+approval from someone else anyway. It is of course still appreciated if you
+review and comment on their PRs. Also, if the PR seems completely unrelated to
+your company's interests, do feel free to approve it.</p>
 <h3 id="commit-guidelines">Commit guidelines<a class="headerlink" href="#commit-guidelines" title="Permanent link">&para;</a></h3>
 <p>Unlike many GitHub projects (but like many VCS projects), we care more about the
 contents of commits than about the contents of PRs. We review each commit
@@ -3218,6 +3313,11 @@ consists of many parts, try to separate out those into separate commits. You can
 use <code>jj split</code> to do it if you didn't realize ahead of time how it should be
 split up. Include tests and documentation in the same commit as the code they
 test and document.</p>
+<p>If you have been invited to the <code>jj-vcs/</code> organization feel free to create
+branches directly in the repo, ideally prefixed by your name or username. This
+allows other people to directly check out your work and possibly integrate them
+in their custom builds of jj.</p>
+<h4 id="commit-message-guidelines">Commit message guidelines<a class="headerlink" href="#commit-message-guidelines" title="Permanent link">&para;</a></h4>
 <p>The commit message should describe the changes in the commit;
 the PR description can even be empty, but feel free to include a personal
 message. We don't use <a href="https://www.conventionalcommits.org/en/v1.0.0/">Conventional Commits</a> and instead start the commit
@@ -3232,10 +3332,6 @@ strict about the style, but please do explain the reason for the change unless
 it's obvious. If the PR closes an open issue or feature request for the
 project, include the <code>Closes #&lt;issue-number&gt;</code> or <code>Fixes #&lt;issue-number&gt;</code> in
 the commit description.</p>
-<p>If you have been invited to the <code>jj-vcs/</code> organization feel free to create
-branches directly in the repo, ideally prefixed by your name or username. This
-allows other people to directly check out your work and possibly integrate them
-in their custom builds of jj.</p>
 <h3 id="code-reviews">Code reviews<a class="headerlink" href="#code-reviews" title="Permanent link">&para;</a></h3>
 <p>All submissions, including submissions by project members, require review. We
 use GitHub pull requests for this purpose. Consult
@@ -3252,34 +3348,28 @@ review others' PRs so the maintainers don't need to spend as much time on them.<
 <p>When you address comments on a PR, don't make the changes in a commit on top (as
 is typical on GitHub). Instead, please make the changes in the appropriate
 commit. You can do that by creating a new commit on top of the initial commit
- (<code>jj new &lt;commit&gt;</code>) and then squash in the changes when you're done (<code>jj squash</code>).
-<code>jj git push</code>
-will automatically force-push the bookmark.</p>
+(<code>jj new &lt;commit&gt;</code>) and then squash in the changes when you're done
+(<code>jj squash</code>). <code>jj git push</code> will automatically force-push the bookmark.</p>
 <p>Mark conversation threads as resolved when you have addressed them. If you
-realize that a comment requires non-trivial changes, write a reply instead and
-ask your reviewer to take another look after updating the code.</p>
+realize that a comment requires non-trivial changes, write a reply and ask your
+reviewer to take another look after updating the code.</p>
 <p>When your first PR has been approved, we typically invite you to the
-<code>jj-vcs/contributors</code> team to give you contributor access,
-so you can address any remaining minor comments and then merge the PR yourself
-when you're ready.</p>
-<p>If your employer pays anyone (not necessarily you) to contribute to Jujutsu,
-please make sure your GitHub username is <a href="../paid_contributors/">recorded</a>.
-To avoid conflicts of interest, please don't merge a PR that has only been
-approved by someone from the same organization. Similarly, as a reviewer, there
-is no need to approve your coworkers' PRs, since the author should await an
-approval from someone else anyway. It is of course still appreciated if you
-review and comment on their PRs. Also, if the PR seems completely unrelated to
-your company's interests, do feel free to approve it.</p>
+<code>jj-vcs/contributors</code> team to give you contributor access, so you can address
+any remaining minor comments and then merge the PR yourself when you're ready.</p>
 <h3 id="changelog-entries">Changelog entries<a class="headerlink" href="#changelog-entries" title="Permanent link">&para;</a></h3>
-<p>When creating PRs, please update <a href="https://github.com/jj-vcs/jj/blob/main/CHANGELOG.md"><code>CHANGELOG.md</code></a> with the new
-changes under the "Unreleased" section. Make sure to highlight any breaking
-changes or deprecations under the appropriate subsections. If you fixed a bug
-that has a corresponding issue, link the issue with Markdown link format, so
-that the changelog page on the generated docs can point to the actual issue.
-Generally a maintainer will update "Release highlights" during a release as
-needed, but feel free to add your change there if it makes sense. The order in
-each subsection does not really matter, so you can add your entry to the
-beginning or the end.</p>
+<p>If your PR should have a changelog entry, add a changelog note in the
+<code>changelog/</code> directory. Run this command anywhere in the repository (it needs
+<a href="#install-uv"><code>uv</code></a>) and answer the questions it asks:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>changelog<span class="w"> </span>new
+</code></pre></div>
+<p>This creates a Markdown file in the <code>changelog/&lt;type&gt;/</code> directory, such as
+<code>changelog/fix/</code>, for the kind of change you chose. Include it in the commit
+that makes the change. Don't edit <code>CHANGELOG.md</code>; the notes are compiled into it
+during a release. Make sure to file any breaking changes or deprecations as
+such. If you fixed a bug that has a corresponding issue, link the issue with
+Markdown link format, so that the changelog page on the generated docs can
+point to the actual issue. A maintainer will add "Release highlights" during a
+release as needed.</p>
 <p>Not every change requires a changelog entry. Generally, changelog entries are
 useful for two reasons:</p>
 <ol>
@@ -3328,7 +3418,8 @@ already was deemed not to be a fit for the project.</p>
 <p>Since many ideas have come up before, but they haven't been implemented because
 they might be deceptively nuanced, or there may be strong opinions around them,
 bringing it up to the community first helps discover past discussions, so your
-design can be informed by them.</p>
+design can be informed by them. See <a href="../project-decisions/">Project decisions</a> in
+case the project has made a previous decision about your idea.</p>
 <p>Once you have vetted your idea with the community, please write a
 <a href="../design_docs/">Design Doc</a> which requires an architecture review from
 multiple stakeholders, see the <a href="../design_docs/#process">process here</a>.</p>
@@ -3336,9 +3427,8 @@ multiple stakeholders, see the <a href="../design_docs/#process">process here</a
 <p>We appreciate <a href="https://github.com/jj-vcs/jj/issues/new?template=bug_report.md">bug
 reports</a>
 about any problems, however small, lurking in <a href="https://docs.jj-vcs.dev/prerelease">our documentation
-website</a> or in the <code>jj help
-&lt;command&gt;</code> docs. If a part of the bug report template does not apply, you can
-just delete it.</p>
+website</a> or in the <code>jj help &lt;command&gt;</code> docs.
+If a part of the bug report template does not apply, you can just delete it.</p>
 <p>Before reporting a problem with the documentation website, we'd appreciate it if
 you could check that the problem still exists in the "prerelease" version of the
 documentation (as opposed to the docs for one of the released versions of <code>jj</code>).
@@ -3607,7 +3697,7 @@ the configuration file at <code>.config/mise.toml</code>.</p>
 <p>When editing documentation, you should check your changes locally — especially
 if you are adding a new page, or doing a major rewrite.</p>
 <h3 id="install-uv">Install <code>uv</code><a class="headerlink" href="#install-uv" title="Permanent link">&para;</a></h3>
-<p>The only thing you need is <a href="https://docs.astral.sh/uv/"><code>uv</code></a> (version 0.5.1 or newer).</p>
+<p>The only thing you need is <a href="https://docs.astral.sh/uv/"><code>uv</code></a> (version 0.8.13 or newer).</p>
 <p><code>uv</code> is a Python project manager written in Rust. It will fetch the right Python
 version and the dependencies needed to build the docs. Install it like so:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:5"><input checked="checked" id="macoslinux" name="__tabbed_1" type="radio" /><input id="windows" name="__tabbed_1" type="radio" /><input id="homebrew" name="__tabbed_1" type="radio" /><input id="cargo" name="__tabbed_1" type="radio" /><input id="other-options" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="macoslinux">macOS/Linux</label><label for="windows">Windows</label><label for="homebrew">Homebrew</label><label for="cargo">Cargo</label><label for="other-options">Other options</label></div>
@@ -3782,10 +3872,10 @@ turns on <code>debug</code> log level for <code>jj-lib</code> and <code>jj-cli</
 <p>jj uses the <code>tracing</code> crate with Chrome Trace Format output.</p>
 <p>Set the <code>JJ_TRACE</code> environment variable to generate a trace file:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Generate trace with auto-generated filename (jj-trace-{timestamp}.json)</span>
-<span class="nv">JJ_TRACE</span><span class="o">=</span><span class="w"> </span>jj<span class="w"> </span>st
+<span class="nv">JJ_TRACE</span><span class="o">=</span><span class="w"> </span>jj<span class="w"> </span>status
 
 <span class="c1"># Generate trace with specific filename</span>
-<span class="nv">JJ_TRACE</span><span class="o">=</span>/tmp/trace.json<span class="w"> </span>jj<span class="w"> </span>st
+<span class="nv">JJ_TRACE</span><span class="o">=</span>/tmp/trace.json<span class="w"> </span>jj<span class="w"> </span>status
 </code></pre></div>
 <p>To include function argument values in the trace (useful for detailed
 debugging):</p>

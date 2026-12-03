@@ -25,7 +25,7 @@
     
     
       
-        <title>JJ run - Jujutsu docs</title>
+        <title>jj run - Jujutsu docs</title>
       
     
     
@@ -116,7 +116,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              JJ run
+              jj run
             
           </span>
         </div>
@@ -1647,6 +1647,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../project-decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../design_docs/" class="md-nav__link">
         
   
@@ -1915,7 +1943,7 @@
   <span class="md-ellipsis">
     
   
-    JJ run
+    jj run
   
 
     
@@ -1933,7 +1961,7 @@
   <span class="md-ellipsis">
     
   
-    JJ run
+    jj run
   
 
     
@@ -2309,7 +2337,7 @@
   <span class="md-ellipsis">
     
   
-    JJ converge (aka resolve-divergence)
+    jj converge (aka resolve-divergence)
   
 
     
@@ -2651,7 +2679,7 @@
   
 
 
-<h1 id="introducing-jj-run">Introducing JJ run<a class="headerlink" href="#introducing-jj-run" title="Permanent link">&para;</a></h1>
+<h1 id="introducing-jj-run">Introducing jj run<a class="headerlink" href="#introducing-jj-run" title="Permanent link">&para;</a></h1>
 <p>Authors: <a href="mailto:philipmetzger@bluewin.ch">Philip Metzger</a>, <a href="mailto:martinvonz@google.com">Martin von Zweigberk</a>, <a href="mailto:hooper@google.com">Danny Hooper</a>, <a href="mailto:me@waleedkhan.name">Waleed Khan</a></p>
 <p>Initial Version, 10.12.2022 (view full history <a href="https://docs.google.com/document/d/14BiAoEEy_e-BRPHYpXRFjvHMfgYVKh-pKWzzTDi-v-g/edit">here</a>)</p>
 <p><strong>Summary:</strong> This Document documents the design of a new <code>run</code> command for
@@ -2852,7 +2880,7 @@ command)</li>
 <ul>
 <li><code>jj log</code>: No special handling needed</li>
 <li><code>jj diff</code>: No special handling needed</li>
-<li><code>jj st</code>: For now reprint the final output of <code>jj run</code></li>
+<li><code>jj status</code>: For now reprint the final output of <code>jj run</code></li>
 <li><code>jj op log</code>: No special handling needed, but awaits further discussion in
   <a href="https://github.com/jj-vcs/jj/issues/963">#963</a></li>
 <li><code>jj undo/jj op revert</code>: No special handling needed</li>
@@ -2874,7 +2902,7 @@ to materialize.</li>
 <li>Customized failure messages, this may be useful for bots, it could be similar
 to Bazel's <code>select(..., message = "arch not supported for $project")</code>.</li>
 <li>Make <code>jj run</code> asynchronous by spawning a <code>main</code> process, directly return to the
-user and incrementally updating the output of <code>jj st</code>.</li>
+user and incrementally updating the output of <code>jj status</code>.</li>
 </ul>
 
 

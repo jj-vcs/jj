@@ -564,6 +564,11 @@
                     "enum": ["sha1", "sha256"],
                     "description": "Object hash algorithm used when initializing a new Git repository",
                     "default": "sha1"
+                },
+                "confirm-before-push": {
+                    "enum": ["always", "never", "on-multiple"],
+                    "description": "When to prompt user before pushing changes to remote",
+                    "default": "never"
                 }
             }
         },
@@ -734,7 +739,7 @@
                 },
                 "git-sign-on-push": {
                     "type": "string",
-                    "description": "Set of revisions to sign before pushing with jj git push",
+                    "description": "Set of revisions to sign during `jj git push` or `jj gerrit upload`",
                     "default": "none()"
                 },
                 "log": {
@@ -776,6 +781,11 @@
                     "type": "string",
                     "description": "Default set of revisions to advance bookmarks from for jj advance (has access to `to`, the advance destination)",
                     "default": "heads(::to & bookmarks())"
+                },
+                "workspace-add": {
+                    "type": "string",
+                    "description": "Default parents of the new working-copy commit when no explicit revset is given for jj workspace add",
+                    "default": "heads(::@ & immutable())"
                 }
             },
             "additionalProperties": {
@@ -1214,6 +1224,13 @@
                 "workspaces": {
                     "type": "array",
                     "description": "List of paths to match the workspace path prefix",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "commit-backends": {
+                    "type": "array",
+                    "description": "List of commit backend names to match (as printed by `jj util backend name`)",
                     "items": {
                         "type": "string"
                     }
