@@ -3071,9 +3071,15 @@ name = "jj-working-copy"
 version = "0.47.1"
 dependencies = [
  "async-trait",
+ "futures 0.3.34",
+ "gix-attributes",
  "gix-ignore",
+ "gix-parallel",
+ "indoc",
  "jj-config",
  "jj-core",
+ "pollster",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
