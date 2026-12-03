@@ -122,6 +122,10 @@ Thanks to the people who made this release happen!
   skip binary files entirely.
 
 ### Fixed bugs
+* `jj run` now captures subprocess output through temporary files on NetBSD,
+  where Tokio cannot poll child output pipes.
+  [#10342](https://github.com/jj-vcs/jj/issues/10342)
+
 
 * `jj git push` no longer validates (e.g. for empty descriptions) commits that
   are already on the remote as a tag.
