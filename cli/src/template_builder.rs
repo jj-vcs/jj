@@ -388,12 +388,12 @@ impl<'a> TemplatePropertyKind<'a> {
         }
     }
 
-    fn try_into_template_wrapper(
+    fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<MaybeLegacyTemplate<'a>> {
+    ) -> Option<BoxedTemplateProperty<'a, Box<dyn Template>>> {
         match self {
-            Self::Value(value) => value.try_into_template(registry).map(MaybeLegacy::Value),
+            Self::Value(value) => value.try_into_template(registry),
         }
     }
 
@@ -1110,10 +1110,9 @@ impl<'a> Expression<'a> {
             Ok(string_property) => return Some(string_property.map(BString::from).into_dyn()),
             Err(property) => property,
         };
-        let template = property.try_into_template_wrapper(registry)?;
-        match template {
-            MaybeLegacy::Value(property) => Some(property.into_plain_text().into_dyn()),
-        }
+        property
+            .try_into_template(registry)
+            .map(|property| property.into_plain_text().into_dyn())
     }
 
     /// Transforms into a string property by formatting the value if needed.
@@ -1131,25 +1130,20 @@ impl<'a> Expression<'a> {
             Ok(bytes_property) => return Some(bytes_property.and_then(from_bytes).into_dyn()),
             Err(property) => property,
         };
-        let template = property.try_into_template_wrapper(registry)?;
-        match template {
-            MaybeLegacy::Value(property) => {
-                Some(property.into_plain_text().and_then(from_bytes).into_dyn())
-            }
-        }
+        property
+            .try_into_template(registry)
+            .map(|property| property.into_plain_text().and_then(from_bytes).into_dyn())
     }
 
-    fn into_value_wrapper(self) -> MaybeLegacyExpression<'a> {
+    fn into_value(self) -> ValueProperty<'a> {
         match self.property {
-            TemplatePropertyKind::Value(value) if self.labels.is_empty() => {
-                MaybeLegacy::Value(value)
-            }
+            TemplatePropertyKind::Value(value) if self.labels.is_empty() => value,
             TemplatePropertyKind::Value(ValueProperty { ty_spec, property }) => {
                 let labels = self.labels;
                 let property = property
                     .map(move |repr| repr.labeled(labels.clone()))
                     .into_dyn();
-                MaybeLegacy::Value(ValueProperty { ty_spec, property })
+                ValueProperty { ty_spec, property }
             }
         }
     }
@@ -1161,14 +1155,11 @@ impl<'a> Expression<'a> {
         self.property.try_into_serialize(registry)
     }
 
-    // TODO: pub try_into_template()
-    fn try_into_template_wrapper(
+    pub fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<MaybeLegacyTemplate<'a>> {
-        match self.into_value_wrapper() {
-            MaybeLegacy::Value(value) => value.try_into_template(registry).map(MaybeLegacy::Value),
-        }
+    ) -> Option<BoxedTemplateProperty<'a, Box<dyn Template>>> {
+        self.into_value().try_into_template(registry)
     }
 
     /// Transforms into a property that will evaluate to `self == other`.
@@ -1187,34 +1178,6 @@ impl<'a> Expression<'a> {
     ) -> Option<BoxedTemplateProperty<'a, Ordering>> {
         self.property.try_into_cmp(other.property, registry)
     }
-}
-
-/// Represents either a value property or a legacy opaque object.
-enum MaybeLegacy<V> {
-    /// `TemplateProperty<'a, Output = T<'static>>`
-    Value(V),
-}
-
-type MaybeLegacyExpression<'a> = MaybeLegacy<ValueProperty<'a>>;
-type MaybeLegacyExpressionVec<'a> = MaybeLegacy<Vec<ValueProperty<'a>>>;
-type MaybeLegacyTemplate<'a> = MaybeLegacy<BoxedTemplateProperty<'a, Box<dyn Template>>>;
-type MaybeLegacyTemplateVec<'a> = MaybeLegacy<Vec<BoxedTemplateProperty<'a, Box<dyn Template>>>>;
-
-impl<'a> FromIterator<MaybeLegacyExpression<'a>> for MaybeLegacyExpressionVec<'a> {
-    fn from_iter<I: IntoIterator<Item = MaybeLegacyExpression<'a>>>(iter: I) -> Self {
-        collect_maybe_legacy(iter)
-    }
-}
-
-impl<'a> FromIterator<MaybeLegacyTemplate<'a>> for MaybeLegacyTemplateVec<'a> {
-    fn from_iter<I: IntoIterator<Item = MaybeLegacyTemplate<'a>>>(iter: I) -> Self {
-        collect_maybe_legacy(iter)
-    }
-}
-
-fn collect_maybe_legacy<V>(iter: impl IntoIterator<Item = MaybeLegacy<V>>) -> MaybeLegacy<Vec<V>> {
-    let values = iter.into_iter().map(|MaybeLegacy::Value(v)| v).collect();
-    MaybeLegacy::Value(values)
 }
 
 /// Environment (locals and self) in a stack frame.
@@ -2302,27 +2265,19 @@ where
         |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
             let registry = language.type_registry();
             let [separator_node] = function.expect_exact_arguments()?;
-            let separator = expect_template_wrapper_expression(
-                language,
-                diagnostics,
-                build_ctx,
-                separator_node,
-            )?;
+            let separator =
+                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
             let format_item =
                 try_make_value_template_fn(item_ty_spec, registry).ok_or_else(|| {
                     let actual = value_type_name(item_ty_spec, registry);
                     TemplateParseError::expected_type("Template", actual, function.name_span)
                 })?;
-            match separator {
-                MaybeLegacy::Value(separator) => {
-                    let out_property = (self_property, separator).map(move |(repr, separator)| {
-                        let list = TemplateValueList::try_from_repr(repr).expect("list type");
-                        let contents = list.items.into_iter().map(&format_item).collect();
-                        JoinTemplate::new(separator, contents)
-                    });
-                    Ok(out_property.into_value_template().into_dyn_wrapped())
-                }
-            }
+            let out_property = (self_property, separator).map(move |(repr, separator)| {
+                let list = TemplateValueList::try_from_repr(repr).expect("list type");
+                let contents = list.items.into_iter().map(&format_item).collect();
+                JoinTemplate::new(separator, contents)
+            });
+            Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
 }
@@ -2341,19 +2296,11 @@ where
         "join",
         |language, diagnostics, build_ctx, self_property, function| {
             let [separator_node] = function.expect_exact_arguments()?;
-            let separator = expect_template_wrapper_expression(
-                language,
-                diagnostics,
-                build_ctx,
-                separator_node,
-            )?;
-            match separator {
-                MaybeLegacy::Value(separator) => {
-                    let out_property = (self_property, separator)
-                        .map(|(contents, separator)| JoinTemplate::new(separator, contents));
-                    Ok(out_property.into_value_template().into_dyn_wrapped())
-                }
-            }
+            let separator =
+                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
+            let out_property = (self_property, separator)
+                .map(|(contents, separator)| JoinTemplate::new(separator, contents));
+            Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
 }
@@ -2525,36 +2472,30 @@ where
 {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
-    let mapped_item =
+    let mapped_value =
         template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
                 lambda,
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
-                |build_ctx, body| {
-                    expect_value_wrapper_expression(language, diagnostics, build_ctx, body)
-                },
+                |build_ctx, body| expect_value_expression(language, diagnostics, build_ctx, body),
             )
         })?;
-    match mapped_item {
-        MaybeLegacy::Value(mapped_value) => {
-            let list = TemplateValueList::empty(mapped_value.ty_spec.into());
-            let ty_spec = TemplateValueTypeSpec::Type(list.value_type());
-            let mapped = mapped_value.property;
-            let property = self_property
-                .and_then(move |values| {
-                    let items = values
-                        .into_iter()
-                        .map(|v| item_placeholder.with_value(v, || mapped.extract()))
-                        .try_collect()?;
-                    Ok(list.with_items(items).into_repr())
-                })
-                .into_dyn();
-            let value = ValueProperty { ty_spec, property };
-            Ok(TemplatePropertyKind::Value(value))
-        }
-    }
+    let list = TemplateValueList::empty(mapped_value.ty_spec.into());
+    let ty_spec = TemplateValueTypeSpec::Type(list.value_type());
+    let mapped = mapped_value.property;
+    let property = self_property
+        .and_then(move |values| {
+            let items = values
+                .into_iter()
+                .map(|v| item_placeholder.with_value(v, || mapped.extract()))
+                .try_collect()?;
+            Ok(list.with_items(items).into_repr())
+        })
+        .into_dyn();
+    let value = ValueProperty { ty_spec, property };
+    Ok(TemplatePropertyKind::Value(value))
 }
 
 /// Builds expression that checks if any item in the list satisfies the
@@ -2664,47 +2605,35 @@ where
         let ([width_node, content_node], [break_words_node]) =
             function.expect_named_arguments(&["", "", "break_words"])?;
         let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
         let break_words = break_words_node
             .map(|node| expect_boolean_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        match content {
-            MaybeLegacy::Value(content) => {
-                let out_property =
-                    (width, content, break_words).map(|(width, content, break_words)| {
-                        ReformatTemplate::new(content, move |formatter, recorded| {
-                            text_util::write_wrapped(
-                                formatter.as_mut(),
-                                recorded,
-                                width,
-                                break_words.unwrap_or(false),
-                            )
-                        })
-                    });
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property = (width, content, break_words).map(|(width, content, break_words)| {
+            ReformatTemplate::new(content, move |formatter, recorded| {
+                text_util::write_wrapped(
+                    formatter.as_mut(),
+                    recorded,
+                    width,
+                    break_words.unwrap_or(false),
+                )
+            })
+        });
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("indent", |language, diagnostics, build_ctx, function| {
         let [prefix_node, content_node] = function.expect_exact_arguments()?;
-        let prefix =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, prefix_node)?;
-        let content =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
-        match (prefix, content) {
-            (MaybeLegacy::Value(prefix), MaybeLegacy::Value(content)) => {
-                let out_property = (prefix, content).map(|(prefix, content)| {
-                    ReformatTemplate::new(content, move |formatter, recorded| {
-                        let rewrap = formatter.rewrap_fn();
-                        text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
-                            prefix.format(&mut rewrap(formatter))
-                        })
-                    })
-                });
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let prefix = expect_template_expression(language, diagnostics, build_ctx, prefix_node)?;
+        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+        let out_property = (prefix, content).map(|(prefix, content)| {
+            ReformatTemplate::new(content, move |formatter, recorded| {
+                let rewrap = formatter.rewrap_fn();
+                text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
+                    prefix.format(&mut rewrap(formatter))
+                })
+            })
+        });
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("pad_start", |language, diagnostics, build_ctx, function| {
         let write = text_util::write_padded_start;
@@ -2745,62 +2674,44 @@ where
         let [label_node, content_node] = function.expect_exact_arguments()?;
         let label_property =
             expect_stringify_expression(language, diagnostics, build_ctx, label_node)?;
-        let content =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
         let labels =
             label_property.map(|s| s.split_whitespace().map(ToString::to_string).collect());
-        match content {
-            MaybeLegacy::Value(content) => {
-                let out_property = (content, labels)
-                    .map(|(content, labels)| LabelTemplate::new(content, Literal(labels)));
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property =
+            (content, labels).map(|(content, labels)| LabelTemplate::new(content, Literal(labels)));
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert(
         "raw_escape_sequence",
         |language, diagnostics, build_ctx, function| {
             let [content_node] = function.expect_exact_arguments()?;
             let content =
-                expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
-            match content {
-                MaybeLegacy::Value(content) => {
-                    let out_property = content.map(RawEscapeSequenceTemplate);
-                    Ok(out_property.into_value_template().into_dyn_wrapped())
-                }
-            }
+                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+            let out_property = content.map(RawEscapeSequenceTemplate);
+            Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
     functions.insert("hyperlink", |language, diagnostics, build_ctx, function| {
         let ([url_node, text_node], [fallback_node]) = function.expect_arguments()?;
         let url = expect_stringify_expression(language, diagnostics, build_ctx, url_node)?;
-        let text = expect_template_wrapper_expression(language, diagnostics, build_ctx, text_node)?;
+        let text = expect_template_expression(language, diagnostics, build_ctx, text_node)?;
         let fallback = fallback_node
-            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        match (text, fallback) {
-            (MaybeLegacy::Value(text), fallback @ (None | Some(MaybeLegacy::Value(_)))) => {
-                let fallback = fallback.map(|fallback| match fallback {
-                    MaybeLegacy::Value(value) => value,
-                });
-                let out_property = (url, text, fallback).map(|(url, text, fallback)| {
-                    HyperlinkTemplate::new(Literal(url), text, fallback)
-                });
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property = (url, text, fallback)
+            .map(|(url, text, fallback)| HyperlinkTemplate::new(Literal(url), text, fallback));
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("replace", |language, diagnostics, build_ctx, function| {
         let ([pattern_node, content_node, replacement_lambda_node], []) =
             function.expect_arguments()?;
-        let content =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
         let pattern = template_parser::expect_string_pattern(pattern_node)?;
 
         let regex = pattern.to_regex();
 
         let captures_placeholder = PropertyPlaceholder::new();
-        let replacement_template = template_parser::catch_aliases(
+        let replacement = template_parser::catch_aliases(
             diagnostics,
             replacement_lambda_node,
             |diagnostics, node| {
@@ -2810,29 +2721,25 @@ where
                     lambda,
                     &[&|| Expression::unlabeled(captures_placeholder.clone().into_dyn_wrapped())],
                     |build_ctx, body| {
-                        expect_template_wrapper_expression(language, diagnostics, build_ctx, body)
+                        expect_template_expression(language, diagnostics, build_ctx, body)
                     },
                 )
             },
         )?;
 
-        match (content, replacement_template) {
-            (MaybeLegacy::Value(content), MaybeLegacy::Value(replacement)) => {
-                let out_property = content.and_then(move |content| {
-                    let template = new_replace_template(
-                        content,
-                        regex.clone(),
-                        captures_placeholder.clone(),
-                        // The replacement must be extracted with the placeholder value.
-                        |formatter| CapturedResult(replacement.extract()).format(formatter),
-                    );
-                    // Drop lifetime 'a of the replacement property. Formatting
-                    // error is propagated here.
-                    Ok(RecordedTemplate::record(&template)?)
-                });
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property = content.and_then(move |content| {
+            let template = new_replace_template(
+                content,
+                regex.clone(),
+                captures_placeholder.clone(),
+                // The replacement must be extracted with the placeholder value.
+                |formatter| CapturedResult(replacement.extract()).format(formatter),
+            );
+            // Drop lifetime 'a of the replacement property. Formatting
+            // error is propagated here.
+            Ok(RecordedTemplate::record(&template)?)
+        });
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("stringify", |language, diagnostics, build_ctx, function| {
         let [content_node] = function.expect_exact_arguments()?;
@@ -2851,13 +2758,12 @@ where
         let registry = language.type_registry();
         let condition =
             expect_boolean_expression(language, diagnostics, build_ctx, condition_node)?;
-        let true_exp =
-            expect_value_wrapper_expression(language, diagnostics, build_ctx, true_node)?;
-        let false_exp = false_node
-            .map(|node| expect_value_wrapper_expression(language, diagnostics, build_ctx, node))
+        let then_arm = expect_value_expression(language, diagnostics, build_ctx, true_node)?;
+        let else_arm = false_node
+            .map(|node| expect_value_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        match (true_exp, false_exp) {
-            (MaybeLegacy::Value(then_arm), Some(MaybeLegacy::Value(else_arm))) => {
+        match else_arm {
+            Some(else_arm) => {
                 let ty_spec = then_arm.ty_spec.and(else_arm.ty_spec, registry);
                 let property = condition
                     .and_then(move |condition| match condition {
@@ -2868,7 +2774,7 @@ where
                 let value = ValueProperty { ty_spec, property };
                 Ok(TemplatePropertyKind::Value(value))
             }
-            (MaybeLegacy::Value(then_arm), None) => {
+            None => {
                 let ty_spec = TemplateValueTypeSpec::Any(AnyTemplateTypeOps {
                     serialize: false,
                     template: then_arm.ty_spec.to_any_ops(registry).template,
@@ -2890,35 +2796,31 @@ where
     functions.insert("try", |language, diagnostics, build_ctx, function| {
         let ([node], nodes) = function.expect_some_arguments()?;
         let registry = language.type_registry();
-        let properties: MaybeLegacyExpressionVec = itertools::chain([node], nodes)
-            .map(|node| expect_value_wrapper_expression(language, diagnostics, build_ctx, node))
+        let values: Vec<_> = itertools::chain([node], nodes)
+            .map(|node| expect_value_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        match properties {
-            MaybeLegacy::Value(values) => {
-                let ty_spec = values
-                    .iter()
-                    .map(|v| &v.ty_spec)
-                    .cloned()
-                    .reduce(|lty, rty| lty.and(rty, registry))
-                    .expect("non-empty");
-                // If any arguments are compound Template expressions that may
-                // contain partial extraction failures, collect them and select
-                // the first one that formats successfully. Unfortunately, this
-                // also converts List<Template> to Template.
-                if may_contain_compound_template(&ty_spec) {
-                    let contents = values
-                        .into_iter()
-                        .map(|v| v.try_into_template(registry).expect("supported type"))
-                        .collect();
-                    let property = CaptureResults(contents).map(TryList::new);
-                    Ok(property.into_value_template().into_dyn_wrapped())
-                } else {
-                    let contents = values.into_iter().map(|v| v.property).collect();
-                    let property = TryList::new(contents).into_dyn();
-                    let value = ValueProperty { ty_spec, property };
-                    Ok(TemplatePropertyKind::Value(value))
-                }
-            }
+        let ty_spec = values
+            .iter()
+            .map(|v| &v.ty_spec)
+            .cloned()
+            .reduce(|lty, rty| lty.and(rty, registry))
+            .expect("non-empty");
+        // If any arguments are compound Template expressions that may
+        // contain partial extraction failures, collect them and select
+        // the first one that formats successfully. Unfortunately, this
+        // also converts List<Template> to Template.
+        if may_contain_compound_template(&ty_spec) {
+            let contents = values
+                .into_iter()
+                .map(|v| v.try_into_template(registry).expect("supported type"))
+                .collect();
+            let property = CaptureResults(contents).map(TryList::new);
+            Ok(property.into_value_template().into_dyn_wrapped())
+        } else {
+            let contents = values.into_iter().map(|v| v.property).collect();
+            let property = TryList::new(contents).into_dyn();
+            let value = ValueProperty { ty_spec, property };
+            Ok(TemplatePropertyKind::Value(value))
         }
     });
     functions.insert("with", |language, diagnostics, build_ctx, function| {
@@ -2961,25 +2863,19 @@ where
             template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
                 let lambda = template_parser::expect_lambda(node)?;
                 build_lambda_expression(build_ctx, lambda, &arg_fns, |build_ctx, body| {
-                    expect_value_wrapper_expression(language, diagnostics, build_ctx, body)
+                    expect_value_expression(language, diagnostics, build_ctx, body)
                 })
             })?;
-        match body {
-            MaybeLegacy::Value(body) => Ok(TemplatePropertyKind::Value(body)),
-        }
+        Ok(TemplatePropertyKind::Value(body))
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
-        let contents: MaybeLegacyTemplateVec = content_nodes
+        let contents: Vec<_> = content_nodes
             .iter()
-            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        match contents {
-            MaybeLegacy::Value(contents) => {
-                let out_property = CaptureResults(contents).map(CoalesceTemplate);
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property = CaptureResults(contents).map(CoalesceTemplate);
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("concat", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
@@ -2988,63 +2884,44 @@ where
     functions.insert("join", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
         let separator =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, separator_node)?;
-        let contents: MaybeLegacyTemplateVec = content_nodes
+            expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
+        let contents: Vec<_> = content_nodes
             .iter()
-            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        match (separator, contents) {
-            (MaybeLegacy::Value(separator), MaybeLegacy::Value(contents)) => {
-                let out_property = (separator, CaptureResults(contents))
-                    .map(|(separator, contents)| JoinTemplate::new(separator, contents));
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property = (separator, CaptureResults(contents))
+            .map(|(separator, contents)| JoinTemplate::new(separator, contents));
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("separate", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
         let separator =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, separator_node)?;
-        let contents: MaybeLegacyTemplateVec = content_nodes
+            expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
+        let contents: Vec<_> = content_nodes
             .iter()
-            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        match (separator, contents) {
-            (MaybeLegacy::Value(separator), MaybeLegacy::Value(contents)) => {
-                let out_property = (separator, CaptureResults(contents))
-                    .map(|(separator, contents)| SeparateTemplate::new(separator, contents));
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let out_property = (separator, CaptureResults(contents))
+            .map(|(separator, contents)| SeparateTemplate::new(separator, contents));
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("surround", |language, diagnostics, build_ctx, function| {
         let [prefix_node, suffix_node, content_node] = function.expect_exact_arguments()?;
-        let prefix =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, prefix_node)?;
-        let suffix =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, suffix_node)?;
-        let content =
-            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
-        match (prefix, suffix, content) {
-            (
-                MaybeLegacy::Value(prefix),
-                MaybeLegacy::Value(suffix),
-                MaybeLegacy::Value(content),
-            ) => {
-                let out_property = (prefix, suffix, content).map(|(prefix, suffix, content)| {
-                    ReformatTemplate::new(content, move |formatter, recorded| {
-                        if recorded.data().is_empty() {
-                            return Ok(());
-                        }
-                        prefix.format(formatter)?;
-                        recorded.replay(formatter.as_mut())?;
-                        suffix.format(formatter)?;
-                        Ok(())
-                    })
-                });
-                Ok(out_property.into_value_template().into_dyn_wrapped())
-            }
-        }
+        let prefix = expect_template_expression(language, diagnostics, build_ctx, prefix_node)?;
+        let suffix = expect_template_expression(language, diagnostics, build_ctx, suffix_node)?;
+        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+        let out_property = (prefix, suffix, content).map(|(prefix, suffix, content)| {
+            ReformatTemplate::new(content, move |formatter, recorded| {
+                if recorded.data().is_empty() {
+                    return Ok(());
+                }
+                prefix.format(formatter)?;
+                recorded.replay(formatter.as_mut())?;
+                suffix.format(formatter)?;
+                Ok(())
+            })
+        });
+        Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("config", |language, diagnostics, build_ctx, function| {
         let [name_node] = function.expect_exact_arguments()?;
@@ -3094,22 +2971,14 @@ where
     let ([width_node, content_node], [fill_char_node]) =
         function.expect_named_arguments(&["", "", "fill_char"])?;
     let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-    let content =
-        expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+    let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
     let fill_char = fill_char_node
-        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
         .transpose()?;
-    match (content, fill_char) {
-        (MaybeLegacy::Value(content), fill_char @ (None | Some(MaybeLegacy::Value(_)))) => {
-            let fill_char = fill_char.map(|fill_char| match fill_char {
-                MaybeLegacy::Value(value) => value,
-            });
-            let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
-                new_pad_template(content, fill_char, Literal(width), write_padded.clone())
-            });
-            Ok(property.into_value_template().into_dyn_wrapped())
-        }
-    }
+    let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
+        new_pad_template(content, fill_char, Literal(width), write_padded.clone())
+    });
+    Ok(property.into_value_template().into_dyn_wrapped())
 }
 
 fn new_pad_template<W>(
@@ -3155,22 +3024,14 @@ where
     let ([width_node, content_node], [ellipsis_node]) =
         function.expect_named_arguments(&["", "", "ellipsis"])?;
     let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-    let content =
-        expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+    let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
     let ellipsis = ellipsis_node
-        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
         .transpose()?;
-    match (content, ellipsis) {
-        (MaybeLegacy::Value(content), ellipsis @ (None | Some(MaybeLegacy::Value(_)))) => {
-            let ellipsis = ellipsis.map(|ellipsis| match ellipsis {
-                MaybeLegacy::Value(value) => value,
-            });
-            let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
-                new_truncate_template(content, ellipsis, Literal(width), write_truncated.clone())
-            });
-            Ok(property.into_value_template().into_dyn_wrapped())
-        }
-    }
+    let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
+        new_truncate_template(content, ellipsis, Literal(width), write_truncated.clone())
+    });
+    Ok(property.into_value_template().into_dyn_wrapped())
 }
 
 fn new_truncate_template<W>(
@@ -3260,16 +3121,12 @@ fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
     build_ctx: &BuildContext<'a, '_>,
     nodes: &[ExpressionNode],
 ) -> TemplateParseResult<TemplatePropertyKind<'a>> {
-    let contents: MaybeLegacyTemplateVec = nodes
+    let contents: Vec<_> = nodes
         .iter()
-        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
         .try_collect()?;
-    match contents {
-        MaybeLegacy::Value(contents) => {
-            let property = CaptureResults(contents).map(ConcatTemplate);
-            Ok(property.into_value_template().into_dyn_wrapped())
-        }
-    }
+    let property = CaptureResults(contents).map(ConcatTemplate);
+    Ok(property.into_value_template().into_dyn_wrapped())
 }
 
 /// Builds intermediate expression tree from AST nodes.
@@ -3380,8 +3237,7 @@ where
         local_variables: HashMap::new(),
         self_variable: &|| self_placeholder.clone().into_dyn_wrapped(),
     };
-    let MaybeLegacy::Value(property) =
-        expect_template_wrapper_expression(language, diagnostics, &build_ctx, node)?;
+    let property = expect_template_expression(language, diagnostics, &build_ctx, node)?;
     Ok(TemplateRenderer::new(self_placeholder, property))
 }
 
@@ -3550,32 +3406,31 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     })
 }
 
-// TODO: pub expect_template_expression()
-fn expect_template_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
+pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<MaybeLegacyTemplate<'a>> {
+) -> TemplateParseResult<BoxedTemplateProperty<'a, Box<dyn Template>>> {
     expect_expression_of_type(
         language,
         diagnostics,
         build_ctx,
         node,
         "Template",
-        |expression| expression.try_into_template_wrapper(language.type_registry()),
+        |expression| expression.try_into_template(language.type_registry()),
     )
 }
 
-fn expect_value_wrapper_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
+fn expect_value_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<MaybeLegacyExpression<'a>> {
+) -> TemplateParseResult<ValueProperty<'a>> {
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
         let expression = build_expression(language, diagnostics, build_ctx, node)?;
-        Ok(expression.into_value_wrapper())
+        Ok(expression.into_value())
     })
 }
 
