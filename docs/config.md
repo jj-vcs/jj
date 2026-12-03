@@ -2157,7 +2157,7 @@ executable-path = "/path/to/git"
 
 In Git-backed repositories, `jj` can skip files during snapshot based on the
 `filter` attribute in `.gitattributes`. The `git.ignore-filters` setting lists
-the filter values to skip and is empty by default.
+the filter values to skip, and defaults to `["lfs"]`.
 
 ```toml
 [git]

@@ -576,7 +576,7 @@
                         "type": "string"
                     },
                     "description": "Names of `.gitattributes` filter attributes whose matching files should be excluded from snapshots in Git-backed repositories",
-                    "default": []
+                    "default": ["lfs"]
                 }
             }
         },
