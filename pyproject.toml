@@ -2,21 +2,25 @@
 # documentation. `uv` will install these in a virtual environment.
 #
 # The project itself provides the `changelog` command (`uv run changelog`),
-# implemented in tools/changelog.py.
+# implemented in tools/changelog.py, and the `bump-version` command
+# (`uv run bump-version`), implemented in tools/bump_version.py.
 
 [project]
 name = "jj-docs"
-description = "Sets up MkDocs, the changelog tool, and related Python tools"
+description = "Sets up MkDocs, the release tools, and related Python tools"
 requires-python = ">=3.9"
 version = "0.1.0"
 dependencies = [
     # Used by the changelog tool. `changelog check` compares notes against
     # mdformat's output, so upgrading it may require reformatting notes.
     "mdformat>=0.7.22,<0.8",
+    # Used by `bump-version` to edit Cargo.toml without reformatting it.
+    "tomlkit>=0.13,<0.16",
 ]
 
 [project.scripts]
 changelog = "tools.changelog:main"
+bump-version = "tools.bump_version:main"
 
 [build-system]
 # uv uses the build backend bundled with it, without downloading `uv_build`,

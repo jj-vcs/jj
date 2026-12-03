@@ -259,6 +259,8 @@ jobs:
           version: "0.8.13"
       - name: Test the changelog tool
         run: uv run python tools/test_changelog.py
+      - name: Test the version bump tool
+        run: uv run python tools/test_bump_version.py
       - name: Check changelog notes and CHANGELOG.md
         run: uv run changelog check
 
