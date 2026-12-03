@@ -300,31 +300,20 @@ impl Template for i64 {
     }
 }
 
-pub struct LabelTemplate<T, L> {
+pub struct LabelTemplate<T> {
     content: T,
-    labels: L, // TODO: switch to Vec<String>
+    labels: Vec<String>,
 }
 
-impl<T, L> LabelTemplate<T, L> {
-    pub fn new(content: T, labels: L) -> Self
-    where
-        T: Template,
-        L: TemplateProperty<Output = Vec<String>>,
-    {
+impl<T: Template> LabelTemplate<T> {
+    pub fn new(content: T, labels: Vec<String>) -> Self {
         Self { content, labels }
     }
 }
 
-impl<T, L> Template for LabelTemplate<T, L>
-where
-    T: Template,
-    L: TemplateProperty<Output = Vec<String>>,
-{
+impl<T: Template> Template for LabelTemplate<T> {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        match self.labels.extract() {
-            Ok(labels) => format_labeled(formatter, &self.content, &labels),
-            Err(err) => formatter.handle_error(err),
-        }
+        format_labeled(formatter, &self.content, &self.labels)
     }
 }
 
@@ -340,14 +329,14 @@ impl<T: Template> Template for RawEscapeSequenceTemplate<T> {
 
 /// Renders a hyperlink using OSC 8 escape sequences when supported, or a
 /// fallback otherwise.
-pub struct HyperlinkTemplate<U, T, F> {
-    url: U, // TODO: switch to String
+pub struct HyperlinkTemplate<T, F> {
+    url: String,
     text: T,
     fallback: Option<F>,
 }
 
-impl<U, T, F> HyperlinkTemplate<U, T, F> {
-    pub fn new(url: U, text: T, fallback: Option<F>) -> Self {
+impl<T, F> HyperlinkTemplate<T, F> {
+    pub fn new(url: String, text: T, fallback: Option<F>) -> Self {
         Self {
             url,
             text,
@@ -356,19 +345,12 @@ impl<U, T, F> HyperlinkTemplate<U, T, F> {
     }
 }
 
-impl<U, T, F> Template for HyperlinkTemplate<U, T, F>
+impl<T, F> Template for HyperlinkTemplate<T, F>
 where
-    U: TemplateProperty<Output = String>,
     T: Template,
     F: Template,
 {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        // Extract URL string
-        let url_str = match self.url.extract() {
-            Ok(url) => url,
-            Err(err) => return formatter.handle_error(err),
-        };
-
         if !formatter.maybe_color() {
             if let Some(fallback) = &self.fallback {
                 return fallback.format(formatter);
@@ -377,7 +359,7 @@ where
         }
 
         // Write OSC 8 hyperlink via raw()
-        write!(formatter.raw()?, "\x1b]8;;{url_str}\x1b\\")?;
+        write!(formatter.raw()?, "\x1b]8;;{}\x1b\\", self.url)?;
         self.text.format(formatter)?;
         write!(formatter.raw()?, "\x1b]8;;\x1b\\")
     }

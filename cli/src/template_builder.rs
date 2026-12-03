@@ -701,7 +701,7 @@ fn try_make_value_template_fn(
     fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
         match &labels[..] {
             &[] => template,
-            _ => Box::new(LabelTemplate::new(template, Literal(labels))),
+            _ => Box::new(LabelTemplate::new(template, labels)),
         }
     }
     match ty_spec {
@@ -2565,7 +2565,7 @@ where
         let labels =
             label_property.map(|s| s.split_whitespace().map(ToString::to_string).collect());
         let out_property =
-            (content, labels).map(|(content, labels)| LabelTemplate::new(content, Literal(labels)));
+            (content, labels).map(|(content, labels)| LabelTemplate::new(content, labels));
         Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert(
@@ -2586,7 +2586,7 @@ where
             .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
         let out_property = (url, text, fallback)
-            .map(|(url, text, fallback)| HyperlinkTemplate::new(Literal(url), text, fallback));
+            .map(|(url, text, fallback)| HyperlinkTemplate::new(url, text, fallback));
         Ok(out_property.into_value_template().into_dyn_wrapped())
     });
     functions.insert("replace", |language, diagnostics, build_ctx, function| {
@@ -2858,7 +2858,7 @@ where
         .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
         .transpose()?;
     let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
-        new_pad_template(content, fill_char, Literal(width), write_padded.clone())
+        new_pad_template(content, fill_char, width, write_padded.clone())
     });
     Ok(property.into_value_template().into_dyn_wrapped())
 }
@@ -2866,7 +2866,7 @@ where
 fn new_pad_template<W>(
     content: impl Template,
     fill_char: Option<impl Template>,
-    width: impl TemplateProperty<Output = usize>,
+    width: usize,
     write_padded: W,
 ) -> impl Template
 where
@@ -2874,10 +2874,6 @@ where
 {
     let default_fill_char = FormatRecorder::with_data(" ");
     ReformatTemplate::new(content, move |formatter, recorded| {
-        let width = match width.extract() {
-            Ok(width) => width,
-            Err(err) => return formatter.handle_error(err),
-        };
         let mut fill_char_recorder;
         let recorded_fill_char = if let Some(fill_char) = &fill_char {
             let rewrap = formatter.rewrap_fn();
@@ -2911,7 +2907,7 @@ where
         .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
         .transpose()?;
     let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
-        new_truncate_template(content, ellipsis, Literal(width), write_truncated.clone())
+        new_truncate_template(content, ellipsis, width, write_truncated.clone())
     });
     Ok(property.into_value_template().into_dyn_wrapped())
 }
@@ -2919,7 +2915,7 @@ where
 fn new_truncate_template<W>(
     content: impl Template,
     ellipsis: Option<impl Template>,
-    width: impl TemplateProperty<Output = usize>,
+    width: usize,
     write_truncated: W,
 ) -> impl Template
 where
@@ -2927,10 +2923,6 @@ where
 {
     let default_ellipsis = FormatRecorder::with_data("");
     ReformatTemplate::new(content, move |formatter, recorded| {
-        let width = match width.extract() {
-            Ok(width) => width,
-            Err(err) => return formatter.handle_error(err),
-        };
         let mut ellipsis_recorder;
         let recorded_ellipsis = if let Some(ellipsis) = &ellipsis {
             let rewrap = formatter.rewrap_fn();
