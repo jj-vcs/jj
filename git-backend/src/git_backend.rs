@@ -753,8 +753,10 @@ fn commit_from_git_without_root_parent(
     // nothing.
     // TODO: what should we do with commit.encoding?
     let description = String::from_utf8_lossy(commit.message).into_owned();
-    let author = signature_from_git(commit.author().map_err(decode_err)?);
-    let committer = signature_from_git(commit.committer().map_err(decode_err)?);
+    let author = signature_from_git(commit.author().map_err(decode_err)?)
+        .map_err(|err| to_read_object_err(err, id))?;
+    let committer = signature_from_git(commit.committer().map_err(decode_err)?)
+        .map_err(|err| to_read_object_err(err, id))?;
 
     // If the commit is signed, extract both the signature and the signed data
     // (which is the commit buffer with the gpgsig header omitted).
@@ -819,7 +821,7 @@ pub fn synthetic_change_id_from_git_commit_id(id: &CommitId) -> ChangeId {
 
 const EMPTY_STRING_PLACEHOLDER: &str = "JJ_EMPTY_STRING";
 
-fn signature_from_git(signature: gix::actor::SignatureRef) -> Signature {
+fn signature_from_git(signature: gix::actor::SignatureRef) -> Result<Signature, &'static str> {
     let name = signature.name;
     let name = if name != EMPTY_STRING_PLACEHOLDER {
         String::from_utf8_lossy(name).into_owned()
@@ -833,16 +835,20 @@ fn signature_from_git(signature: gix::actor::SignatureRef) -> Signature {
         "".to_string()
     };
     let time = signature.time().unwrap_or_default();
-    let timestamp = MillisSinceEpoch(time.seconds * 1000);
+    let timestamp = MillisSinceEpoch(
+        time.seconds
+            .checked_mul(1000)
+            .ok_or("Commit timestamp out of range")?,
+    );
     let tz_offset = time.offset.div_euclid(60); // in minutes
-    Signature {
+    Ok(Signature {
         name,
         email,
         timestamp: Timestamp {
             timestamp,
             tz_offset,
         },
-    }
+    })
 }
 
 fn signature_to_git(signature: &Signature) -> gix::actor::Signature {
@@ -1468,7 +1474,13 @@ impl Backend for GitBackend {
 
         // Update the signature to match the one that was actually written to the object
         // store
-        contents.committer.timestamp.timestamp = MillisSinceEpoch(committer.time.seconds * 1000);
+        contents.committer.timestamp.timestamp = MillisSinceEpoch(
+            committer
+                .time
+                .seconds
+                .checked_mul(1000)
+                .ok_or_else(|| BackendError::Other("Commit timestamp out of range".into()))?,
+        );
         let mut mut_table = table.start_mutation();
         mut_table.add_entry(id.to_bytes(), extras);
         self.save_extra_metadata_table(mut_table, &table_lock)?;
@@ -1709,6 +1721,19 @@ mod tests {
         )
         .unwrap()
         .to_thread_local()
+    }
+
+    #[test]
+    fn import_overflowing_signature_time_errors() {
+        for secs in [i64::MAX / 1000 + 1, i64::MIN / 1000 - 1] {
+            let git_sig = gix::actor::Signature {
+                name: "u".into(),
+                email: "u@example.com".into(),
+                // Create an out-of-range timestamp.
+                time: gix::date::Time::new(secs, 0),
+            };
+            assert!(signature_from_git(git_sig.to_ref(&mut TimeBuf::default())).is_err());
+        }
     }
 
     #[test]
@@ -2235,7 +2260,8 @@ mod tests {
             email: "git.author@example.com".into(),
             time: gix::date::Time::new(1000, 60 * 60),
         };
-        let signature1 = signature_from_git(git_signature1.to_ref(&mut TimeBuf::default()));
+        let signature1 =
+            signature_from_git(git_signature1.to_ref(&mut TimeBuf::default())).unwrap();
         assert!(signature1.name.is_empty());
         assert_eq!(signature1.email, "git.author@example.com");
         let git_signature2 = gix::actor::Signature {
@@ -2243,7 +2269,8 @@ mod tests {
             email: EMPTY_STRING_PLACEHOLDER.into(),
             time: gix::date::Time::new(2000, -480 * 60),
         };
-        let signature2 = signature_from_git(git_signature2.to_ref(&mut TimeBuf::default()));
+        let signature2 =
+            signature_from_git(git_signature2.to_ref(&mut TimeBuf::default())).unwrap();
         assert_eq!(signature2.name, "git committer");
         assert!(signature2.email.is_empty());
     }
