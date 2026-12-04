@@ -134,6 +134,15 @@ GitHub. Existing PRs follow their change IDs, keeping comments and review histor
 
 Find it [here][jj-stack].
 
+## jjwt
+
+jjwt is a workspace manager for Jujutsu, inspired by and config-compatible with
+worktrunk. It creates, switches between, lists, and removes workspaces, can
+check out a GitHub PR or GitLab MR into its own workspace, and ships a `wt`
+shell wrapper that changes into the workspace you switch to.
+
+Find it [here][jjwt].
+
 ## Finding other integrations
 
 You can find other community contributed tools and integrations in our
@@ -159,4 +168,5 @@ You can find other community contributed tools and integrations in our
 [vjj]: https://github.com/noahmayr/vjj
 [jj-view]: https://github.com/brychanrobot/jj-view
 [jj-stack]: https://www.serpentine.com/software/jj-stack
+[jjwt]: https://github.com/endoze/jjwt
 [Wiki]: https://github.com/jj-vcs/jj/wiki
