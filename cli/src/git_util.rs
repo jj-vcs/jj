@@ -29,6 +29,7 @@ use crossterm::terminal::Clear;
 use crossterm::terminal::ClearType;
 use indoc::writedoc;
 use itertools::Itertools as _;
+use jj_lib::backend::CommitId;
 use jj_lib::git;
 use jj_lib::git::FailedRefExportReason;
 use jj_lib::git::GitExportStats;
@@ -42,12 +43,16 @@ use jj_lib::git::GitSettings;
 use jj_lib::git::GitSidebandLineTerminator;
 use jj_lib::git::GitSubprocessCallback;
 use jj_lib::git::GitSubprocessOptions;
+use jj_lib::index::IndexResult;
+use jj_lib::merge::Diff;
+use jj_lib::op_store::RefTarget;
+use jj_lib::op_store::RemoteRef;
 use jj_lib::op_store::RemoteRefState;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo;
 use jj_lib::settings::RemoteSettingsMap;
 use jj_lib::store::Store;
-use unicode_width::UnicodeWidthStr as _;
+use pollster::FutureExt as _;
 
 use crate::cleanup_guard::CleanupGuard;
 use crate::cli_util::WorkspaceCommandTransaction;
@@ -59,6 +64,7 @@ use crate::command_error::user_error;
 use crate::formatter::Formatter;
 use crate::formatter::FormatterExt as _;
 use crate::revset_util::parse_remote_auto_track_bookmarks_map;
+use crate::templater::TemplateRenderer;
 use crate::ui::ProgressOutput;
 use crate::ui::Ui;
 
@@ -203,9 +209,10 @@ pub fn print_git_import_stats(
     ui: &Ui,
     tx: &WorkspaceCommandTransaction<'_>,
     stats: &GitImportStats,
+    ref_diff_template: &TemplateRenderer<'_, RefDiffEntry>,
 ) -> Result<(), CommandError> {
     if let Some(mut formatter) = ui.status_formatter() {
-        print_imported_changes(formatter.as_mut(), tx, stats)?;
+        print_imported_changes(formatter.as_mut(), tx, stats, ref_diff_template)?;
     }
     print_failed_git_import(ui, stats)?;
     Ok(())
@@ -215,20 +222,19 @@ fn print_imported_changes(
     formatter: &mut dyn Formatter,
     tx: &WorkspaceCommandTransaction<'_>,
     stats: &GitImportStats,
+    ref_diff_template: &TemplateRenderer<'_, RefDiffEntry>,
 ) -> Result<(), CommandError> {
     for (kind, changes) in [
         (GitRefKind::Bookmark, &stats.changed_remote_bookmarks),
         (GitRefKind::Tag, &stats.changed_remote_tags),
     ] {
-        let refs_stats = changes
+        let ref_diffs = changes
             .iter()
-            .map(|update| RefStatus::new(kind, update, tx.repo()))
+            .map(|update| RefDiffEntry::from_import(kind, update, tx.repo()))
             .collect_vec();
-        let Some(max_width) = refs_stats.iter().map(|x| x.symbol.width()).max() else {
-            continue;
-        };
-        for status in refs_stats {
-            status.output(max_width, formatter)?;
+
+        for ref_diff in ref_diffs {
+            ref_diff_template.format(&ref_diff, formatter)?;
         }
     }
 
@@ -386,68 +392,131 @@ fn draw_progress(progress: f32, buffer: &mut String, width: usize) {
     }
 }
 
-struct RefStatus {
+/// A bookmark or tag, before and after a fetch or push.
+///
+/// This is a `TreeDiffEntry`-like type for refs: identity (`ref_kind`,
+/// `symbol`) plus a generic [`Diff`] of [`RemoteRef`] values.
+///
+/// For a fetch/import, `before`/`after` are the remote ref's state as known
+/// locally before and after the fetch.
+///
+/// For a push, only tracked (or about-to-be-tracked) refs are ever pushed,
+/// so `before` is what the remote was last known to point at, and `after`
+/// is what we just pushed.
+#[derive(Clone)]
+pub struct RefDiffEntry {
     ref_kind: GitRefKind,
     symbol: String,
-    remote_ref_state: RemoteRefState,
-    import_status: ImportStatus,
+    values: Diff<RemoteRef>,
 }
 
-impl RefStatus {
-    fn new(ref_kind: GitRefKind, update: &GitImportRefUpdate, repo: &dyn Repo) -> Self {
-        let new_remote_ref = match ref_kind {
+impl RefDiffEntry {
+    pub fn from_import(
+        ref_kind: GitRefKind,
+        update: &GitImportRefUpdate,
+        repo: &dyn Repo,
+    ) -> Self {
+        let after_state = match ref_kind {
             GitRefKind::Bookmark => repo.view().get_remote_bookmark(update.symbol.as_ref()),
             GitRefKind::Tag => repo.view().get_remote_tag(update.symbol.as_ref()),
+        }
+        .state;
+        let after = RemoteRef {
+            target: update.new_target.clone(),
+            state: after_state,
         };
-
-        let import_status = match (
-            update.old_remote_ref.target.is_absent(),
-            update.new_target.is_absent(),
-        ) {
-            (true, false) => ImportStatus::New,
-            (false, true) => ImportStatus::Deleted,
-            _ => ImportStatus::Updated,
-        };
-
         Self {
-            symbol: update.symbol.to_string(),
-            remote_ref_state: new_remote_ref.state,
-            import_status,
             ref_kind,
+            symbol: update.symbol.to_string(),
+            values: Diff::new(update.old_remote_ref.clone(), after),
         }
     }
 
-    fn output(&self, max_symbol_width: usize, out: &mut dyn Formatter) -> std::io::Result<()> {
-        let tracking_status = match self.remote_ref_state {
-            RemoteRefState::New => "untracked",
-            RemoteRefState::Tracked => "tracked",
+    pub fn from_push(
+        ref_kind: GitRefKind,
+        symbol: String,
+        diff: &Diff<Option<CommitId>>,
+    ) -> Self {
+        let to_remote_ref = |target: &Option<CommitId>| match target {
+            Some(id) => RemoteRef {
+                target: RefTarget::normal(id.clone()),
+                state: RemoteRefState::Tracked,
+            },
+            None => RemoteRef::absent(),
         };
+        Self {
+            ref_kind,
+            symbol,
+            values: Diff::new(to_remote_ref(&diff.before), to_remote_ref(&diff.after)),
+        }
+    }
 
-        let import_status = match self.import_status {
-            ImportStatus::New => "new",
-            ImportStatus::Deleted => "deleted",
-            ImportStatus::Updated => "updated",
-        };
+    pub fn name(&self) -> &str {
+        &self.symbol
+    }
 
-        let symbol_width = self.symbol.width();
-        let pad_width = max_symbol_width.saturating_sub(symbol_width);
-        let padded_symbol = format!("{}{:>pad_width$}", self.symbol, "", pad_width = pad_width);
-
-        let label = match self.ref_kind {
+    pub fn kind(&self) -> &'static str {
+        match self.ref_kind {
             GitRefKind::Bookmark => "bookmark",
             GitRefKind::Tag => "tag",
-        };
+        }
+    }
 
-        write!(out, "{label}: ")?;
-        write!(out.labeled(label), "{padded_symbol}")?;
-        writeln!(out, " [{import_status}] {tracking_status}")
+    pub fn change_type(&self) -> &'static str {
+        match (
+            self.values.before.is_absent(),
+            self.values.after.is_absent(),
+        ) {
+            (true, false) => "new",
+            (false, true) => "deleted",
+            _ => "updated",
+        }
+    }
+
+    pub fn before(&self) -> RefDiffSide {
+        RefDiffSide(self.values.before.clone())
+    }
+
+    pub fn after(&self) -> RefDiffSide {
+        RefDiffSide(self.values.after.clone())
+    }
+
+    pub fn move_direction(&self, repo: &dyn Repo) -> IndexResult<Option<&'static str>> {
+        let (Some(before), Some(after)) = (
+            self.values.before.target.as_normal(),
+            self.values.after.target.as_normal(),
+        ) else {
+            return Ok(None);
+        };
+        if before == after {
+            return Ok(None);
+        }
+        if repo.index().is_ancestor(before, after).block_on()? {
+            Ok(Some("forward"))
+        } else if repo.index().is_ancestor(after, before).block_on()? {
+            Ok(Some("backward"))
+        } else {
+            Ok(Some("sideways"))
+        }
     }
 }
 
-enum ImportStatus {
-    New,
-    Deleted,
-    Updated,
+/// One side (before or after) of a [`RefDiffEntry`].
+#[derive(Clone)]
+pub struct RefDiffSide(RemoteRef);
+
+impl RefDiffSide {
+    pub fn present(&self) -> bool {
+        self.0.is_present()
+    }
+
+    pub fn tracked(&self) -> bool {
+        self.0.is_tracked()
+    }
+
+    pub fn commit_id(&self) -> Option<&CommitId> {
+        self.0.target.as_normal()
+    }
 }
 
 pub fn print_git_export_stats(ui: &Ui, stats: &GitExportStats) -> Result<(), std::io::Error> {

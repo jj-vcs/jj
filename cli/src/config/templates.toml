@@ -27,6 +27,32 @@ evolog = 'builtin_evolog_compact'
 file_list = 'format_path(path) ++ "\n"'
 file_show = ''
 
+git_fetch = '''
+separate(" ",
+  kind ++ ":",
+  label(kind, name),
+  "[" ++ change_type ++ "]",
+  if(after.tracked(), "tracked", "untracked"),
+) ++ "\n"
+'''
+# TODO: People on Discord suggest "... forward by n commits",
+# possibly "... sideways (X forward, Y back)".
+git_push = '''
+"  " ++ separate(" ",
+  kind ++ ":",
+  label(kind, name),
+  "[" ++ coalesce(
+    if(change_type == "new", "add to " ++ after.commit_id().short()),
+    if(change_type == "deleted", "delete from " ++ before.commit_id().short()),
+    separate(" ",
+      "move",
+      move_direction,
+      "from", before.commit_id().short(),
+      "to", after.commit_id().short(),
+    ),
+  ) ++ "]",
+) ++ "\n"
+'''
 git_push_bookmark = '"push-" ++ change_id.short()'
 
 log = 'builtin_log_compact'
