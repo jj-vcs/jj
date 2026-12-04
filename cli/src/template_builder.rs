@@ -2866,103 +2866,100 @@ where
         let ([width_node, content_node], [break_words_node]) =
             function.expect_named_arguments(&["", "", "break_words"])?;
         let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
         let break_words = break_words_node
             .map(|node| expect_boolean_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        let template = ReformatTemplate::new(content, move |formatter, recorded| {
-            match (width.extract(), break_words.extract()) {
-                (Ok(width), Ok(break_words)) => text_util::write_wrapped(
-                    formatter.as_mut(),
-                    recorded,
-                    width,
-                    break_words.unwrap_or(false),
-                ),
-                (Err(err), _) | (_, Err(err)) => formatter.handle_error(err),
+        match content {
+            MaybeLegacy::Value(content) => {
+                let out_property =
+                    (width, content, break_words).map(|(width, content, break_words)| {
+                        ReformatTemplate::new(content, move |formatter, recorded| {
+                            text_util::write_wrapped(
+                                formatter.as_mut(),
+                                recorded,
+                                width,
+                                break_words.unwrap_or(false),
+                            )
+                        })
+                    });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-        });
-        Ok(P::wrap_template(Box::new(template)))
+            MaybeLegacy::Legacy(content) => {
+                let template = ReformatTemplate::new(content, move |formatter, recorded| {
+                    match (width.extract(), break_words.extract()) {
+                        (Ok(width), Ok(break_words)) => text_util::write_wrapped(
+                            formatter.as_mut(),
+                            recorded,
+                            width,
+                            break_words.unwrap_or(false),
+                        ),
+                        (Err(err), _) | (_, Err(err)) => formatter.handle_error(err),
+                    }
+                });
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("indent", |language, diagnostics, build_ctx, function| {
         let [prefix_node, content_node] = function.expect_exact_arguments()?;
-        let prefix = expect_template_expression(language, diagnostics, build_ctx, prefix_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let template = ReformatTemplate::new(content, move |formatter, recorded| {
-            let rewrap = formatter.rewrap_fn();
-            text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
-                prefix.format(&mut rewrap(formatter))
-            })
-        });
-        Ok(P::wrap_template(Box::new(template)))
+        let prefix =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, prefix_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        match (prefix, content) {
+            (MaybeLegacy::Value(prefix), MaybeLegacy::Value(content)) => {
+                let out_property = (prefix, content).map(|(prefix, content)| {
+                    ReformatTemplate::new(content, move |formatter, recorded| {
+                        let rewrap = formatter.rewrap_fn();
+                        text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
+                            prefix.format(&mut rewrap(formatter))
+                        })
+                    })
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (prefix, content) => {
+                let prefix = prefix.into_legacy();
+                let content = content.into_legacy();
+                let template = ReformatTemplate::new(content, move |formatter, recorded| {
+                    let rewrap = formatter.rewrap_fn();
+                    text_util::write_indented(formatter.as_mut(), recorded, |formatter| {
+                        prefix.format(&mut rewrap(formatter))
+                    })
+                });
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("pad_start", |language, diagnostics, build_ctx, function| {
-        let ([width_node, content_node], [fill_char_node]) =
-            function.expect_named_arguments(&["", "", "fill_char"])?;
-        let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let fill_char = fill_char_node
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-            .transpose()?;
-        let template = new_pad_template(content, fill_char, width, text_util::write_padded_start);
-        Ok(P::wrap_template(template))
+        let write = text_util::write_padded_start;
+        build_pad_function(language, diagnostics, build_ctx, function, write)
     });
     functions.insert("pad_end", |language, diagnostics, build_ctx, function| {
-        let ([width_node, content_node], [fill_char_node]) =
-            function.expect_named_arguments(&["", "", "fill_char"])?;
-        let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let fill_char = fill_char_node
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-            .transpose()?;
-        let template = new_pad_template(content, fill_char, width, text_util::write_padded_end);
-        Ok(P::wrap_template(template))
+        let write = text_util::write_padded_end;
+        build_pad_function(language, diagnostics, build_ctx, function, write)
     });
     functions.insert(
         "pad_centered",
         |language, diagnostics, build_ctx, function| {
-            let ([width_node, content_node], [fill_char_node]) =
-                function.expect_named_arguments(&["", "", "fill_char"])?;
-            let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-            let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            let fill_char = fill_char_node
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .transpose()?;
-            let template =
-                new_pad_template(content, fill_char, width, text_util::write_padded_centered);
-            Ok(P::wrap_template(template))
+            let write = text_util::write_padded_centered;
+            build_pad_function(language, diagnostics, build_ctx, function, write)
         },
     );
     functions.insert(
         "truncate_start",
         |language, diagnostics, build_ctx, function| {
-            let ([width_node, content_node], [ellipsis_node]) =
-                function.expect_named_arguments(&["", "", "ellipsis"])?;
-            let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-            let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            let ellipsis = ellipsis_node
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .transpose()?;
-            let template =
-                new_truncate_template(content, ellipsis, width, text_util::write_truncated_start);
-            Ok(P::wrap_template(template))
+            let write = text_util::write_truncated_start;
+            build_truncate_function(language, diagnostics, build_ctx, function, write)
         },
     );
     functions.insert(
         "truncate_end",
         |language, diagnostics, build_ctx, function| {
-            let ([width_node, content_node], [ellipsis_node]) =
-                function.expect_named_arguments(&["", "", "ellipsis"])?;
-            let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
-            let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            let ellipsis = ellipsis_node
-                .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
-                .transpose()?;
-            let template =
-                new_truncate_template(content, ellipsis, width, text_util::write_truncated_end);
-            Ok(P::wrap_template(template))
+            let write = text_util::write_truncated_end;
+            build_truncate_function(language, diagnostics, build_ctx, function, write)
         },
     );
     functions.insert("hash", |language, diagnostics, build_ctx, function| {
@@ -2995,22 +2992,44 @@ where
         |language, diagnostics, build_ctx, function| {
             let [content_node] = function.expect_exact_arguments()?;
             let content =
-                expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-            Ok(P::wrap_template(Box::new(RawEscapeSequenceTemplate(
-                content,
-            ))))
+                expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+            match content {
+                MaybeLegacy::Value(content) => {
+                    let out_property = content.map(RawEscapeSequenceTemplate);
+                    Ok(out_property.into_value_template().into_dyn_wrapped())
+                }
+                MaybeLegacy::Legacy(content) => Ok(P::wrap_template(Box::new(
+                    RawEscapeSequenceTemplate(content),
+                ))),
+            }
         },
     );
     functions.insert("hyperlink", |language, diagnostics, build_ctx, function| {
         let ([url_node, text_node], [fallback_node]) = function.expect_arguments()?;
         let url = expect_stringify_expression(language, diagnostics, build_ctx, url_node)?;
-        let text = expect_template_expression(language, diagnostics, build_ctx, text_node)?;
+        let text = expect_template_wrapper_expression(language, diagnostics, build_ctx, text_node)?;
         let fallback = fallback_node
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        Ok(P::wrap_template(Box::new(HyperlinkTemplate::new(
-            url, text, fallback,
-        ))))
+        match (text, fallback) {
+            (MaybeLegacy::Value(text), fallback @ (None | Some(MaybeLegacy::Value(_)))) => {
+                let fallback = fallback.map(|fallback| match fallback {
+                    MaybeLegacy::Value(value) => value,
+                    MaybeLegacy::Legacy(_) => unreachable!(),
+                });
+                let out_property = (url, text, fallback).map(|(url, text, fallback)| {
+                    HyperlinkTemplate::new(Literal(url), text, fallback)
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            (text, fallback) => {
+                let text = text.into_legacy();
+                let fallback = fallback.map(MaybeLegacyTemplate::into_legacy);
+                Ok(P::wrap_template(Box::new(HyperlinkTemplate::new(
+                    url, text, fallback,
+                ))))
+            }
+        }
     });
     functions.insert("replace", |language, diagnostics, build_ctx, function| {
         let ([pattern_node, content_node, replacement_lambda_node], []) =
@@ -3204,11 +3223,19 @@ where
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
-        let contents = content_nodes
+        let contents: MaybeLegacyTemplateVec = content_nodes
             .iter()
-            .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        Ok(P::wrap_template(Box::new(CoalesceTemplate(contents))))
+        match contents {
+            MaybeLegacy::Value(contents) => {
+                let out_property = CaptureResults(contents).map(CoalesceTemplate);
+                Ok(out_property.into_value_template().into_dyn_wrapped())
+            }
+            MaybeLegacy::Legacy(contents) => {
+                Ok(P::wrap_template(Box::new(CoalesceTemplate(contents))))
+            }
+        }
     });
     functions.insert("concat", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
@@ -3260,19 +3287,47 @@ where
     });
     functions.insert("surround", |language, diagnostics, build_ctx, function| {
         let [prefix_node, suffix_node, content_node] = function.expect_exact_arguments()?;
-        let prefix = expect_template_expression(language, diagnostics, build_ctx, prefix_node)?;
-        let suffix = expect_template_expression(language, diagnostics, build_ctx, suffix_node)?;
-        let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
-        let template = ReformatTemplate::new(content, move |formatter, recorded| {
-            if recorded.data().is_empty() {
-                return Ok(());
+        let prefix =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, prefix_node)?;
+        let suffix =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, suffix_node)?;
+        let content =
+            expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+        match (prefix, suffix, content) {
+            (
+                MaybeLegacy::Value(prefix),
+                MaybeLegacy::Value(suffix),
+                MaybeLegacy::Value(content),
+            ) => {
+                let out_property = (prefix, suffix, content).map(|(prefix, suffix, content)| {
+                    ReformatTemplate::new(content, move |formatter, recorded| {
+                        if recorded.data().is_empty() {
+                            return Ok(());
+                        }
+                        prefix.format(formatter)?;
+                        recorded.replay(formatter.as_mut())?;
+                        suffix.format(formatter)?;
+                        Ok(())
+                    })
+                });
+                Ok(out_property.into_value_template().into_dyn_wrapped())
             }
-            prefix.format(formatter)?;
-            recorded.replay(formatter.as_mut())?;
-            suffix.format(formatter)?;
-            Ok(())
-        });
-        Ok(P::wrap_template(Box::new(template)))
+            (prefix, suffix, content) => {
+                let prefix = prefix.into_legacy();
+                let suffix = suffix.into_legacy();
+                let content = content.into_legacy();
+                let template = ReformatTemplate::new(content, move |formatter, recorded| {
+                    if recorded.data().is_empty() {
+                        return Ok(());
+                    }
+                    prefix.format(formatter)?;
+                    recorded.replay(formatter.as_mut())?;
+                    suffix.format(formatter)?;
+                    Ok(())
+                });
+                Ok(P::wrap_template(Box::new(template)))
+            }
+        }
     });
     functions.insert("config", |language, diagnostics, build_ctx, function| {
         let [name_node] = function.expect_exact_arguments()?;
@@ -3307,17 +3362,57 @@ where
     });
 }
 
-fn new_pad_template<'a, W>(
-    content: Box<dyn Template + 'a>,
-    fill_char: Option<Box<dyn Template + 'a>>,
-    width: BoxedTemplateProperty<'a, usize>,
+fn build_pad_function<'a, L, W>(
+    language: &L,
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, '_>,
+    function: &FunctionCallNode,
     write_padded: W,
-) -> Box<dyn Template + 'a>
+) -> TemplateParseResult<TemplatePropertyKind<'a>>
 where
-    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<()> + 'a,
+    L: TemplateLanguage<'a> + ?Sized,
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<()>,
+    W: Clone + 'static,
+{
+    let ([width_node, content_node], [fill_char_node]) =
+        function.expect_named_arguments(&["", "", "fill_char"])?;
+    let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
+    let content =
+        expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+    let fill_char = fill_char_node
+        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .transpose()?;
+    match (content, fill_char) {
+        (MaybeLegacy::Value(content), fill_char @ (None | Some(MaybeLegacy::Value(_)))) => {
+            let fill_char = fill_char.map(|fill_char| match fill_char {
+                MaybeLegacy::Value(value) => value,
+                MaybeLegacy::Legacy(_) => unreachable!(),
+            });
+            let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
+                new_pad_template(content, fill_char, Literal(width), write_padded.clone())
+            });
+            Ok(property.into_value_template().into_dyn_wrapped())
+        }
+        (content, fill_char) => {
+            let content = content.into_legacy();
+            let fill_char = fill_char.map(MaybeLegacyTemplate::into_legacy);
+            let template = new_pad_template(content, fill_char, width, write_padded);
+            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+        }
+    }
+}
+
+fn new_pad_template<W>(
+    content: impl Template,
+    fill_char: Option<impl Template>,
+    width: impl TemplateProperty<Output = usize>,
+    write_padded: W,
+) -> impl Template
+where
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<()>,
 {
     let default_fill_char = FormatRecorder::with_data(" ");
-    let template = ReformatTemplate::new(content, move |formatter, recorded| {
+    ReformatTemplate::new(content, move |formatter, recorded| {
         let width = match width.extract() {
             Ok(width) => width,
             Err(err) => return formatter.handle_error(err),
@@ -3332,21 +3427,60 @@ where
             &default_fill_char
         };
         write_padded(formatter.as_mut(), recorded, recorded_fill_char, width)
-    });
-    Box::new(template)
+    })
 }
 
-fn new_truncate_template<'a, W>(
-    content: Box<dyn Template + 'a>,
-    ellipsis: Option<Box<dyn Template + 'a>>,
-    width: BoxedTemplateProperty<'a, usize>,
+fn build_truncate_function<'a, L, W>(
+    language: &L,
+    diagnostics: &mut TemplateDiagnostics,
+    build_ctx: &BuildContext<'a, '_>,
+    function: &FunctionCallNode,
     write_truncated: W,
-) -> Box<dyn Template + 'a>
+) -> TemplateParseResult<TemplatePropertyKind<'a>>
 where
-    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<usize> + 'a,
+    L: TemplateLanguage<'a> + ?Sized,
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<usize>,
+    W: Clone + 'static,
+{
+    let ([width_node, content_node], [ellipsis_node]) =
+        function.expect_named_arguments(&["", "", "ellipsis"])?;
+    let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
+    let content =
+        expect_template_wrapper_expression(language, diagnostics, build_ctx, content_node)?;
+    let ellipsis = ellipsis_node
+        .map(|node| expect_template_wrapper_expression(language, diagnostics, build_ctx, node))
+        .transpose()?;
+    match (content, ellipsis) {
+        (MaybeLegacy::Value(content), ellipsis @ (None | Some(MaybeLegacy::Value(_)))) => {
+            let ellipsis = ellipsis.map(|ellipsis| match ellipsis {
+                MaybeLegacy::Value(value) => value,
+                MaybeLegacy::Legacy(_) => unreachable!(),
+            });
+            let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
+                new_truncate_template(content, ellipsis, Literal(width), write_truncated.clone())
+            });
+            Ok(property.into_value_template().into_dyn_wrapped())
+        }
+        (content, ellipsis) => {
+            let content = content.into_legacy();
+            let ellipsis = ellipsis.map(MaybeLegacyTemplate::into_legacy);
+            let template = new_truncate_template(content, ellipsis, width, write_truncated);
+            Ok(TemplatePropertyKind::wrap_template(Box::new(template)))
+        }
+    }
+}
+
+fn new_truncate_template<W>(
+    content: impl Template,
+    ellipsis: Option<impl Template>,
+    width: impl TemplateProperty<Output = usize>,
+    write_truncated: W,
+) -> impl Template
+where
+    W: Fn(&mut dyn Formatter, &FormatRecorder, &FormatRecorder, usize) -> io::Result<usize>,
 {
     let default_ellipsis = FormatRecorder::with_data("");
-    let template = ReformatTemplate::new(content, move |formatter, recorded| {
+    ReformatTemplate::new(content, move |formatter, recorded| {
         let width = match width.extract() {
             Ok(width) => width,
             Err(err) => return formatter.handle_error(err),
@@ -3362,8 +3496,7 @@ where
         };
         write_truncated(formatter.as_mut(), recorded, recorded_ellipsis, width)?;
         Ok(())
-    });
-    Box::new(template)
+    })
 }
 
 fn new_replace_template<'a, W>(
@@ -5906,17 +6039,16 @@ mod tests {
             env.render_ok(r"pad_centered(5, label('red', 'foo'), fill_char=label('cyan', '='))"),
             @"[38;5;6m=[38;5;9mfoo[38;5;6m=[39m");
 
-        // Error in fill char: the output looks odd (because the error message
-        // isn't 1-width character), but is still readable.
+        // Error in fill char
         insta::assert_snapshot!(
             env.render_ok(r"pad_start(3, 'foo', fill_char=bad_string)"),
-            @"foo");
+            @"<Error: Bad>");
         insta::assert_snapshot!(
             env.render_ok(r"pad_end(5, 'foo', fill_char=bad_string)"),
-            @"foo<<Error: Error: Bad>Bad>");
+            @"<Error: Bad>");
         insta::assert_snapshot!(
             env.render_ok(r"pad_centered(5, 'foo', fill_char=bad_string)"),
-            @"<Error: Bad>foo<Error: Bad>");
+            @"<Error: Bad>");
 
         // Invalid pad width is not a parse error
         insta::assert_snapshot!(
