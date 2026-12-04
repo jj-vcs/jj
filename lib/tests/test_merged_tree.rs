@@ -22,6 +22,7 @@ use jj_core::backend::CopyRecord;
 use jj_core::backend::FileId;
 use jj_core::backend::MergedTreeValue;
 use jj_core::backend::MergedTreeValueExt as _;
+use jj_core::backend::TreeId;
 use jj_core::backend::TreeValue;
 use jj_core::conflict_labels::ConflictLabels;
 use jj_core::copies::CopiesTreeDiffEntryPath;
@@ -46,6 +47,7 @@ use jj_core::merged_tree::TreeDiffStreamImpl;
 use jj_core::merged_tree_builder::MergedTreeBuilder;
 use jj_core::repo_path::RepoPath;
 use jj_core::repo_path::RepoPathBuf;
+use jj_core::tree::Tree;
 use jj_lib::repo::Repo as _;
 use pollster::FutureExt as _;
 use pretty_assertions::assert_eq;
@@ -345,8 +347,10 @@ fn test_merged_tree_builder_file_dir_conflict_override() -> TestResult {
     Ok(())
 }
 
+/// `write_tree()` doesn't merge trees, so it can't write a conflicted override
+/// whose terms are trees.
 #[test]
-#[should_panic]
+#[should_panic(expected = "unresolved merges of trees")]
 fn test_merged_tree_builder_rejects_unresolved_tree_override() {
     let test_repo = TestRepo::init();
     let repo = &test_repo.repo;
@@ -369,7 +373,148 @@ fn test_merged_tree_builder_rejects_unresolved_tree_override() {
     assert!(dir_merge.is_tree() && !dir_merge.is_resolved());
 
     let mut builder = MergedTreeBuilder::new(merged_tree);
-    let _ = builder.set_or_remove_merge(dir_path.to_owned(), dir_merge);
+    builder
+        .set_or_remove_merge(dir_path.to_owned(), dir_merge)
+        .unwrap();
+    builder.write_tree().block_on().unwrap();
+}
+
+/// `write_tree_unresolved()` writes a conflicted override as it is, even if
+/// it could be resolved, and keeps the sides and labels of the base tree,
+/// even if they end up the same.
+#[test]
+fn test_merged_tree_builder_write_tree_unresolved() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+    let store = repo.store();
+
+    let conflicted_path = repo_path("conflicted");
+    let mergeable_path = repo_path("dir/mergeable");
+    let base = create_single_tree(repo, &[(conflicted_path, "base")]);
+    let side1 = create_single_tree(repo, &[(conflicted_path, "side1")]);
+    let side2 = create_single_tree(repo, &[(conflicted_path, "side2")]);
+    let labels = ConflictLabels::from_vec(vec!["side 1".into(), "base".into(), "side 2".into()]);
+    let new_tree = |side1: &Tree, base: &Tree, side2: &Tree| {
+        let tree_ids = [side1, base, side2].map(|tree| tree.id().clone());
+        MergedTree::new(
+            store.clone(),
+            Merge::from_vec(tree_ids.to_vec()),
+            labels.clone(),
+        )
+    };
+    let base_tree = new_tree(&side1, &base, &side2);
+
+    // A conflict that can be resolved by merging the file contents
+    let mergeable_base = create_single_tree(repo, &[(mergeable_path, "a\nb\nc\n")]);
+    let mergeable_side1 = create_single_tree(repo, &[(mergeable_path, "A\nb\nc\n")]);
+    let mergeable_side2 = create_single_tree(repo, &[(mergeable_path, "a\nb\nC\n")]);
+    let mergeable_value = new_tree(&mergeable_side1, &mergeable_base, &mergeable_side2)
+        .path_value(mergeable_path)
+        .block_on()?;
+    assert!(!mergeable_value.is_resolved());
+
+    let mut tree_builder = MergedTreeBuilder::new(base_tree.clone());
+    tree_builder.set_or_remove_merge(mergeable_path.to_owned(), mergeable_value.clone())?;
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    let expected_tree = new_tree(
+        &create_single_tree(
+            repo,
+            &[(conflicted_path, "side1"), (mergeable_path, "A\nb\nc\n")],
+        ),
+        &create_single_tree(
+            repo,
+            &[(conflicted_path, "base"), (mergeable_path, "a\nb\nc\n")],
+        ),
+        &create_single_tree(
+            repo,
+            &[(conflicted_path, "side2"), (mergeable_path, "a\nb\nC\n")],
+        ),
+    );
+    assert_tree_eq!(tree, expected_tree);
+    // `write_tree()` resolves the conflict
+    let mut tree_builder = MergedTreeBuilder::new(base_tree.clone());
+    tree_builder.set_or_remove_merge(mergeable_path.to_owned(), mergeable_value)?;
+    let tree = tree_builder.write_tree().block_on()?;
+    let resolved_value = tree.path_value(mergeable_path).block_on()?;
+    assert!(resolved_value.is_resolved());
+
+    // Replacing the only conflict by a resolved value makes all sides the same
+    let resolved_value = create_tree(repo, &[(conflicted_path, "side1")])
+        .path_value(conflicted_path)
+        .block_on()?
+        .into_resolved()
+        .unwrap();
+    let mut tree_builder = MergedTreeBuilder::new(base_tree.clone());
+    tree_builder.set_or_remove(conflicted_path.to_owned(), resolved_value.clone());
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    assert_tree_eq!(tree, new_tree(&side1, &side1, &side1));
+    // `write_tree()` simplifies the sides
+    let mut tree_builder = MergedTreeBuilder::new(base_tree);
+    tree_builder.set_or_remove(conflicted_path.to_owned(), resolved_value);
+    let tree = tree_builder.write_tree().block_on()?;
+    assert_tree_eq!(
+        tree,
+        MergedTree::resolved(store.clone(), side1.id().clone())
+    );
+    Ok(())
+}
+
+/// `write_tree_unresolved()` accepts a conflicted override whose terms are
+/// trees. Overrides below it are applied to the tree in each term.
+#[test]
+fn test_merged_tree_builder_write_tree_unresolved_tree_override() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+    let store = repo.store();
+
+    let dir_path = repo_path("dir");
+    let file_a_path = repo_path("dir/a");
+    let file_b_path = repo_path("dir/b");
+    let base = create_single_tree(repo, &[(file_a_path, "base")]);
+    let side1 = create_single_tree(repo, &[(file_a_path, "left")]);
+    let side2 = create_single_tree(repo, &[(file_a_path, "right")]);
+    let labels = ConflictLabels::from_vec(vec!["side 1".into(), "base".into(), "side 2".into()]);
+    let new_tree = |tree_ids: [&TreeId; 3]| {
+        let tree_ids = tree_ids.map(Clone::clone);
+        MergedTree::new(
+            store.clone(),
+            Merge::from_vec(tree_ids.to_vec()),
+            labels.clone(),
+        )
+    };
+    let source_tree = new_tree([side1.id(), base.id(), side2.id()]);
+    let dir_merge = source_tree.path_value(dir_path).block_on()?;
+    assert!(dir_merge.is_tree() && !dir_merge.is_resolved());
+    let empty_tree = new_tree([store.empty_tree_id(); 3]);
+
+    let mut tree_builder = MergedTreeBuilder::new(empty_tree.clone());
+    tree_builder.set_or_remove_merge(dir_path.to_owned(), dir_merge.clone())?;
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    assert_tree_eq!(tree, source_tree);
+
+    let mut tree_builder = MergedTreeBuilder::new(empty_tree);
+    tree_builder.set_or_remove_merge(dir_path.to_owned(), dir_merge)?;
+    tree_builder.set_or_remove_merge(
+        file_b_path.to_owned(),
+        create_tree(repo, &[(file_b_path, "2")])
+            .path_value(file_b_path)
+            .block_on()?,
+    )?;
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    let expected_side = |contents| {
+        create_single_tree(repo, &[(file_a_path, contents), (file_b_path, "2")])
+            .id()
+            .clone()
+    };
+    assert_tree_eq!(
+        tree,
+        new_tree([
+            &expected_side("left"),
+            &expected_side("base"),
+            &expected_side("right"),
+        ])
+    );
+    Ok(())
 }
 
 #[test]

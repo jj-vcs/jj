@@ -43,7 +43,9 @@ use crate::tree_rewriter::rewrite_trees;
 ///
 /// You start by creating an instance of this type with one or more
 /// base trees. You then add overrides on top. The overrides may be
-/// conflicts. Then you can write the result as a merge of trees.
+/// conflicts. Then you can write the result as a merge of trees, either with
+/// `write_tree()`, which resolves the conflicted overrides if possible, or
+/// with `write_tree_unresolved()`, which writes them as they are.
 ///
 /// If there are overrides both at a path and below it, the override at the
 /// path takes precedence if it's not a tree. Otherwise, the overrides below it
@@ -89,15 +91,16 @@ impl MergedTreeBuilder {
     /// values should also be derived from the base tree's conflict. To
     /// combine paths from a differently conflicted tree, merge the trees
     /// instead (e.g. using `MergedTree::filtered()` and
-    /// `MergedTree::merge()`). Unresolved `TreeValue::Tree` merges are not
-    /// supported. Use `Merge::absent()` to remove a value from the tree.
+    /// `MergedTree::merge()`). An unresolved merge of `TreeValue::Tree`s can
+    /// only be written by `write_tree_unresolved()`, because `write_tree()`
+    /// doesn't merge trees. Use `Merge::absent()` to remove a value from the
+    /// tree.
     pub fn set_or_remove_merge(
         &mut self,
         path: RepoPathBuf,
         values: MergedTreeValue,
     ) -> Result<(), ConflictArityMismatchError> {
         assert!(!path.is_root());
-        assert!(values.is_resolved() || !values.is_tree());
         if !(values.is_resolved() || values.num_sides() == self.base_tree.tree_ids().num_sides()) {
             return Err(ConflictArityMismatchError);
         }
@@ -105,11 +108,18 @@ impl MergedTreeBuilder {
         Ok(())
     }
 
-    /// Create new tree(s) from the base tree(s) and overrides.
-    pub async fn write_tree(self) -> BackendResult<MergedTree> {
+    /// Create new tree(s) from the base tree(s) and overrides. Conflicted
+    /// overrides are resolved if possible, and the sides of the result and
+    /// their conflict labels are simplified.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an override is an unresolved merge of trees.
+    pub async fn write_tree(mut self) -> BackendResult<MergedTree> {
         if self.overrides.is_empty() {
             return Ok(self.base_tree);
         }
+        self.resolve_overrides().await?;
         let store = self.base_tree.store().clone();
         let labels = self.base_tree.labels().clone();
         let new_tree_ids = self.write_merged_trees().await?;
@@ -120,13 +130,34 @@ impl MergedTreeBuilder {
         Ok(MergedTree::new(store, new_tree_ids, labels))
     }
 
-    async fn write_merged_trees(mut self) -> BackendResult<Merge<TreeId>> {
+    /// Like `write_tree()`, but writes the overrides as they are, and returns
+    /// a tree with the same sides and conflict labels as the base tree, even
+    /// if some of the sides end up the same.
+    ///
+    /// Use this to build a tree whose terms have to line up with those of
+    /// another tree, e.g. because the two are merged afterwards. The result is
+    /// not resolved as far as possible: a conflicted override that could be
+    /// resolved stays conflicted, and so does a conflict between trees.
+    pub async fn write_tree_unresolved(self) -> BackendResult<MergedTree> {
+        if self.overrides.is_empty() {
+            return Ok(self.base_tree);
+        }
         let store = self.base_tree.store().clone();
-        let base_tree_ids = self.base_tree.into_tree_ids();
+        let labels = self.base_tree.labels().clone();
+        let new_tree_ids = self.write_merged_trees().await?;
+        Ok(MergedTree::new(store, new_tree_ids, labels))
+    }
+
+    /// Resolves the conflicted overrides that can be resolved.
+    async fn resolve_overrides(&mut self) -> BackendResult<()> {
+        let store = self.base_tree.store();
         let mut unresolved = Vec::new();
         for (path, values) in &mut self.overrides {
             if !values.is_resolved() {
-                let store = &store;
+                assert!(
+                    !values.is_tree(),
+                    "`write_tree()` doesn't support unresolved merges of trees"
+                );
                 let old_values = std::mem::replace(values, Merge::absent());
                 unresolved.push(async move {
                     *values = resolve_file_values(store, path, old_values).await?;
@@ -137,7 +168,12 @@ impl MergedTreeBuilder {
         stream::iter(unresolved)
             .buffer_unordered(store.concurrency())
             .try_collect::<()>()
-            .await?;
+            .await
+    }
+
+    async fn write_merged_trees(self) -> BackendResult<Merge<TreeId>> {
+        let store = self.base_tree.store().clone();
+        let base_tree_ids = self.base_tree.into_tree_ids();
         let visitor = OverridesVisitor::new(self.overrides);
         let root_has_conflict = visitor.overrides.value().has_conflict;
         let roots = Merge::from_vec(
