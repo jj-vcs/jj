@@ -2323,6 +2323,11 @@ async fn build_index_from_merged_tree(
         }
 
         let conflict = entry.simplify();
+        // TODO: We may want to consider using the same merging logic as we do
+        // when materializing conflicts in the working copy. Sometimes merging
+        // file contents allows us to resolve some hunks, which in turn allows
+        // us to simplify the conflict further, which could allow us to
+        // represent more 2-sided conflicts in the Git index.
         if let [left, base, right] = conflict.as_slice() {
             // 2-sided conflicts can be represented in the Git index
             push_index_entry(&path, left, gix::index::entry::Stage::Ours);
