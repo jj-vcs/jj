@@ -536,7 +536,7 @@ contained value is set. If set, all methods of the contained value can be
 invoked. If not set, an error will be reported inline on method call.
 
 On comparison between two optional values or optional and non-optional values,
-unset value is not an error. Unset value is considered less than any set values.
+unset value is not an error.
 
 Types convertible to `Boolean` (e.g. `String` and `List`) lack support for
 `Option` because the truthy conversion of an unset value would conflict with

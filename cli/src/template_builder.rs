@@ -214,51 +214,13 @@ impl<'a> ValueProperty<'a> {
         self,
         other: Self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, Ordering>> {
-        match (self, other) {
-            (
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(lty),
-                    property: lhs,
-                },
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(rty),
-                    property: rhs,
-                },
-            ) if let Some(cmp) = registry.get_cmp_fn(&lty, &rty) => {
-                let out_property = (lhs, rhs).map(move |(l, r)| cmp(l, r).expect("valid type"));
-                Some(out_property.into_dyn())
-            }
-            // To compare T and Option<U>, T is wrapped in Option. This is fine
-            // for now since we only support total ordering.
-            (
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(TemplateValueType::Scalar(lid)),
-                    property: lhs,
-                },
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(rty @ TemplateValueType::Option(_)),
-                    property: rhs,
-                },
-            ) if let Some(cmp) = registry.get_cmp_fn(&TemplateValueType::Option(lid), &rty) => {
-                let out_property = (lhs, rhs).map(move |(l, r)| cmp(l, r).expect("valid type"));
-                Some(out_property.into_dyn())
-            }
-            (
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(lty @ TemplateValueType::Option(_)),
-                    property: lhs,
-                },
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(TemplateValueType::Scalar(rid)),
-                    property: rhs,
-                },
-            ) if let Some(cmp) = registry.get_cmp_fn(&lty, &TemplateValueType::Option(rid)) => {
-                let out_property = (lhs, rhs).map(move |(l, r)| cmp(l, r).expect("valid type"));
-                Some(out_property.into_dyn())
-            }
-            _ => None,
-        }
+    ) -> Option<BoxedTemplateProperty<'a, Option<Ordering>>> {
+        let lty = to_scalar_type(&self.ty_spec)?;
+        let rty = to_scalar_type(&other.ty_spec)?;
+        let cmp = registry.get_cmp_fn(&lty, &rty)?;
+        let out_property =
+            (self.property, other.property).map(move |(l, r)| cmp(l, r).expect("valid type"));
+        Some(out_property.into_dyn())
     }
 }
 
@@ -296,8 +258,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
     registry
         .register::<Option<i64>>("Option<Integer>")
         .formattable()
-        .serializable()
-        .comparable();
+        .serializable();
     registry
         .register::<ConfigValueWrapper>("ConfigValue")
         .formattable()
@@ -1054,7 +1015,7 @@ impl<'a> Expression<'a> {
         self,
         other: Self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, Ordering>> {
+    ) -> Option<BoxedTemplateProperty<'a, Option<Ordering>>> {
         self.value.try_into_cmp(other.value, registry)
     }
 }
@@ -1187,14 +1148,15 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
                     let message = format!("Cannot compare expressions of type `{lty}` and `{rty}`");
                     TemplateParseError::expression(message, span)
                 })?;
-            let out = match op {
-                BinaryOp::Ge => cmp.map(|ordering| ordering.is_ge()).into_dyn(),
-                BinaryOp::Gt => cmp.map(|ordering| ordering.is_gt()).into_dyn(),
-                BinaryOp::Le => cmp.map(|ordering| ordering.is_le()).into_dyn(),
-                BinaryOp::Lt => cmp.map(|ordering| ordering.is_lt()).into_dyn(),
+            let pred = match op {
+                BinaryOp::Ge => Ordering::is_ge,
+                BinaryOp::Gt => Ordering::is_gt,
+                BinaryOp::Le => Ordering::is_le,
+                BinaryOp::Lt => Ordering::is_lt,
                 _ => unreachable!(),
             };
-            Ok(ValueProperty::new(out))
+            let out = cmp.map(move |ord| ord.is_some_and(pred));
+            Ok(out.into_dyn_wrapped())
         }
         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
             let lhs = expect_integer_expression(language, diagnostics, build_ctx, lhs_node)?;
@@ -4146,11 +4108,20 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(r#"0 < 1"#), @"true");
         insta::assert_snapshot!(env.render_ok(r#"1 < 1"#), @"false");
 
-        // none < some
-        insta::assert_snapshot!(env.render_ok(r#"none_i64 < some_i64_0"#), @"true");
-        insta::assert_snapshot!(env.render_ok(r#"some_i64_0 > some_i64_1"#), @"false");
-        insta::assert_snapshot!(env.render_ok(r#"none_i64 < 0"#), @"true");
-        insta::assert_snapshot!(env.render_ok(r#"1 > some_i64_0"#), @"true");
+        // None is incomparable with any Some
+        insta::assert_snapshot!(env.render_ok("none_i64 < none_i64"), @"false");
+        insta::assert_snapshot!(env.render_ok("none_i64 <= none_i64"), @"true");
+        insta::assert_snapshot!(env.render_ok("none_i64 < some_i64_0"), @"false");
+        insta::assert_snapshot!(env.render_ok("none_i64 < 0"), @"false");
+        insta::assert_snapshot!(env.render_ok("none_i64 > 0"), @"false");
+        insta::assert_snapshot!(env.render_ok("some_i64_0 < some_i64_1"), @"true");
+        insta::assert_snapshot!(env.render_ok("some_i64_0 > some_i64_1"), @"false");
+        insta::assert_snapshot!(env.render_ok("1 < some_i64_0"), @"false");
+        insta::assert_snapshot!(env.render_ok("1 > some_i64_0"), @"true");
+        insta::assert_snapshot!(env.render_ok("0 < some_i64_0"), @"false");
+        insta::assert_snapshot!(env.render_ok("some_i64_0 > 0"), @"false");
+        insta::assert_snapshot!(env.render_ok("some_i64_0 <= 0"), @"true");
+        insta::assert_snapshot!(env.render_ok("0 >= some_i64_0"), @"true");
 
         // invalid comparisons
         assert_matches!(
