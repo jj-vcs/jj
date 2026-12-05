@@ -142,7 +142,7 @@ impl<'a> ValueProperty<'a> {
 
     /// Type name of the property output.
     pub fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
-        value_type_name(&self.ty_spec, registry)
+        value_type_spec_name(&self.ty_spec, registry)
     }
 
     /// Extracts property of `ByteString` type or newtype.
@@ -519,17 +519,21 @@ pub struct TemplateSymbolTable<'a, L: ?Sized> {
     value_list_methods: BuildValueListMethodFnMap<'a, L>,
 }
 
-fn value_type_name(
+fn value_type_name(ty: &TemplateValueType, registry: &TemplateTypeRegistry) -> &'static str {
+    match ty {
+        TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
+            registry.get_type_name(ty).expect("registered type")
+        }
+        TemplateValueType::List(_) => "AnyList", // TODO: "List<{item_ty_spec}>"
+    }
+}
+
+fn value_type_spec_name(
     ty_spec: &TemplateValueTypeSpec,
     registry: &TemplateTypeRegistry,
 ) -> &'static str {
     match ty_spec {
-        TemplateValueTypeSpec::Type(ty) => match ty {
-            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
-                registry.get_type_name(ty).expect("registered type")
-            }
-            TemplateValueType::List(_) => "AnyList", // TODO: "List<{item_ty_spec}>"
-        },
+        TemplateValueTypeSpec::Type(ty) => value_type_name(ty, registry),
         TemplateValueTypeSpec::Any(_) => "Any",
     }
 }
@@ -540,7 +544,7 @@ fn cast_value_property<'a, T: TemplateValue>(
     registry: &TemplateTypeRegistry,
 ) -> impl TemplateProperty<Output = T> + use<'a, T> {
     let ty = T::value_type();
-    let type_name = registry.get_type_name(&ty).expect("registered type");
+    let type_name = value_type_name(&ty, registry);
     property.and_then(move |repr| reject_missing_value(T::try_from_repr(repr), type_name))
 }
 
@@ -587,9 +591,7 @@ where
         TemplateValueType::Option(id) => &TemplateValueType::Scalar(*id),
         TemplateValueType::List(_) => return Err(property),
     };
-    let type_name = registry
-        .get_type_name(unwrapped_ty)
-        .expect("registered type");
+    let type_name = value_type_name(unwrapped_ty, registry);
     if *unwrapped_ty == T::value_type() {
         let inner_property =
             property.and_then(move |repr| process(T::try_from_repr(repr), type_name));
@@ -834,7 +836,7 @@ where
             }
             TemplateValueTypeSpec::Any(_) => Err(TemplateParseError::with_span(
                 TemplateParseErrorKind::NoSuchMethod {
-                    type_name: value_type_name(&ty_spec, language.type_registry()).to_owned(),
+                    type_name: value_type_spec_name(&ty_spec, language.type_registry()).to_owned(),
                     name: function.name.to_owned(),
                     candidates: vec![],
                 },
@@ -853,23 +855,21 @@ where
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>> {
         let registry = language.type_registry();
-        let unwrapped_ty = match ty {
-            TemplateValueType::Scalar(_) => ty,
-            TemplateValueType::Option(id) => TemplateValueType::Scalar(id),
+        let unwrapped_ty = match &ty {
+            TemplateValueType::Scalar(_) => &ty,
+            TemplateValueType::Option(id) => &TemplateValueType::Scalar(*id),
             TemplateValueType::List(spec) => {
-                let type_name = "AnyList"; // TODO: "List<{spec}>"
+                let type_name = value_type_name(&ty, registry);
                 let table = &self.value_list_methods;
                 let build = template_parser::lookup_method(type_name, table, function)?;
-                return build(language, diagnostics, build_ctx, &spec, property, function);
+                return build(language, diagnostics, build_ctx, spec, property, function);
             }
         };
-        let type_name = registry
-            .get_type_name(&unwrapped_ty)
-            .expect("registered type");
-        if let Some(table) = self.methods.get(&unwrapped_ty) {
+        let type_name = value_type_name(unwrapped_ty, registry);
+        if let Some(table) = self.methods.get(unwrapped_ty) {
             let method = template_parser::lookup_method(type_name, table, function)?;
             method.build(language, diagnostics, build_ctx, property, function)
-        } else if let Some((inner_ty, cast)) = registry.get_newtype(&unwrapped_ty)
+        } else if let Some((inner_ty, cast)) = registry.get_newtype(unwrapped_ty)
             && let Some(table) = self.methods.get(inner_ty)
         {
             // Use the original type name for error
@@ -2159,7 +2159,7 @@ where
                 expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
             let format_item =
                 try_make_value_template_fn(item_ty_spec, registry).ok_or_else(|| {
-                    let actual = value_type_name(item_ty_spec, registry);
+                    let actual = value_type_spec_name(item_ty_spec, registry);
                     TemplateParseError::expected_type("Template", actual, function.name_span)
                 })?;
             let out_property = (self_property, separator).map(move |(repr, separator)| {
