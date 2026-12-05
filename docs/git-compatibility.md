@@ -254,7 +254,7 @@ TODO: Describe how branches are mapped
 
 ## Format mapping details
 
-Paths are assumed to be UTF-8. I have no current plans to support paths with
+Paths are assumed to be UTF-8. There are no current plans to support paths with
 other encodings.
 
 Commits created by `jj` have a ref starting with `refs/jj/` to prevent GC.
