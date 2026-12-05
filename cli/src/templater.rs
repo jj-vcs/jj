@@ -45,7 +45,6 @@ use crate::formatter::LabeledScope;
 use crate::formatter::PlainTextFormatter;
 use crate::template_builder::ValueProperty;
 use crate::template_value::TemplateValue;
-use crate::template_value::ToTemplateCondition;
 use crate::text_util;
 use crate::time_util;
 
@@ -119,9 +118,8 @@ impl Template for Signature {
         if !self.name.is_empty() && !self.email.is_empty() {
             write!(formatter, " ")?;
         }
-        if !self.email.is_empty() {
+        if let Some(email) = Email::new(self.email.clone()) {
             write!(formatter, "<")?;
-            let email = Email(self.email.clone());
             email.format(formatter)?;
             write!(formatter, ">")?;
         }
@@ -166,12 +164,17 @@ impl serde::Serialize for ConfigValueWrapper {
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 #[serde(transparent)]
-pub struct Email(pub String);
+pub struct Email(String);
 
-// TODO: Should we introduce Option<Email> instead?
-impl ToTemplateCondition for Email {
-    fn to_condition(&self) -> bool {
-        !self.0.is_empty()
+impl Email {
+    pub fn new(s: String) -> Option<Self> {
+        (!s.is_empty()).then_some(Self(s))
+    }
+}
+
+impl AsRef<str> for Email {
+    fn as_ref(&self) -> &str {
+        &self.0
     }
 }
 

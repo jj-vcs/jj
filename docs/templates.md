@@ -444,11 +444,10 @@ are defined.
 
 ### `Email` type
 
-_Conversion: `Boolean`: yes, `Serialize`: yes, `Template`: yes_
+_Conversion: `Boolean`: no, `Serialize`: yes, `Template`: yes_
 
 The email field of a signature may or may not look like an email address. It may
-be empty, may not contain the symbol `@`, and could in principle contain
-multiple `@`s.
+not contain the symbol `@`, and could in principle contain multiple `@`s.
 
 The following methods are defined.
 
@@ -617,7 +616,7 @@ _Conversion: `Boolean`: no, `Serialize`: yes, `Template`: yes_
 The following methods are defined.
 
 * `.name() -> String`
-* `.email() -> Email`
+* `.email() -> Option<Email>`
 * `.timestamp() -> Timestamp`
 
 ### `SizeHint` type
