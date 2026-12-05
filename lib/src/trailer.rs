@@ -26,7 +26,8 @@ pub struct Trailer {
     /// trailer value
     ///
     /// It is trimmed at the start and the end but includes new line characters
-    /// (\n) and multi-line escape chars ( ) for multi line values.
+    /// (\n) and multi-line escape chars (a space or a tab at the start of a
+    /// continuation line) for multi line values.
     pub value: String,
 }
 
@@ -106,7 +107,13 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
     let mut found_git_trailer = false;
     let mut non_trailer_line = None;
     for line in lines {
-        if line.starts_with(' ') {
+        // a line holding only spaces or tabs is blank, so check it before
+        // continuation lines, which may also start with whitespace
+        if line.trim_ascii().is_empty() {
+            // end of the trailer
+            found_blank = true;
+            break;
+        } else if line.starts_with([' ', '\t']) {
             multiline_value.push(line);
         } else if let Some(groups) = trailer_re.captures(line) {
             let key = groups[1].to_string();
@@ -124,10 +131,6 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
             found_git_trailer = true;
             non_trailer_line = Some(line.to_owned());
             multiline_value.clear();
-        } else if line.trim_ascii().is_empty() {
-            // end of the trailer
-            found_blank = true;
-            break;
         } else {
             // a non trailer in the trailer paragraph
             // the line is ignored, as well as the multiline value that may
@@ -224,6 +227,23 @@ mod tests {
     }
 
     #[test]
+    fn test_tab_indented_multiline_trailer() {
+        let description = indoc! {"
+            subject
+
+            Co-authored-by: Alice <a@x>
+            \tand more
+            Change-Id: I1234567890abcdef1234567890abcdef12345678
+        "};
+
+        let trailers = parse_description_trailers(description);
+        assert_eq!(trailers.len(), 2);
+        assert_eq!(trailers[0].key, "Co-authored-by");
+        assert_eq!(trailers[0].value, "Alice <a@x>\n\tand more");
+        assert_eq!(trailers[1].key, "Change-Id");
+    }
+
+    #[test]
     fn test_ignore_line_in_trailer() {
         let description = indoc! {r#"
             chore: update itertools to version 0.14.0
@@ -271,6 +291,22 @@ mod tests {
     }
 
     #[test]
+    fn test_whitespace_only_line_in_trailers() {
+        let res = parse_trailers("foo: 1\n \nfoo: 2\n");
+        assert_matches!(res, Err(TrailerParseError::BlankLine));
+        let res = parse_trailers("foo: 1\n\t\nfoo: 2\n");
+        assert_matches!(res, Err(TrailerParseError::BlankLine));
+    }
+
+    #[test]
+    fn test_tab_indented_line_in_trailers() {
+        let res = parse_trailers("foo: a\n\tb\n");
+        let trailers = res.expect("tab-indented line to continue the trailer");
+        assert_eq!(trailers.len(), 1);
+        assert_eq!(trailers[0].value, "a\n\tb");
+    }
+
+    #[test]
     fn test_non_trailer_line_in_trailers() {
         let trailers = indoc! {r#"
             bar
@@ -303,6 +339,28 @@ mod tests {
         "#};
         let trailers = parse_description_trailers(description);
         assert_eq!(trailers.len(), 1);
+    }
+
+    #[test]
+    fn test_whitespace_only_line_before_trailers() {
+        for blank in [" ", "  ", "\t", " \t"] {
+            let description = format!("subject\n{blank}\nSigned-off-by: A <a@b>\n");
+            let trailers = parse_description_trailers(&description);
+            assert_eq!(trailers.len(), 1, "blank line {blank:?}");
+            assert_eq!(trailers[0].key, "Signed-off-by");
+            assert_eq!(trailers[0].value, "A <a@b>");
+        }
+    }
+
+    #[test]
+    fn test_whitespace_only_line_between_trailers() {
+        for blank in [" ", "  ", "\t"] {
+            let description = format!("subject\n\nfoo: bar\n{blank}\nbaz: 1\n");
+            let trailers = parse_description_trailers(&description);
+            assert_eq!(trailers.len(), 1, "blank line {blank:?}");
+            assert_eq!(trailers[0].key, "baz");
+            assert_eq!(trailers[0].value, "1");
+        }
     }
 
     #[test]
