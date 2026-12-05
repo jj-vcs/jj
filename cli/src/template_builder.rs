@@ -25,6 +25,7 @@ use std::rc::Rc;
 
 use bstr::BString;
 use bstr::ByteSlice as _;
+use either::Either;
 use itertools::Itertools as _;
 use jj_lib::backend::Signature;
 use jj_lib::backend::Timestamp;
@@ -416,9 +417,9 @@ where
 {
     register_functions(table);
     register_byte_string_methods(table);
-    register_formattable_list_methods::<_, BString>(table);
+    register_unformattable_list_methods::<_, BString>(table);
     register_string_methods(table);
-    register_formattable_list_methods::<_, String>(table);
+    register_unformattable_list_methods::<_, String>(table);
     table.register_methods::<bool>();
     table.register_methods::<i64>();
     register_config_value_methods(table);
@@ -430,7 +431,7 @@ where
     register_timestamp_methods(table);
     register_timestamp_range_methods(table);
     table.register_methods::<ValueTemplate>();
-    register_value_list_methods(table);
+    register_list_methods(table);
 }
 
 /// Function that translates global function call node.
@@ -500,8 +501,8 @@ where
     }
 }
 
-/// Translates a method call node on dynamic `List<T>`.
-type BuildValueListMethodFn<'a, L> = fn(
+/// Translates a method call node on `List<T>`.
+type BuildListMethodFn<'a, L> = fn(
     &L,
     &mut TemplateDiagnostics,
     &BuildContext<'a, '_>,
@@ -510,14 +511,14 @@ type BuildValueListMethodFn<'a, L> = fn(
     &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>>;
 
-/// Table of functions that translate method call node of dynamic `List<T>`.
-type BuildValueListMethodFnMap<'a, L> = HashMap<&'static str, BuildValueListMethodFn<'a, L>>;
+/// Table of functions that translate method call node of `List<T>`.
+type BuildListMethodFnMap<'a, L> = HashMap<&'static str, BuildListMethodFn<'a, L>>;
 
 /// Symbol table of functions and methods.
 pub struct TemplateSymbolTable<'a, L: ?Sized> {
     functions: BuildFunctionFnMap<'a, L>,
     methods: HashMap<TemplateValueType, BuildValueMethodMap<'a, L>>,
-    value_list_methods: BuildValueListMethodFnMap<'a, L>,
+    list_methods: BuildListMethodFnMap<'a, L>,
 }
 
 fn value_type_name(ty: &TemplateValueType, registry: &TemplateTypeRegistry) -> Cow<'static, str> {
@@ -664,32 +665,30 @@ fn try_make_value_serialize_fn(
         Box::new(list.into_repr_iter().map(serialize_item).collect_vec())
     }
     match ty_spec {
-        TemplateValueTypeSpec::Type(ty) => match ty {
-            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
-                let cast = registry.get_to_serialize_fn(ty)?;
+        TemplateValueTypeSpec::Type(ty) => {
+            if let Some(cast) = registry.get_to_serialize_fn(ty) {
                 Some(Box::new(move |repr| cast(repr).expect("valid type")))
-            }
-            TemplateValueType::List(item_ty_spec) => {
+            } else if let TemplateValueType::List(item_ty_spec) = ty {
                 let serialize_item = try_make_value_serialize_fn(item_ty_spec, registry)?;
                 Some(Box::new(move |repr| serialize_list(repr, &serialize_item)))
+            } else {
+                None
             }
-        },
+        }
         TemplateValueTypeSpec::Any(ops) if ops.serialize => {
             let registry = registry.clone();
             Some(Box::new(move |repr| {
                 let ty = repr.actual_value_type();
-                match &ty {
-                    TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
-                        let cast =
-                            try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
-                                .expect("supported type");
-                        cast(repr).expect("valid type")
-                    }
-                    TemplateValueType::List(item_ty_spec) => {
-                        let serialize_item = try_make_value_serialize_fn(item_ty_spec, &registry)
-                            .expect("supported type");
-                        serialize_list(repr, &serialize_item)
-                    }
+                if let Some(cast) =
+                    try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
+                {
+                    cast(repr).expect("valid type")
+                } else if let TemplateValueType::List(item_ty_spec) = &ty {
+                    let serialize_item = try_make_value_serialize_fn(item_ty_spec, &registry)
+                        .expect("supported type");
+                    serialize_list(repr, &serialize_item)
+                } else {
+                    panic!("unsupported type: {ty:?}");
                 }
             }))
         }
@@ -789,7 +788,7 @@ impl<L: ?Sized> TemplateSymbolTable<'_, L> {
         Self {
             functions: HashMap::new(),
             methods: HashMap::new(),
-            value_list_methods: HashMap::new(),
+            list_methods: HashMap::new(),
         }
     }
 }
@@ -887,8 +886,8 @@ where
             TemplateValueType::List(_) => &ty,
         };
         let type_name = value_type_name(unwrapped_ty, registry);
-        let (property, table) = if let Some(table) = self.methods.get(unwrapped_ty) {
-            (property, table)
+        let (property, ty_table) = if let Some(table) = self.methods.get(unwrapped_ty) {
+            (property, Some(table))
         } else if let Some((inner_ty, cast)) = registry.get_newtype(unwrapped_ty)
             && let Some(table) = self.methods.get(inner_ty)
         {
@@ -897,16 +896,37 @@ where
             let inner_property = property
                 .and_then(move |repr| reject_missing_value(cast(repr), &type_name))
                 .into_dyn();
-            (inner_property, table)
-        } else if let TemplateValueType::List(spec) = unwrapped_ty {
-            let table = &self.value_list_methods;
-            let build = template_parser::lookup_method(type_name, table, function)?;
-            return build(language, diagnostics, build_ctx, spec, property, function);
+            (inner_property, Some(table))
         } else {
-            panic!("no method table registered for type: {unwrapped_ty:?}");
+            (property, None)
         };
-        let method = template_parser::lookup_method(type_name, table, function)?;
-        method.build(language, diagnostics, build_ctx, property, function)
+        let list_table = match unwrapped_ty {
+            TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => None,
+            TemplateValueType::List(spec) => Some((spec, &self.list_methods)),
+        };
+        match (ty_table, list_table) {
+            (Some(table1), Some((spec, table2))) => {
+                match template_parser::lookup_method2(type_name, (table1, table2), function)? {
+                    Either::Left(method) => {
+                        method.build(language, diagnostics, build_ctx, property, function)
+                    }
+                    Either::Right(build) => {
+                        build(language, diagnostics, build_ctx, spec, property, function)
+                    }
+                }
+            }
+            (Some(table), None) => {
+                let method = template_parser::lookup_method(type_name, table, function)?;
+                method.build(language, diagnostics, build_ctx, property, function)
+            }
+            (None, Some((spec, table))) => {
+                let build = template_parser::lookup_method(type_name, table, function)?;
+                build(language, diagnostics, build_ctx, spec, property, function)
+            }
+            (None, None) => {
+                panic!("no method table registered for type: {unwrapped_ty:?}");
+            }
+        }
     }
 }
 
@@ -2170,12 +2190,12 @@ where
     );
 }
 
-/// Registers methods for dynamically typed lists.
-fn register_value_list_methods<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
+/// Registers methods for `List<T>` types.
+fn register_list_methods<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
 where
     L: TemplateLanguage<'a> + ?Sized,
 {
-    let methods = &mut table.value_list_methods;
+    let methods = &mut table.list_methods;
     methods.insert(
         "join",
         |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
@@ -2198,30 +2218,8 @@ where
     );
 }
 
-/// Registers list methods for formattable values.
-pub fn register_formattable_list_methods<'a, L, O>(table: &mut TemplateSymbolTable<'a, L>)
-where
-    L: TemplateLanguage<'a> + ?Sized,
-    O: OptionalTemplateValue + TemplateValue + Template + Clone,
-    O::Optional: TemplateValue,
-    Vec<O>: TemplateValue,
-{
-    register_unformattable_list_methods::<L, O>(table);
-    let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "join",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let [separator_node] = function.expect_exact_arguments()?;
-            let separator =
-                expect_template_expression(language, diagnostics, build_ctx, separator_node)?;
-            let out_property = (self_property, separator)
-                .map(|(contents, separator)| JoinTemplate::new(separator, contents));
-            Ok(out_property.into_value_template().into_dyn_wrapped())
-        },
-    );
-}
-
 /// Registers list methods for unformattable values.
+// TODO: migrate to register_list_methods()
 pub fn register_unformattable_list_methods<'a, L, O>(table: &mut TemplateSymbolTable<'a, L>)
 where
     L: TemplateLanguage<'a> + ?Sized,
@@ -3941,6 +3939,8 @@ mod tests {
         env.add_literal("sl1", vec!["".to_owned()]);
         insta::assert_snapshot!(env.render_ok(r#"if(sl0, true, false)"#), @"false");
         insta::assert_snapshot!(env.render_ok(r#"if(sl1, true, false)"#), @"true");
+        insta::assert_snapshot!(env.render_ok("if(sl0.map(|x| x), true, false)"), @"false");
+        insta::assert_snapshot!(env.render_ok("if(sl1.map(|x| x), true, false)"), @"true");
 
         env.add_literal("fs_path", PathBuf::from("/repo/workspace"));
         insta::assert_snapshot!(env.parse_err(r#"if(fs_path, true, false)"#), @"
@@ -3987,13 +3987,13 @@ mod tests {
           |
           = Expected expression of type `Boolean`, but actual type is `Template`
         "#);
-        insta::assert_snapshot!(env.parse_err(r#"if(sl0.map(|x| x), true, false)"#), @"
+        insta::assert_snapshot!(env.parse_err("if(sl0.map(|x| sl0), true, false)"), @"
          --> 1:4
           |
-        1 | if(sl0.map(|x| x), true, false)
-          |    ^------------^
+        1 | if(sl0.map(|x| sl0), true, false)
+          |    ^--------------^
           |
-          = Expected expression of type `Boolean`, but actual type is `List<String>`
+          = Expected expression of type `Boolean`, but actual type is `List<List<String>>`
         ");
 
         env.add_literal("empty_email", Email("".to_owned()));
@@ -4044,10 +4044,6 @@ mod tests {
         );
         assert_matches!(
             env.parse_err_kind("if(if(true, true), true, false)"),
-            TemplateParseErrorKind::Expression(_)
-        );
-        assert_matches!(
-            env.parse_err_kind("if(sl0.map(|s| s), true, false)"),
             TemplateParseErrorKind::Expression(_)
         );
     }
@@ -4437,6 +4433,12 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok(r#""a\nb\nc".lines().map(|s| s ++ s)"#),
             @"aa bb cc");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|s| stringify(s ++ s)).map(|s| s.upper())"#),
+            @"AA BB CC");
+        insta::assert_snapshot!(
+            env.render_ok(r#""a\nb\nc".lines().map(|s| s).len()"#),
+            @"3");
 
         // Test any() method
         insta::assert_snapshot!(

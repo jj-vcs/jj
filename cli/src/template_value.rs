@@ -156,7 +156,7 @@ impl TemplateValueRepr {
             Tagged::Template(_) => ValueTemplate::value_type(),
             Tagged::OpaqueSome(opaque) => TemplateValueType::Option(Rc::as_ref(opaque).type_id()),
             Tagged::OpaqueNone(id) => TemplateValueType::Option(*id),
-            Tagged::OpaqueList(opaque) => TemplateValueType::Scalar(Rc::as_ref(opaque).type_id()),
+            Tagged::OpaqueList(list) => list.value_type(),
             Tagged::Labeled(labeled) => labeled.repr.actual_value_type(),
             Tagged::ValueList(list) => list.value_type(),
         }
@@ -222,6 +222,13 @@ impl Debug for dyn OpaqueTemplateValueList {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("OpaqueTemplateValueList")
             .finish_non_exhaustive()
+    }
+}
+
+impl dyn OpaqueTemplateValueList {
+    /// Returns the descriptor for this list type.
+    fn value_type(&self) -> TemplateValueType {
+        TemplateValueType::List(self.item_ty_spec())
     }
 }
 
@@ -411,10 +418,10 @@ impl<T: OpaqueTemplateValue> TemplateValue for Option<T> {
 }
 
 macro_rules! impl_opaque_list_values {
-    ($( <$($gen:ident : $bound:path),*> $ty:ty; )*) => {$(
-        impl<$($gen: $bound),*> TemplateValue for $ty {
+    ($( <$($gen:ident : $bound:path),*> $item_ty:ty; )*) => {$(
+        impl<$($gen: $bound),*> TemplateValue for Vec<$item_ty> {
             fn value_type() -> TemplateValueType {
-                TemplateValueType::Scalar(TypeId::of::<$ty>())
+                TemplateValueType::List(Rc::new(ty_spec_of::<$item_ty>()))
             }
 
             fn try_from_repr(
@@ -423,10 +430,13 @@ macro_rules! impl_opaque_list_values {
                 let repr = repr.strip_labels();
                 match repr.tagged {
                     Tagged::OpaqueList(opaque) => {
-                        downcast_opaque_list::<$ty>(opaque).map_err(|opaque| {
+                        downcast_opaque_list::<Self>(opaque).map_err(|opaque| {
                             let tagged = Tagged::OpaqueList(opaque);
                             unexpected_type(&TemplateValueRepr { tagged })
                         })
+                    }
+                    Tagged::ValueList(list) if *list.item_ty_spec == ty_spec_of::<$item_ty>() => {
+                        try_from_value_list(list)
                     }
                     _ => Err(unexpected_type(&repr)),
                 }
@@ -441,10 +451,10 @@ macro_rules! impl_opaque_list_values {
 }
 
 impl_opaque_list_values! {
-    <> Vec<BString>;
-    <> Vec<String>;
-    <T: OpaqueTemplateValue> Vec<T>;
-    <T: OpaqueTemplateValue> Vec<Option<T>>;
+    <> BString;
+    <> String;
+    <T: OpaqueTemplateValue> T;
+    <T: OpaqueTemplateValue> Option<T>;
 }
 
 impl<T: TemplateValue + Clone> OpaqueTemplateValueList for Vec<T> {
@@ -480,6 +490,13 @@ fn downcast_opaque_list<T: Clone + 'static>(
     } else {
         Err(opaque)
     }
+}
+
+fn try_from_value_list<T: TemplateValue>(
+    list: Rc<TemplateValueList>,
+) -> Result<Vec<T>, TemplateValueExtractionError> {
+    let list = Rc::unwrap_or_clone(list);
+    list.items.into_iter().map(T::try_from_repr).collect()
 }
 
 fn ty_spec_of<T: TemplateValue>() -> TemplateValueTypeSpec {
@@ -775,7 +792,7 @@ mod tests {
 
     use super::*;
 
-    #[derive(Clone, Debug)]
+    #[derive(Clone, Debug, Eq, PartialEq)]
     struct Value(i32);
     #[derive(Clone, Debug)]
     struct Other;
@@ -887,6 +904,27 @@ mod tests {
         assert_matches!(
             list_value.clone().try_into_opaque_list(),
             Ok(list) if list.item_ty_spec() == item_ty_spec && list.len() == 1
+        );
+    }
+
+    #[test]
+    fn test_value_list_to_opaque() {
+        let value = Value(42).into_repr().labeled(vec!["foo".to_owned()]);
+
+        let item_ty_spec = Rc::new(TemplateValueTypeSpec::Type(Value::value_type()));
+        let list_value = TemplateValueList::empty(item_ty_spec.clone())
+            .with_items(vec![value.clone()])
+            .into_repr()
+            .labeled(vec!["foo".to_owned()]);
+
+        assert_matches!(
+            <Vec<Value>>::try_from_repr(list_value.clone()),
+            Ok(list) if list == vec![Value(42)]
+        );
+        assert_matches!(
+            <Vec<Other>>::try_from_repr(list_value.clone()),
+            Err(TemplateValueExtractionError::UnexpectedType(ty))
+                if ty == <Vec<Value>>::value_type()
         );
     }
 }
