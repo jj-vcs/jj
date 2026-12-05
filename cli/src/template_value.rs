@@ -62,6 +62,20 @@ pub enum TemplateValueType {
     List(Rc<TemplateValueTypeSpec>),
 }
 
+impl TemplateValueType {
+    /// Whether this type is convertible to boolean.
+    pub fn is_conditionable(&self) -> bool {
+        match self {
+            Self::Scalar(_) => {
+                *self == BString::value_type()
+                    || *self == String::value_type()
+                    || *self == bool::value_type()
+            }
+            Self::Option(_) | Self::List(_) => true,
+        }
+    }
+}
+
 /// Describes concrete value types or abstract type capabilities.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum TemplateValueTypeSpec {
@@ -70,6 +84,14 @@ pub enum TemplateValueTypeSpec {
 }
 
 impl TemplateValueTypeSpec {
+    /// Whether this type is convertible to boolean.
+    pub fn is_conditionable(&self) -> bool {
+        match self {
+            Self::Type(ty) => ty.is_conditionable(),
+            Self::Any(_) => false,
+        }
+    }
+
     pub fn and(self, other: Self, registry: &TemplateTypeRegistry) -> Self {
         match (self, other) {
             // TODO: Allow T/Option<T> combination?
@@ -159,6 +181,22 @@ impl TemplateValueRepr {
             Tagged::OpaqueList(list) => list.value_type(),
             Tagged::Labeled(labeled) => labeled.repr.actual_value_type(),
             Tagged::ValueList(list) => list.value_type(),
+        }
+    }
+
+    /// Whether the underlying value is `true` when evaluated to a condition.
+    pub fn is_truthy(&self) -> bool {
+        match &self.tagged {
+            Tagged::ByteString(value) => !value.is_empty(),
+            Tagged::String(value) => !value.is_empty(),
+            Tagged::Boolean(value) => *value,
+            Tagged::Integer(value) => value.is_some(),
+            Tagged::Template(_) => true,
+            Tagged::OpaqueSome(_) => true,
+            Tagged::OpaqueNone(_) => false,
+            Tagged::OpaqueList(list) => !list.is_empty(),
+            Tagged::Labeled(labeled) => labeled.repr.is_truthy(),
+            Tagged::ValueList(list) => !list.is_empty(),
         }
     }
 
@@ -507,45 +545,10 @@ fn unexpected_type(repr: &TemplateValueRepr) -> TemplateValueExtractionError {
     TemplateValueExtractionError::UnexpectedType(repr.actual_value_type())
 }
 
-pub trait ToTemplateCondition {
-    fn to_condition(&self) -> bool;
-}
-
-impl ToTemplateCondition for BString {
-    fn to_condition(&self) -> bool {
-        !self.is_empty()
-    }
-}
-
-impl ToTemplateCondition for String {
-    fn to_condition(&self) -> bool {
-        !self.is_empty()
-    }
-}
-
-impl ToTemplateCondition for bool {
-    fn to_condition(&self) -> bool {
-        *self
-    }
-}
-
-impl<T> ToTemplateCondition for Option<T> {
-    fn to_condition(&self) -> bool {
-        self.is_some()
-    }
-}
-
-impl<T> ToTemplateCondition for Vec<T> {
-    fn to_condition(&self) -> bool {
-        !self.is_empty()
-    }
-}
-
 type CastFn<T> = fn(TemplateValueRepr) -> Result<T, TemplateValueExtractionError>;
 type BinaryFn<T> =
     fn(TemplateValueRepr, TemplateValueRepr) -> Result<T, TemplateValueExtractionError>;
 type TransformFn = CastFn<TemplateValueRepr>;
-type ToConditionFn = CastFn<bool>;
 type ToTemplateFn = CastFn<Box<dyn Template>>;
 type ToSerializeFn = CastFn<Box<dyn erased_serde::Serialize>>;
 type EqFn = BinaryFn<bool>;
@@ -554,7 +557,6 @@ type CmpFn = BinaryFn<Ordering>;
 pub struct TemplateTypeRegistry {
     type_names: HashMap<TemplateValueType, &'static str>,
     newtypes: HashMap<TemplateValueType, (TemplateValueType, TransformFn)>,
-    to_condition_fns: HashMap<TemplateValueType, ToConditionFn>,
     to_template_fns: HashMap<TemplateValueType, ToTemplateFn>,
     separators: HashMap<TemplateValueType, &'static str>,
     to_serialize_fns: HashMap<TemplateValueType, ToSerializeFn>,
@@ -567,7 +569,6 @@ impl TemplateTypeRegistry {
         Self {
             type_names: HashMap::new(),
             newtypes: HashMap::new(),
-            to_condition_fns: HashMap::new(),
             to_template_fns: HashMap::new(),
             separators: HashMap::new(),
             to_serialize_fns: HashMap::new(),
@@ -596,10 +597,6 @@ impl TemplateTypeRegistry {
 
     pub fn get_newtype(&self, ty: &TemplateValueType) -> Option<(&TemplateValueType, TransformFn)> {
         self.newtypes.get(ty).map(|(ty, f)| (ty, *f))
-    }
-
-    pub fn get_to_condition_fn(&self, ty: &TemplateValueType) -> Option<ToConditionFn> {
-        self.to_condition_fns.get(ty).copied()
     }
 
     pub fn get_to_template_fn(&self, ty: &TemplateValueType) -> Option<ToTemplateFn> {
@@ -650,17 +647,6 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
         self.registry
             .newtypes
             .insert(outer_ty, (inner_ty, try_newtype_into_inner::<T, U>));
-        self
-    }
-
-    /// Registers this as a type convertible to boolean.
-    pub fn conditionable(self) -> Self
-    where
-        T: ToTemplateCondition,
-    {
-        self.registry
-            .to_condition_fns
-            .insert(T::value_type(), try_into_condition::<T>);
         self
     }
 
@@ -750,13 +736,6 @@ fn try_newtype_into_inner<T: TemplateValue + Into<U>, U: TemplateValue>(
 ) -> Result<TemplateValueRepr, TemplateValueExtractionError> {
     let value = T::try_from_repr(repr)?;
     Ok(Into::<U>::into(value).into_repr())
-}
-
-fn try_into_condition<T: TemplateValue + ToTemplateCondition>(
-    repr: TemplateValueRepr,
-) -> Result<bool, TemplateValueExtractionError> {
-    let value = T::try_from_repr(repr)?;
-    Ok(value.to_condition())
 }
 
 fn try_into_template<T: TemplateValue + Template>(

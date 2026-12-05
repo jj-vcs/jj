@@ -301,15 +301,12 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Commit>("Commit").serializable();
     registry
         .register::<Option<Commit>>("Option<Commit>")
-        .conditionable()
         .serializable();
     registry
         .register::<Vec<Commit>>("List<Commit>")
-        .conditionable()
         .serializable();
     registry
         .register::<Vec<Option<Commit>>>("List<Option<Commit>>")
-        .conditionable()
         .serializable();
     registry
         .register::<CommitEvolutionEntry>("CommitEvolutionEntry")
@@ -320,12 +317,10 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .serializable();
     registry
         .register::<Option<Rc<CommitRef>>>("Option<CommitRef>")
-        .conditionable()
         .formattable()
         .serializable();
     registry
         .register::<Vec<Rc<CommitRef>>>("List<CommitRef>")
-        .conditionable()
         .serializable();
     registry
         .register::<WorkspaceRef>("WorkspaceRef")
@@ -333,12 +328,10 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .serializable();
     registry
         .register::<Option<WorkspaceRef>>("Option<WorkspaceRef>")
-        .conditionable()
         .formattable()
         .serializable();
     registry
         .register::<Vec<WorkspaceRef>>("List<WorkspaceRef>")
-        .conditionable()
         .serializable();
     registry
         .register::<RefSymbolBuf>("RefSymbol")
@@ -349,7 +342,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .equatable_with::<String>();
     registry
         .register::<Option<RefSymbolBuf>>("Option<RefSymbol>")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable();
@@ -359,7 +351,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .serializable();
     registry
         .register::<Option<RepoPathBuf>>("Option<RepoPath>")
-        .conditionable()
         .formattable()
         .serializable();
     registry
@@ -376,41 +367,16 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .serializable();
     registry.register::<TreeDiff>("TreeDiff");
     registry.register::<TreeDiffEntry>("TreeDiffEntry");
-    registry
-        .register::<Option<TreeDiffEntry>>("Option<TreeDiffEntry>")
-        .conditionable();
-    registry
-        .register::<Vec<TreeDiffEntry>>("List<TreeDiffEntry>")
-        .conditionable();
     registry.register::<TreeEntry>("TreeEntry");
-    registry
-        .register::<Option<TreeEntry>>("Option<TreeEntry>")
-        .conditionable();
-    registry
-        .register::<Vec<TreeEntry>>("List<TreeEntry>")
-        .conditionable();
     registry.register::<TreeValue>("TreeValue").formattable();
     registry
         .register::<Option<TreeValue>>("Option<TreeValue>")
-        .conditionable()
         .formattable();
-    registry
-        .register::<Vec<Option<TreeValue>>>("List<Option<TreeValue>>")
-        .conditionable();
     registry
         .register::<DiffStatsFormatted>("DiffStats")
         .formattable();
     registry.register::<DiffStatEntry>("DiffStatEntry");
-    registry
-        .register::<Option<DiffStatEntry>>("Option<DiffStatEntry>")
-        .conditionable();
-    registry
-        .register::<Vec<DiffStatEntry>>("List<DiffStatEntry>")
-        .conditionable();
     registry.register::<CryptographicSignature>("CryptographicSignature");
-    registry
-        .register::<Option<CryptographicSignature>>("Option<CryptographicSignature>")
-        .conditionable();
     registry.register::<AnnotationLine>("AnnotationLine");
     registry
         .register::<Trailer>("Trailer")
@@ -418,11 +384,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .separated_with("\n");
     registry
         .register::<Option<Trailer>>("Option<Trailer>")
-        .conditionable()
         .formattable();
-    registry
-        .register::<Vec<Trailer>>("List<Trailer>")
-        .conditionable();
 }
 
 fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {

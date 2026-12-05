@@ -168,18 +168,10 @@ impl<'a> ValueProperty<'a> {
             .map_err(|property| Self { ty_spec, property })
     }
 
-    fn try_into_condition(
-        self,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, bool>> {
-        let TemplateValueTypeSpec::Type(ty) = &self.ty_spec else {
-            return None;
-        };
-        let cast = registry.get_to_condition_fn(ty)?;
-        let out_property = self
-            .property
-            .map(move |repr| cast(repr).expect("valid type"));
-        Some(out_property.into_dyn())
+    fn try_into_condition(self) -> Option<BoxedTemplateProperty<'a, bool>> {
+        self.ty_spec
+            .is_conditionable()
+            .then(|| self.property.map(move |repr| repr.is_truthy()).into_dyn())
     }
 
     fn try_into_integer(
@@ -326,28 +318,23 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
     let mut registry = TemplateTypeRegistry::empty();
     registry
         .register::<BString>("ByteString")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable();
     registry
         .register::<Vec<BString>>("List<ByteString>")
-        .conditionable()
         .serializable();
     registry
         .register::<String>("String")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable()
         .equatable_with::<BString>();
     registry
         .register::<Vec<String>>("List<String>")
-        .conditionable()
         .serializable();
     registry
         .register::<bool>("Boolean")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable();
@@ -359,7 +346,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .comparable();
     registry
         .register::<Option<i64>>("Option<Integer>")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable()
@@ -370,7 +356,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .serializable();
     registry
         .register::<Option<ConfigValueWrapper>>("Option<ConfigValue>")
-        .conditionable()
         .formattable()
         .serializable();
     registry
@@ -379,7 +364,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .serializable();
     registry
         .register::<Option<PathBuf>>("Option<FsPath>")
-        .conditionable()
         .formattable()
         .serializable();
     registry
@@ -394,7 +378,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .equatable_with::<String>();
     registry
         .register::<Option<Email>>("Option<Email>")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable();
@@ -1013,11 +996,8 @@ impl<'a> Expression<'a> {
         self.value.type_name(registry)
     }
 
-    pub fn try_into_condition(
-        self,
-        registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, bool>> {
-        self.value.try_into_condition(registry)
+    pub fn try_into_condition(self) -> Option<BoxedTemplateProperty<'a, bool>> {
+        self.value.try_into_condition()
     }
 
     pub fn try_into_integer(
@@ -3178,7 +3158,7 @@ pub fn expect_condition_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
         build_ctx,
         node,
         "Boolean",
-        |expression| expression.try_into_condition(language.type_registry()),
+        |expression| expression.try_into_condition(),
     )
 }
 
@@ -3947,6 +3927,8 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(r#"if(sl1, true, false)"#), @"true");
         insta::assert_snapshot!(env.render_ok("if(sl0.map(|x| x), true, false)"), @"false");
         insta::assert_snapshot!(env.render_ok("if(sl1.map(|x| x), true, false)"), @"true");
+        insta::assert_snapshot!(env.render_ok("if(sl0.map(|x| sl1), true, false)"), @"false");
+        insta::assert_snapshot!(env.render_ok("if(sl1.map(|x| sl0), true, false)"), @"true");
 
         env.add_literal("fs_path", PathBuf::from("/repo/workspace"));
         insta::assert_snapshot!(env.parse_err(r#"if(fs_path, true, false)"#), @"
@@ -3993,14 +3975,6 @@ mod tests {
           |
           = Expected expression of type `Boolean`, but actual type is `Template`
         "#);
-        insta::assert_snapshot!(env.parse_err("if(sl0.map(|x| sl0), true, false)"), @"
-         --> 1:4
-          |
-        1 | if(sl0.map(|x| sl0), true, false)
-          |    ^--------------^
-          |
-          = Expected expression of type `Boolean`, but actual type is `List<List<String>>`
-        ");
 
         env.add_literal("empty_email", Email::new("".to_owned()));
         env.add_literal("nonempty_email", Email::new("local@domain".to_owned()));
