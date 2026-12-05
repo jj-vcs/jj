@@ -13,6 +13,7 @@
 // limitations under the License.
 
 use std::assert_matches;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::io;
@@ -141,7 +142,7 @@ impl<'a> ValueProperty<'a> {
     }
 
     /// Type name of the property output.
-    pub fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
+    pub fn type_name(&self, registry: &TemplateTypeRegistry) -> Cow<'static, str> {
         value_type_spec_name(&self.ty_spec, registry)
     }
 
@@ -519,22 +520,27 @@ pub struct TemplateSymbolTable<'a, L: ?Sized> {
     value_list_methods: BuildValueListMethodFnMap<'a, L>,
 }
 
-fn value_type_name(ty: &TemplateValueType, registry: &TemplateTypeRegistry) -> &'static str {
+fn value_type_name(ty: &TemplateValueType, registry: &TemplateTypeRegistry) -> Cow<'static, str> {
     match ty {
-        TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
-            registry.get_type_name(ty).expect("registered type")
+        TemplateValueType::Scalar(_) => registry.get_type_name(ty).expect("registered type").into(),
+        TemplateValueType::Option(id) => {
+            let inner = value_type_name(&TemplateValueType::Scalar(*id), registry);
+            format!("Option<{inner}>").into()
         }
-        TemplateValueType::List(_) => "AnyList", // TODO: "List<{item_ty_spec}>"
+        TemplateValueType::List(item_ty_spec) => {
+            let inner = value_type_spec_name(item_ty_spec, registry);
+            format!("List<{inner}>").into()
+        }
     }
 }
 
 fn value_type_spec_name(
     ty_spec: &TemplateValueTypeSpec,
     registry: &TemplateTypeRegistry,
-) -> &'static str {
+) -> Cow<'static, str> {
     match ty_spec {
         TemplateValueTypeSpec::Type(ty) => value_type_name(ty, registry),
-        TemplateValueTypeSpec::Any(_) => "Any",
+        TemplateValueTypeSpec::Any(_) => "Any".into(),
     }
 }
 
@@ -545,7 +551,7 @@ fn cast_value_property<'a, T: TemplateValue>(
 ) -> impl TemplateProperty<Output = T> + use<'a, T> {
     let ty = T::value_type();
     let type_name = value_type_name(&ty, registry);
-    property.and_then(move |repr| reject_missing_value(T::try_from_repr(repr), type_name))
+    property.and_then(move |repr| reject_missing_value(T::try_from_repr(repr), &type_name))
 }
 
 /// Coerces a type-erased property of type `ty` to `T` if its inner type
@@ -594,13 +600,13 @@ where
     let type_name = value_type_name(unwrapped_ty, registry);
     if *unwrapped_ty == T::value_type() {
         let inner_property =
-            property.and_then(move |repr| process(T::try_from_repr(repr), type_name));
+            property.and_then(move |repr| process(T::try_from_repr(repr), &type_name));
         Ok(inner_property.into_dyn())
     } else if let Some((inner_ty, cast)) = registry.get_newtype(unwrapped_ty)
         && *inner_ty == T::value_type()
     {
         let inner_property = property
-            .and_then(move |repr| process(cast(repr).and_then(T::try_from_repr), type_name));
+            .and_then(move |repr| process(cast(repr).and_then(T::try_from_repr), &type_name));
         Ok(inner_property.into_dyn())
     } else {
         Err(property)
@@ -836,7 +842,8 @@ where
             }
             TemplateValueTypeSpec::Any(_) => Err(TemplateParseError::with_span(
                 TemplateParseErrorKind::NoSuchMethod {
-                    type_name: value_type_spec_name(&ty_spec, language.type_registry()).to_owned(),
+                    type_name: value_type_spec_name(&ty_spec, language.type_registry())
+                        .into_owned(),
                     name: function.name.to_owned(),
                     candidates: vec![],
                 },
@@ -873,9 +880,9 @@ where
             && let Some(table) = self.methods.get(inner_ty)
         {
             // Use the original type name for error
-            let method = template_parser::lookup_method(type_name, table, function)?;
+            let method = template_parser::lookup_method(&*type_name, table, function)?;
             let inner_property = property
-                .and_then(move |repr| reject_missing_value(cast(repr), type_name))
+                .and_then(move |repr| reject_missing_value(cast(repr), &type_name))
                 .into_dyn();
             method.build(language, diagnostics, build_ctx, inner_property, function)
         } else {
@@ -962,7 +969,7 @@ impl<'a> Expression<'a> {
 }
 
 impl<'a> Expression<'a> {
-    pub fn type_name(&self, registry: &TemplateTypeRegistry) -> &'static str {
+    pub fn type_name(&self, registry: &TemplateTypeRegistry) -> Cow<'static, str> {
         self.value.type_name(registry)
     }
 
@@ -2160,7 +2167,7 @@ where
             let format_item =
                 try_make_value_template_fn(item_ty_spec, registry).ok_or_else(|| {
                     let actual = value_type_spec_name(item_ty_spec, registry);
-                    TemplateParseError::expected_type("Template", actual, function.name_span)
+                    TemplateParseError::expected_type("Template", &actual, function.name_span)
                 })?;
             let out_property = (self_property, separator).map(move |(repr, separator)| {
                 let list = TemplateValueList::try_from_repr(repr).expect("list type");
@@ -3280,7 +3287,7 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
             expression
                 .try_into_serialize(language.type_registry())
                 .ok_or_else(|| {
-                    TemplateParseError::expected_type("Serialize", actual_type, node.span)
+                    TemplateParseError::expected_type("Serialize", &actual_type, node.span)
                 })
         }
     })
@@ -3325,8 +3332,9 @@ fn expect_expression_of_type<'a, L: TemplateLanguage<'a> + ?Sized, T>(
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
         let expression = build_expression(language, diagnostics, build_ctx, node)?;
         let actual_type = expression.type_name(language.type_registry());
-        f(expression)
-            .ok_or_else(|| TemplateParseError::expected_type(expected_type, actual_type, node.span))
+        f(expression).ok_or_else(|| {
+            TemplateParseError::expected_type(expected_type, &actual_type, node.span)
+        })
     })
 }
 
@@ -3966,7 +3974,7 @@ mod tests {
         1 | if(sl0.map(|x| x), true, false)
           |    ^------------^
           |
-          = Expected expression of type `Boolean`, but actual type is `AnyList`
+          = Expected expression of type `Boolean`, but actual type is `List<String>`
         ");
 
         env.add_literal("empty_email", Email("".to_owned()));
@@ -6486,7 +6494,7 @@ mod tests {
         1 | words.map(|x| size_hint)
           | ^----------------------^
           |
-          = Expected expression of type `Template`, but actual type is `AnyList`
+          = Expected expression of type `Template`, but actual type is `List<SizeHint>`
         ");
         insta::assert_snapshot!(env.parse_err(r#"words.map(|x| size_hint).join(",")"#), @r#"
          --> 1:26
@@ -6502,7 +6510,7 @@ mod tests {
         1 | json(words.map(|x| label("red", x)))
           |      ^----------------------------^
           |
-          = Expected expression of type `Serialize`, but actual type is `AnyList`
+          = Expected expression of type `Serialize`, but actual type is `List<Template>`
         "#);
         insta::assert_snapshot!(env.parse_err("json(words.map(|x| unserializable))"), @"
          --> 1:6
@@ -6510,7 +6518,7 @@ mod tests {
         1 | json(words.map(|x| unserializable))
           |      ^---------------------------^
           |
-          = Expected expression of type `Serialize`, but actual type is `AnyList`
+          = Expected expression of type `Serialize`, but actual type is `List<RegexCaptures>`
         ");
     }
 
