@@ -596,7 +596,7 @@ type TransformFn = CastFn<TemplateValueRepr>;
 type ToTemplateFn = CastFn<Box<dyn Template>>;
 type ToSerializeFn = CastFn<Box<dyn erased_serde::Serialize>>;
 type EqFn = BinaryFn<bool>;
-type CmpFn = BinaryFn<Ordering>;
+type CmpFn = BinaryFn<Option<Ordering>>;
 
 pub struct TemplateTypeRegistry {
     type_names: HashMap<TemplateValueType, &'static str>,
@@ -605,7 +605,7 @@ pub struct TemplateTypeRegistry {
     separators: HashMap<TemplateValueType, &'static str>,
     to_serialize_fns: HashMap<TemplateValueType, ToSerializeFn>,
     eq_fns: HashMap<TemplateValueType, HashMap<TemplateValueType, EqFn>>,
-    cmp_fns: HashMap<TemplateValueType, CmpFn>,
+    cmp_fns: HashMap<TemplateValueType, HashMap<TemplateValueType, CmpFn>>,
 }
 
 impl TemplateTypeRegistry {
@@ -660,9 +660,7 @@ impl TemplateTypeRegistry {
     }
 
     pub fn get_cmp_fn(&self, ty1: &TemplateValueType, ty2: &TemplateValueType) -> Option<CmpFn> {
-        (ty1 == ty2)
-            .then(|| self.cmp_fns.get(ty1).copied())
-            .flatten()
+        self.cmp_fns.get(ty1)?.get(ty2).copied()
     }
 }
 
@@ -771,11 +769,43 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     }
 
     /// Registers this as an order-comparable type.
+    #[track_caller]
     pub fn comparable(self) -> Self
     where
         T: Ord,
     {
-        self.registry.cmp_fns.insert(T::value_type(), try_cmp::<T>);
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
+        self.registry
+            .cmp_fns
+            .entry(T::value_type())
+            .or_default()
+            .insert(T::value_type(), try_cmp::<T, T>);
+        self
+    }
+
+    /// Registers this and other as order-comparable types.
+    ///
+    /// The comparison function is registered for both `self <=> other` and
+    /// `other <=> self`, allowing core types to be compared with non-core
+    /// types.
+    #[track_caller]
+    pub fn comparable_with<U>(self) -> Self
+    where
+        T: PartialOrd<U>,
+        U: PartialOrd<T> + TemplateValue,
+    {
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
+        assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
+        self.registry
+            .cmp_fns
+            .entry(T::value_type())
+            .or_default()
+            .insert(U::value_type(), try_cmp::<T, U>);
+        self.registry
+            .cmp_fns
+            .entry(U::value_type())
+            .or_default()
+            .insert(T::value_type(), try_cmp::<U, T>);
         self
     }
 }
@@ -818,13 +848,17 @@ fn try_eq<T: TemplateValue + PartialEq<U>, U: TemplateValue>(
     }
 }
 
-fn try_cmp<T: TemplateValue + Ord>(
+fn try_cmp<T: TemplateValue + PartialOrd<U>, U: TemplateValue>(
     repr1: TemplateValueRepr,
     repr2: TemplateValueRepr,
-) -> Result<Ordering, TemplateValueExtractionError> {
-    let value1 = T::try_from_repr(repr1)?;
-    let value2 = T::try_from_repr(repr2)?;
-    Ok(value1.cmp(&value2))
+) -> Result<Option<Ordering>, TemplateValueExtractionError> {
+    let value1 = missing_to_none(T::try_from_repr(repr1))?;
+    let value2 = missing_to_none(U::try_from_repr(repr2))?;
+    match (value1, value2) {
+        (Some(v1), Some(v2)) => Ok(v1.partial_cmp(&v2)),
+        (Some(_), None) | (None, Some(_)) => Ok(None),
+        (None, None) => Ok(Some(Ordering::Equal)),
+    }
 }
 
 #[cfg(test)]
