@@ -26,7 +26,8 @@ pub struct Trailer {
     /// trailer value
     ///
     /// It is trimmed at the start and the end but includes new line characters
-    /// (\n) and multi-line escape chars ( ) for multi line values.
+    /// (\n) and multi-line escape chars (a space or a tab at the start of a
+    /// continuation line) for multi line values.
     pub value: String,
 }
 
@@ -97,7 +98,7 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
     // by newline, but we need to immediately reverse the order of the lines
     // to ensure we parse the trailer in an unambiguous manner; this avoids cases
     // where a colon in the body of the message is mistaken for a trailer
-    let lines = body.trim_ascii_end().lines().rev();
+    let lines = body.trim_end_matches([' ', '\t', '\r', '\n']).lines().rev();
     let trailer_re =
         regex::Regex::new(r"^([a-zA-Z0-9-]+) *: *(.*)$").expect("Trailer regex should be valid");
     let mut trailers: Vec<Trailer> = Vec::new();
@@ -106,14 +107,21 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
     let mut found_git_trailer = false;
     let mut non_trailer_line = None;
     for line in lines {
-        if line.starts_with(' ') {
+        // a line holding only spaces, tabs, or carriage returns is blank, so
+        // check it before continuation lines, which may also start with
+        // whitespace; a form feed isn't blank, like in git interpret-trailers
+        if line.trim_matches([' ', '\t', '\r']).is_empty() {
+            // end of the trailer
+            found_blank = true;
+            break;
+        } else if line.starts_with([' ', '\t']) {
             multiline_value.push(line);
         } else if let Some(groups) = trailer_re.captures(line) {
             let key = groups[1].to_string();
             multiline_value.push(groups.get(2).unwrap().as_str());
             // trim the end of the multiline value
             // the start is already trimmed with the regex
-            multiline_value[0] = multiline_value[0].trim_ascii_end();
+            multiline_value[0] = multiline_value[0].trim_end_matches([' ', '\t', '\r']);
             let value = multiline_value.iter().rev().join("\n");
             multiline_value.clear();
             if key == "Signed-off-by" {
@@ -124,10 +132,6 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
             found_git_trailer = true;
             non_trailer_line = Some(line.to_owned());
             multiline_value.clear();
-        } else if line.trim_ascii().is_empty() {
-            // end of the trailer
-            found_blank = true;
-            break;
         } else {
             // a non trailer in the trailer paragraph
             // the line is ignored, as well as the multiline value that may
@@ -224,6 +228,23 @@ mod tests {
     }
 
     #[test]
+    fn test_tab_indented_multiline_trailer() {
+        let description = indoc! {"
+            subject
+
+            Co-authored-by: Alice <a@x>
+            \tand more
+            Change-Id: I1234567890abcdef1234567890abcdef12345678
+        "};
+
+        let trailers = parse_description_trailers(description);
+        assert_eq!(trailers.len(), 2);
+        assert_eq!(trailers[0].key, "Co-authored-by");
+        assert_eq!(trailers[0].value, "Alice <a@x>\n\tand more");
+        assert_eq!(trailers[1].key, "Change-Id");
+    }
+
+    #[test]
     fn test_ignore_line_in_trailer() {
         let description = indoc! {r#"
             chore: update itertools to version 0.14.0
@@ -271,6 +292,36 @@ mod tests {
     }
 
     #[test]
+    fn test_whitespace_only_line_in_trailers() {
+        for blank in [" ", "\t", "\r", "\r\r"] {
+            let input = format!("foo: 1\n{blank}\nfoo: 2\n");
+            let res = parse_trailers(&input);
+            assert_matches!(
+                res,
+                Err(TrailerParseError::BlankLine),
+                "blank line {blank:?}"
+            );
+        }
+        // a form feed isn't blank, unlike the other ASCII whitespace, which
+        // matches git interpret-trailers
+        let res = parse_trailers("foo: 1\n\x0c\nfoo: 2\n");
+        assert_matches!(res, Err(TrailerParseError::NonTrailerLine { line: _ }));
+
+        // a trailing form feed isn't trimmed from values either
+        let trailers = parse_description_trailers("subject\n\nfoo: 1\x0c\n");
+        assert_eq!(trailers.len(), 1);
+        assert_eq!(trailers[0].value, "1\x0c");
+    }
+
+    #[test]
+    fn test_tab_indented_line_in_trailers() {
+        let res = parse_trailers("foo: a\n\tb\n");
+        let trailers = res.expect("tab-indented line to continue the trailer");
+        assert_eq!(trailers.len(), 1);
+        assert_eq!(trailers[0].value, "a\n\tb");
+    }
+
+    #[test]
     fn test_non_trailer_line_in_trailers() {
         let trailers = indoc! {r#"
             bar
@@ -303,6 +354,48 @@ mod tests {
         "#};
         let trailers = parse_description_trailers(description);
         assert_eq!(trailers.len(), 1);
+    }
+
+    #[test]
+    fn test_whitespace_only_line_before_trailers() {
+        for blank in [" ", "  ", "\t", " \t", "\r", "\r\r"] {
+            let description = format!("subject\n{blank}\nSigned-off-by: A <a@b>\n");
+            let trailers = parse_description_trailers(&description);
+            assert_eq!(trailers.len(), 1, "blank line {blank:?}");
+            assert_eq!(trailers[0].key, "Signed-off-by");
+            assert_eq!(trailers[0].value, "A <a@b>");
+        }
+    }
+
+    #[test]
+    fn test_whitespace_only_line_between_trailers() {
+        // the blank line ends the trailer paragraph, so "foo: bar" isn't part
+        // of the trailers group and only "baz: 1" is parsed
+        for blank in [" ", "  ", "\t", "\r", "\r\r"] {
+            let description = format!("subject\n\nfoo: bar\n{blank}\nbaz: 1\n");
+            let trailers = parse_description_trailers(&description);
+            assert_eq!(trailers.len(), 1, "blank line {blank:?}");
+            assert_eq!(trailers[0].key, "baz");
+            assert_eq!(trailers[0].value, "1");
+        }
+    }
+
+    #[test]
+    fn test_whitespace_only_line_inside_multiline_trailer() {
+        // the whitespace-only line ends the trailer paragraph, so "  b" is not
+        // a continuation of "foo: a" and "foo: a" is above the blank line
+        for blank in ["  ", "\r\r"] {
+            let res = parse_trailers(&format!("foo: a\n{blank}\n  b"));
+            assert_matches!(
+                res,
+                Err(TrailerParseError::BlankLine),
+                "blank line {blank:?}"
+            );
+
+            let description = format!("subject\n\nfoo: a\n{blank}\n  b");
+            let trailers = parse_description_trailers(&description);
+            assert_eq!(trailers.len(), 0, "blank line {blank:?}");
+        }
     }
 
     #[test]
