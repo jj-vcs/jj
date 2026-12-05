@@ -124,6 +124,7 @@ impl NoTemplateBooleanCast for i64 {}
 impl NoTemplateBooleanCast for ConfigValueWrapper {}
 impl NoTemplateBooleanCast for PathBuf {}
 impl NoTemplateBooleanCast for Signature {}
+impl NoTemplateBooleanCast for Email {}
 impl NoTemplateBooleanCast for SizeHint {}
 impl NoTemplateBooleanCast for RegexCaptures {}
 impl NoTemplateBooleanCast for Timestamp {}
@@ -390,11 +391,16 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .serializable();
     registry
         .register::<Email>("Email")
-        .conditionable()
         .formattable()
         .serializable()
         .equatable()
         .equatable_with::<String>();
+    registry
+        .register::<Option<Email>>("Option<Email>")
+        .conditionable()
+        .formattable()
+        .serializable()
+        .equatable();
     registry.register::<SizeHint>("SizeHint").serializable();
     registry.register::<RegexCaptures>("RegexCaptures");
     registry
@@ -1898,7 +1904,7 @@ where
         "email",
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
-            let out_property = self_property.map(|signature| Email(signature.email));
+            let out_property = self_property.map(|signature| Email::new(signature.email));
             Ok(out_property.into_dyn_wrapped())
         },
     );
@@ -1922,7 +1928,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|email| {
-                let (local, _) = text_util::split_email(&email.0);
+                let (local, _) = text_util::split_email(email.as_ref());
                 local.to_owned()
             });
             Ok(out_property.into_dyn_wrapped())
@@ -1933,7 +1939,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|email| {
-                let (_, domain) = text_util::split_email(&email.0);
+                let (_, domain) = text_util::split_email(email.as_ref());
                 domain.unwrap_or_default().to_owned()
             });
             Ok(out_property.into_dyn_wrapped())
@@ -3994,8 +4000,8 @@ mod tests {
           = Expected expression of type `Boolean`, but actual type is `List<List<String>>`
         ");
 
-        env.add_literal("empty_email", Email("".to_owned()));
-        env.add_literal("nonempty_email", Email("local@domain".to_owned()));
+        env.add_literal("empty_email", Email::new("".to_owned()));
+        env.add_literal("nonempty_email", Email::new("local@domain".to_owned()));
         insta::assert_snapshot!(env.render_ok(r#"if(empty_email, true, false)"#), @"false");
         insta::assert_snapshot!(env.render_ok(r#"if(nonempty_email, true, false)"#), @"true");
 
@@ -4221,7 +4227,7 @@ mod tests {
         env.add_literal("cfg_val", new_config_table([("foo", "bar")]));
         env.add_literal("some_cfg", Some(new_config_value(1)));
         env.add_literal("signature", new_signature("User", "user@example.com"));
-        env.add_literal("email", Email("me@example.com".to_owned()));
+        env.add_literal("email", Email::new("me@example.com".to_owned()));
         env.add_literal("size_hint", (10, None));
         env.add_literal("timestamp", new_timestamp(0, 0));
         env.add_literal(
@@ -4293,8 +4299,8 @@ mod tests {
         env.add_literal("some_i64_1", Some(1_i64));
         env.add_literal("bstr1", BString::from("1"));
         env.add_literal("bstr2", BString::from("2"));
-        env.add_literal("email1", Email("local-1@domain".to_owned()));
-        env.add_literal("email2", Email("local-2@domain".to_owned()));
+        env.add_literal("email1", Email::new("local-1@domain".to_owned()));
+        env.add_literal("email2", Email::new("local-2@domain".to_owned()));
 
         insta::assert_snapshot!(env.render_ok(r#"!false"#), @"true");
         insta::assert_snapshot!(env.render_ok(r#"false || !false"#), @"true");
@@ -5063,8 +5069,10 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(r#"author"#), @"Test User");
         insta::assert_snapshot!(env.render_ok(r#"author.name()"#), @"Test User");
         insta::assert_snapshot!(env.render_ok(r#"author.email()"#), @"");
-        insta::assert_snapshot!(env.render_ok("author.email().local()"), @"");
-        insta::assert_snapshot!(env.render_ok("author.email().domain()"), @"");
+        insta::assert_snapshot!(
+            env.render_ok("author.email().local()"), @"<Error: No value set to Option<Email>>");
+        insta::assert_snapshot!(
+            env.render_ok("author.email().domain()"), @"<Error: No value set to Option<Email>>");
 
         env.add_literal("author", new_signature("", ""));
         insta::assert_snapshot!(env.render_ok(r#"author"#), @"");
@@ -5743,7 +5751,7 @@ mod tests {
                 },
             },
         );
-        env.add_literal("email", Email("foo@bar".to_owned()));
+        env.add_literal("email", Email::new("foo@bar".to_owned()));
         env.add_literal("size_hint", (5, None));
         env.add_literal(
             "timestamp",
@@ -6163,7 +6171,7 @@ mod tests {
         env.add_literal("none_int", None::<i64>);
         env.add_literal("some_int", Some(67));
         env.add_literal("cfg_val", new_config_table([("foo", "bar")]));
-        env.add_literal("email", Email("me@example.com".to_owned()));
+        env.add_literal("email", Email::new("me@example.com".to_owned()));
         env.add_literal("signature", new_signature("User", "user@example.com"));
         env.add_literal("size_hint", (10, None));
         env.add_literal("timestamp", new_timestamp(0, 0));
