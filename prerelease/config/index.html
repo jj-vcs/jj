@@ -1286,6 +1286,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#default-revisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default revisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#default-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default templates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#list" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1326,7 +1348,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#default-revisions" class="md-nav__link">
+  <a href="#default-revisions_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Default revisions
@@ -1476,6 +1498,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hints
+      
+    </span>
+  </a>
   
 </li>
       
@@ -3936,6 +3969,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#default-revisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default revisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#default-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default templates
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#list" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3976,7 +4031,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#default-revisions" class="md-nav__link">
+  <a href="#default-revisions_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Default revisions
@@ -4126,6 +4181,17 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hints
+      
+    </span>
+  </a>
   
 </li>
       
@@ -5635,6 +5701,44 @@ making it the default:</p>
 </code></pre></div>
 <p>You can pass the <code>--no-edit</code> flag to <code>prev</code> and <code>next</code> if you find yourself
 needing the original behavior.</p>
+<h2 id="default-revisions">Default revisions<a class="headerlink" href="#default-revisions" title="Permanent link">&para;</a></h2>
+<p>Commands that operate on a set of revisions fall back to a default revset
+when no revisions are given on the command line. The defaults for commands
+without a dedicated section in this document are configured by the following
+<code>revsets.*</code> keys:</p>
+<ul>
+<li><code>revsets.arrange</code> for <code>jj arrange</code></li>
+<li><code>revsets.fix</code> for <code>jj fix</code></li>
+<li><code>revsets.run</code> for <code>jj run</code></li>
+<li><code>revsets.sign</code> for <code>jj sign</code></li>
+<li><code>revsets.simplify-parents</code> for <code>jj simplify-parents</code></li>
+</ul>
+<p>The default values are defined in <a href="https://github.com/jj-vcs/jj/blob/main/cli/src/config/revsets.toml">revsets.toml</a>.</p>
+<h2 id="default-templates">Default templates<a class="headerlink" href="#default-templates" title="Permanent link">&para;</a></h2>
+<p>Many commands render their output with a configurable template when no
+<code>-T</code>/<code>--template</code> option is given. The following <code>templates.*</code> keys do not have a
+dedicated section in this document:</p>
+<ul>
+<li><code>templates.arrange</code> for the commit list rendered by <code>jj arrange</code></li>
+<li><code>templates.bookmark_list</code> for <code>jj bookmark list</code></li>
+<li><code>templates.commit_summary</code> for a one-line summary of a commit, used by
+  several commands</li>
+<li><code>templates.commit_trailers</code> for trailers added to new commits</li>
+<li><code>templates.draft_commit_description</code> for the draft description shown when
+  describing a commit with <code>jj describe</code></li>
+<li><code>templates.duplicate_description</code> for the description of commits created
+  by <code>jj duplicate</code></li>
+<li><code>templates.file_annotate</code> for <code>jj file annotate</code></li>
+<li><code>templates.file_list</code> for <code>jj file list</code></li>
+<li><code>templates.file_show</code> for <code>jj file show</code></li>
+<li><code>templates.new_description</code> for the description of the new commit created
+  by <code>jj new</code></li>
+<li><code>templates.op_summary</code> for a one-line summary of an operation</li>
+<li><code>templates.revert_description</code> for the description of commits created by
+  <code>jj revert</code></li>
+<li><code>templates.tag_list</code> for <code>jj tag list</code></li>
+</ul>
+<p>The default values are defined in <a href="https://github.com/jj-vcs/jj/blob/main/cli/src/config/templates.toml">templates.toml</a>.</p>
 <h2 id="list">List<a class="headerlink" href="#list" title="Permanent link">&para;</a></h2>
 <h3 id="default-template">Default Template<a class="headerlink" href="#default-template" title="Permanent link">&para;</a></h3>
 <p>You can configure the template used when no <code>-T</code> is specified.</p>
@@ -5648,7 +5752,7 @@ you can add this to your config:</p>
 <span class="n">config_list</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;builtin_config_list_detailed&quot;</span>
 </code></pre></div>
 <h2 id="log">Log<a class="headerlink" href="#log" title="Permanent link">&para;</a></h2>
-<h3 id="default-revisions">Default revisions<a class="headerlink" href="#default-revisions" title="Permanent link">&para;</a></h3>
+<h3 id="default-revisions_1">Default revisions<a class="headerlink" href="#default-revisions_1" title="Permanent link">&para;</a></h3>
 <p>You can configure the revisions <code>jj log</code> would show when neither <code>-r</code> nor any paths are specified.</p>
 <div class="highlight"><pre><span></span><code><span class="k">[revsets]</span>
 <span class="c1"># Show commits that are not in `main@origin`</span>
@@ -5848,6 +5952,14 @@ available.</p>
 <span class="s1">  )</span>
 <span class="s1">&#39;&#39;&#39;</span>
 </code></pre></div>
+<h2 id="hints">Hints<a class="headerlink" href="#hints" title="Permanent link">&para;</a></h2>
+<p>Some commands print hints suggesting follow-up actions, such as how to
+resolve conflicts. Individual hints can be disabled:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[hints]</span>
+<span class="c1"># Disable the hint about how to resolve conflicts</span>
+<span class="n">resolving-conflicts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</code></pre></div>
+<p>The default values are defined in <a href="https://github.com/jj-vcs/jj/blob/main/cli/src/config/hints.toml">hints.toml</a>.</p>
 <h2 id="pager">Pager<a class="headerlink" href="#pager" title="Permanent link">&para;</a></h2>
 <p>By default, jj will paginate output that would scroll off the screen. It does
 this by passing output through <code>less -FRXK</code> on most platforms (on Windows it uses
