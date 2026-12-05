@@ -171,6 +171,8 @@ struct WorkspacePool {
     /// rewritten commit. Loaded once from `snapshot.auto-track`; essentially
     /// the user's `.gitignore` story for what counts as a build artifact.
     auto_tracking_matcher: Box<dyn Matcher>,
+    /// Size limit for new files, from `snapshot.max-new-file-size`.
+    max_new_file_size: u64,
     /// When true, wipe each slot's working copy on acquisition so every commit
     /// starts from a freshly checked-out tree (no artifact reuse).
     clean: bool,
@@ -187,6 +189,7 @@ impl WorkspacePool {
         repo_path: &Path,
         size: NonZeroUsize,
         auto_tracking_matcher: Box<dyn Matcher>,
+        max_new_file_size: u64,
         clean: bool,
         sparsity: Option<Vec<RepoPathBuf>>,
         conflict_marker_style: ConflictMarkerStyle,
@@ -198,6 +201,7 @@ impl WorkspacePool {
             base_path,
             size,
             auto_tracking_matcher,
+            max_new_file_size,
             clean,
             sparsity,
             tree_state_settings: TreeStateSettings {
@@ -375,8 +379,7 @@ impl WorkspacePool {
             base_ignores,
             start_tracking_matcher: self.auto_tracking_matcher.as_ref(),
             progress: None,
-            // TODO: read from current wc/settings
-            max_new_file_size: 64_000_u64, // 64 MB for now
+            max_new_file_size: self.max_new_file_size,
             force_tracking_matcher: &NothingMatcher,
         }
     }
@@ -844,6 +847,7 @@ pub async fn cmd_run(
 
     let store = workspace_command.repo().store().clone();
     let auto_tracking_matcher = workspace_command.env().auto_tracking_matcher(ui)?;
+    let max_new_file_size = workspace_command.env().max_new_file_size()?;
     let conflict_marker_style = workspace_command.env().conflict_marker_style();
 
     let sparsity = match args.sparse_patterns {
@@ -869,6 +873,7 @@ pub async fn cmd_run(
         &repo_path,
         jobs,
         auto_tracking_matcher,
+        max_new_file_size,
         args.clean,
         sparsity,
         conflict_marker_style,
