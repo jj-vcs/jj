@@ -98,6 +98,8 @@ use crate::diff_util::DiffStatEntry;
 use crate::diff_util::DiffStatOptions;
 use crate::diff_util::DiffStats;
 use crate::formatter::Formatter;
+use crate::git_util::RefDiffEntry;
+use crate::git_util::RefDiffSide;
 use crate::operation_templater;
 use crate::operation_templater::OperationTemplateEnvironment;
 use crate::revset_util;
@@ -279,6 +281,8 @@ impl OpaqueTemplateValue for DiffStatEntry {}
 impl OpaqueTemplateValue for CryptographicSignature {}
 impl OpaqueTemplateValue for AnnotationLine {}
 impl OpaqueTemplateValue for Trailer {}
+impl OpaqueTemplateValue for RefDiffEntry {}
+impl OpaqueTemplateValue for RefDiffSide {}
 
 impl NoTemplateBooleanCast for Commit {}
 impl NoTemplateBooleanCast for CommitEvolutionEntry {}
@@ -298,6 +302,8 @@ impl NoTemplateBooleanCast for DiffStatEntry {}
 impl NoTemplateBooleanCast for CryptographicSignature {}
 impl NoTemplateBooleanCast for AnnotationLine {}
 impl NoTemplateBooleanCast for Trailer {}
+impl NoTemplateBooleanCast for RefDiffEntry {}
+impl NoTemplateBooleanCast for RefDiffSide {}
 
 fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Commit>("Commit").serializable();
@@ -425,6 +431,11 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .register::<Vec<Trailer>>("List<Trailer>")
         .conditionable()
         .formattable();
+    registry.register::<RefDiffEntry>("RefDiff").formattable();
+    registry.register::<RefDiffSide>("RefDiffSide");
+    registry
+        .register::<Option<CommitId>>("Option<CommitId>")
+        .conditionable();
 }
 
 fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
@@ -455,6 +466,8 @@ fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
     register_annotation_line_methods(table);
     register_trailer_methods(table);
     register_trailer_list_methods(table);
+    register_ref_diff_methods(table);
+    register_ref_diff_side_methods(table);
 }
 
 type CommitTemplateSymbolTable<'repo> = TemplateSymbolTable<'repo, CommitTemplateLanguage<'repo>>;
@@ -1617,6 +1630,94 @@ impl Display for RefSymbolBuf {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.pad(&revset::format_symbol(&self.0))
     }
+}
+
+impl Template for RefDiffEntry {
+    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
+        write!(formatter, "{}", self.name())
+    }
+}
+
+fn register_ref_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
+    let mut methods = table.register_methods::<RefDiffEntry>();
+    methods.insert(
+        "name",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|d| d.name().to_owned());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "kind",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|d| d.kind().to_owned());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "change_type",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|d| d.change_type().to_owned());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "before",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|d| d.before());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "after",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|d| d.after());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "move_direction",
+        |language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let repo = language.repo;
+            let out_property = self_property
+                .and_then(|d| Ok(d.move_direction(repo)?.unwrap_or_default().to_owned()));
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+}
+
+fn register_ref_diff_side_methods(table: &mut CommitTemplateSymbolTable<'_>) {
+    let mut methods = table.register_methods::<RefDiffSide>();
+    methods.insert(
+        "present",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|side| side.present());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "tracked",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|side| side.tracked());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
+        "commit_id",
+        |_language, _diagnostics, _build_ctx, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property = self_property.map(|side| side.commit_id().cloned());
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
 }
 
 impl Template for RefSymbolBuf {

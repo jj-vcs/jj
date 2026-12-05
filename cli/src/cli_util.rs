@@ -3261,6 +3261,30 @@ impl WorkspaceCommandTransaction<'_> {
             .labeled(["commit"])
     }
 
+    /// Parses and returns the template for one-line summary of a fetched ref.
+    #[cfg(feature = "git")]
+    pub fn fetch_summary_template(
+        &self,
+        ui: &Ui,
+    ) -> Result<TemplateRenderer<'_, crate::git_util::RefDiffEntry>, CommandError> {
+        let template_text = self.settings().get_string("templates.git_fetch")?;
+        let language = self.commit_template_language();
+        let template = self.helper.env.parse_template(ui, &language, &template_text)?;
+        Ok(template.labeled(["ref_diff"]))
+    }
+
+    /// Parses and returns the template for one-line summary of a pushed ref.
+    #[cfg(feature = "git")]
+    pub fn push_summary_template(
+        &self,
+        ui: &Ui,
+    ) -> Result<TemplateRenderer<'_, crate::git_util::RefDiffEntry>, CommandError> {
+        let template_text = self.settings().get_string("templates.git_push")?;
+        let language = self.commit_template_language();
+        let template = self.helper.env.parse_template(ui, &language, &template_text)?;
+        Ok(template.labeled(["ref_diff"]))
+    }
+
     /// Creates commit template language environment capturing the current
     /// transaction state.
     pub fn commit_template_language(&self) -> CommitTemplateLanguage<'_> {
