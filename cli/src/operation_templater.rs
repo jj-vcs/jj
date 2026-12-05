@@ -139,11 +139,9 @@ pub fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Operation>("Operation").serializable();
     registry
         .register::<Option<Operation>>("Option<Operation>")
-        .conditionable()
         .serializable();
     registry
         .register::<Vec<Operation>>("List<Operation>")
-        .conditionable()
         .serializable();
     registry
         .register::<OperationId>("OperationId")
