@@ -97,17 +97,17 @@ fn test_git_private_commits_block_pushing() {
         .run_jj(["tag", "set", "--allow-move", "alpha", "-r@"])
         .success();
 
-    // Will not push when a pushed commit is contained in git.private-commits
-    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    // Will not push when a pushed commit is contained in revsets.private-commits
+    test_env.add_config(r#"revsets.private-commits = "description('private*')""#);
     let output = work_dir.run_jj(["git", "push", "--all"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Won't push bookmark main: commit 469f044473ed is private
       znkkpsqq 469f0444 main* | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Warning: Won't push tag alpha: commit 69b30fdbc569 is private
       wqnwkozp 69b30fdb (empty) private 2
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Nothing changed.
     [EOF]
     ");
@@ -116,10 +116,10 @@ fn test_git_private_commits_block_pushing() {
     ------- stderr -------
     Warning: Won't push bookmark main: commit 469f044473ed is private
       znkkpsqq 469f0444 main* | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Warning: Won't push tag alpha: commit 69b30fdbc569 is private
       wqnwkozp 69b30fdb (empty) private 2
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Nothing changed.
     [EOF]
     ");
@@ -128,10 +128,10 @@ fn test_git_private_commits_block_pushing() {
     ------- stderr -------
     Warning: Won't push bookmark main: commit 469f044473ed is private
       znkkpsqq 469f0444 main* | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Warning: Won't push tag alpha: commit 69b30fdbc569 is private
       wqnwkozp 69b30fdb (empty) private 2
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Nothing changed.
     [EOF]
     ");
@@ -141,7 +141,7 @@ fn test_git_private_commits_block_pushing() {
     Creating bookmark push-wqnwkozpkust for revision wqnwkozpkust
     Error: Won't push commit 69b30fdbc569 since it is private
     Hint: Rejected commit: wqnwkozp 69b30fdb (empty) private 2
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     [EOF]
     [exit status: 1]
     ");
@@ -150,7 +150,7 @@ fn test_git_private_commits_block_pushing() {
     ------- stderr -------
     Error: Won't push commit 469f044473ed since it is private
     Hint: Rejected commit: znkkpsqq 469f0444 main* | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     [EOF]
     [exit status: 1]
     ");
@@ -159,13 +159,13 @@ fn test_git_private_commits_block_pushing() {
     ------- stderr -------
     Error: Won't push commit 69b30fdbc569 since it is private
     Hint: Rejected commit: wqnwkozp 69b30fdb (empty) private 2
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     [EOF]
     [exit status: 1]
     ");
 
-    // May push when the commit is removed from git.private-commits
-    test_env.add_config(r#"git.private-commits = "none()""#);
+    // May push when the commit is removed from revsets.private-commits
+    test_env.add_config(r#"revsets.private-commits = "none()""#);
     let output = work_dir.run_jj(["git", "push", "--all"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
@@ -187,19 +187,19 @@ fn test_git_private_commits_can_be_overridden() {
         .run_jj(["bookmark", "set", "main", "-r@"])
         .success();
 
-    // Will not push when a pushed commit is contained in git.private-commits
-    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    // Will not push when a pushed commit is contained in revsets.private-commits
+    test_env.add_config(r#"revsets.private-commits = "description('private*')""#);
     let output = work_dir.run_jj(["git", "push", "--all"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Won't push bookmark main: commit 7f665ca27d4e is private
       yqosqzyt 7f665ca2 main* | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Nothing changed.
     [EOF]
     ");
 
-    // May push when the commit is removed from git.private-commits
+    // May push when `--allow-private` is passed
     let output = work_dir.run_jj(["git", "push", "--all", "--allow-private"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
@@ -223,14 +223,14 @@ fn test_git_private_commits_are_checked_even_if_immutable() {
         .run_jj(["bookmark", "set", "main", "-r@"])
         .success();
 
-    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    test_env.add_config(r#"revsets.private-commits = "description('private*')""#);
     test_env.add_config(r#"revset-aliases."immutable_heads()" = "all()""#);
     let output = work_dir.run_jj(["git", "push", "--all"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Won't push bookmark main: commit 7f665ca27d4e is private
       yqosqzyt 7f665ca2 main* | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Nothing changed.
     [EOF]
     ");
@@ -253,13 +253,13 @@ fn test_git_private_commits_not_directly_in_line_block_pushing() {
         .run_jj(["bookmark", "create", "-r@", "bookmark1"])
         .success();
 
-    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    test_env.add_config(r#"revsets.private-commits = "description('private*')""#);
     let output = work_dir.run_jj(["git", "push", "-b=bookmark1"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Error: Won't push commit 613114f44bdd since it is private
     Hint: Rejected commit: yqosqzyt 613114f4 (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     [EOF]
     [exit status: 1]
     ");
@@ -280,16 +280,16 @@ fn test_git_private_commits_descending_from_commits_pushed_do_not_block_pushing(
         .run_jj(["bookmark", "set", "wip1", "wip2", "--to=@"])
         .success();
 
-    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    test_env.add_config(r#"revsets.private-commits = "description('private*')""#);
     let output = work_dir.run_jj(["git", "push", "--all"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Won't push bookmark wip1: commit c3ad06b3e0ea is private
       yostqsxw c3ad06b3 wip1 wip2 | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Warning: Won't push bookmark wip2: commit c3ad06b3e0ea is private
       yostqsxw c3ad06b3 wip1 wip2 | (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     Changes to push to origin:
       bookmark: main [move forward from 95cc152cd086 to f0291dea729d]
     [EOF]
@@ -327,7 +327,7 @@ fn test_git_private_commits_already_on_the_remote_do_not_block_push() {
     [EOF]
     ");
 
-    test_env.add_config(r#"git.private-commits = "subject('private*')""#);
+    test_env.add_config(r#"revsets.private-commits = "subject('private*')""#);
 
     // Since "private 1" is already on the remote, pushing it should be allowed
     work_dir
@@ -381,7 +381,7 @@ fn test_git_private_commits_are_evaluated_separately_for_each_remote() {
     [EOF]
     ");
 
-    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    test_env.add_config(r#"revsets.private-commits = "description('private*')""#);
 
     // But pushing to a repo that doesn't have the private commit yet is still
     // blocked
@@ -390,8 +390,33 @@ fn test_git_private_commits_are_evaluated_separately_for_each_remote() {
     ------- stderr -------
     Error: Won't push commit a714fa972186 since it is private
     Hint: Rejected commit: kpqxywon a714fa97 (empty) private 1
-    Hint: Configured git.private-commits: 'description('private*')'
+    Hint: Configured revsets.private-commits: 'description('private*')'
     [EOF]
     [exit status: 1]
+    ");
+}
+
+#[test]
+fn test_git_private_commits_deprecated_config() {
+    let test_env = TestEnvironment::default();
+    set_up(&test_env);
+    let work_dir = test_env.work_dir("local");
+
+    work_dir.run_jj(["new", "main", "-m=private 1"]).success();
+    work_dir
+        .run_jj(["bookmark", "set", "main", "-r@"])
+        .success();
+
+    // The old git.private-commits setting still blocks pushing, but warns
+    test_env.add_config(r#"git.private-commits = "description('private*')""#);
+    let output = work_dir.run_jj(["git", "push", "--all"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Warning: Deprecated user-level config: replace git.private-commits with revsets.private-commits
+    Warning: Won't push bookmark main: commit 7f665ca27d4e is private
+      yqosqzyt 7f665ca2 main* | (empty) private 1
+    Hint: Configured revsets.private-commits: 'description('private*')'
+    Nothing changed.
+    [EOF]
     ");
 }

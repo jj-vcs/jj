@@ -515,11 +515,6 @@
                         }
                     ]
                 },
-                "private-commits": {
-                    "type": "string",
-                    "description": "Revset of commits to refuse to push to remotes",
-                    "default": "none()"
-                },
                 "push": {
                     "description": "The remote(s) to which commits are pushed",
                     "default": "origin",
@@ -740,6 +735,11 @@
                 "git-sign-on-push": {
                     "type": "string",
                     "description": "Set of revisions to sign during `jj git push` or `jj gerrit upload`",
+                    "default": "none()"
+                },
+                "private-commits": {
+                    "type": "string",
+                    "description": "Set of revisions to refuse to push to remotes",
                     "default": "none()"
                 },
                 "log": {
