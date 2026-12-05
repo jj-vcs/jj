@@ -165,6 +165,31 @@ enum Tagged {
 }
 
 impl TemplateValueRepr {
+    /// Creates a value for an omitted expression of the given type.
+    pub fn default_for(ty: &TemplateValueType) -> Self {
+        let tagged = if *ty == BString::value_type() {
+            Tagged::ByteString(Default::default())
+        } else if *ty == String::value_type() {
+            Tagged::String(Default::default())
+        } else if *ty == bool::value_type() {
+            Tagged::Boolean(Default::default())
+        } else if *ty == i64::value_type() || *ty == <Option<i64>>::value_type() {
+            Tagged::Integer(None)
+        } else if *ty == ValueTemplate::value_type() {
+            Tagged::Template(Rc::new("")) // or allow Option<Template> ?
+        } else {
+            match ty {
+                TemplateValueType::Scalar(id) | TemplateValueType::Option(id) => {
+                    Tagged::OpaqueNone(*id)
+                }
+                TemplateValueType::List(item_ty_spec) => {
+                    Tagged::ValueList(Rc::new(TemplateValueList::empty(item_ty_spec.clone())))
+                }
+            }
+        };
+        Self { tagged }
+    }
+
     /// Identifies the underlying value type.
     ///
     /// For types supporting `Option<T>`, this returns `Option(T)` instead of
