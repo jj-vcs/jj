@@ -190,8 +190,8 @@ pub struct GitPushArgs {
     /// Allow pushing commits that are private
     ///
     /// The set of private commits can be configured by the
-    /// `git.private-commits` setting. The default is `none()`, meaning all
-    /// commits are eligible to be pushed.
+    /// `revsets.private-commits` setting. The default is `none()`, meaning
+    /// all commits are eligible to be pushed.
     #[arg(long)]
     allow_private: bool,
 
@@ -814,7 +814,7 @@ impl<'repo> CommitsValidator<'repo> {
         .collect();
         let private_commits = if !args.allow_private {
             let settings = workspace_helper.settings();
-            let revset_str = settings.get_string("git.private-commits")?;
+            let revset_str = settings.get_string("revsets.private-commits")?;
             let is_private = workspace_helper
                 .parse_revset(ui, &RevisionArg::from(revset_str.clone()))?
                 .evaluate()
@@ -880,7 +880,9 @@ impl<'repo> CommitsValidator<'repo> {
                 && is_private(commit.id()).await?
             {
                 reasons.push("is private");
-                hint = Some(format!("Configured git.private-commits: '{revset_str}'"));
+                hint = Some(format!(
+                    "Configured revsets.private-commits: '{revset_str}'"
+                ));
             }
             if reasons.is_empty() {
                 continue;

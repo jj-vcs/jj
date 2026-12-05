@@ -1949,6 +1949,31 @@ returned [CryptographicSignature
 Type](./templates.md#cryptographicsignature-type) provides methods to retrieve
 signature details.
 
+## Pushing to remotes
+
+### Set of private commits
+
+You can configure the set of private commits by setting
+`revsets.private-commits` to a revset. The value is a revset of commits that
+Jujutsu will refuse to push. By default, all commits are eligible to be pushed.
+
+```toml
+[revsets]
+# Prevent pushing work in progress or anything explicitly labeled "private"
+private-commits = "description('wip:*') | description('private:*')"
+```
+
+If a commit is in `revsets.private-commits` but is already on the remote
+being pushed to, then it is not considered a private commit. Commits that are
+on other remotes are still considered private, since the remote being pushed
+to may be more public.
+
+Private commits prevent their descendants from being pushed, since doing so
+would require pushing the private commit as well.
+
+Currently, only `jj git push` checks this setting. It can be bypassed with
+`jj git push --allow-private`.
+
 ## Git settings
 
 ### Default colocation
@@ -2182,26 +2207,6 @@ or tags are about to be updated in a single push. For example:
 [git]
 confirm-before-push = 'on-multiple'
 ```
-
-### Set of private commits
-
-You can configure the set of private commits by setting `git.private-commits` to
-a revset. The value is a revset of commits that Jujutsu will refuse to push. If
-unset, all commits are eligible to be pushed.
-
-```toml
-[git]
-# Prevent pushing work in progress or anything explicitly labeled "private"
-private-commits = "description('wip:*') | description('private:*')"
-```
-
-If a commit is in `git.private-commits` but is already on the remote being
-pushed to, then it is not considered a private commit. Commits that are on
-other remotes are still considered private, since the remote being pushed to
-may be more public.
-
-Private commits prevent their descendants from being pushed, since doing so
-would require pushing the private commit as well.
 
 ### Git subprocessing behavior
 
