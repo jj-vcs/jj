@@ -568,6 +568,17 @@ fn test_has_changed() -> TestResult {
         normal_remote_ref(commit1.id()),
     );
     assert!(!mut_repo.has_changes());
+
+    // Setting a bookmark to where it already points doesn't count as a change
+    // even if that commit is not a head
+    let commit3 = write_random_commit_with_parents(mut_repo, &[&commit1]);
+    let repo = tx.commit("test").block_on()?;
+    assert_eq!(repo.view().heads(), &hashset! {commit3.id().clone()});
+
+    let mut tx = repo.start_transaction();
+    let mut_repo = tx.repo_mut();
+    mut_repo.set_local_bookmark_target("main".as_ref(), RefTarget::normal(commit1.id().clone()));
+    assert!(!mut_repo.has_changes());
     Ok(())
 }
 

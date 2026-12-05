@@ -244,6 +244,30 @@ fn test_bookmark_bad_name() {
 }
 
 #[test]
+fn test_bookmark_set_same_non_head_commit_is_noop() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    // @- is A, and @ is an empty child of A. Only @ is a head.
+    work_dir.run_jj(["commit", "-m", "A"]).success();
+    work_dir.run_jj(["bookmark", "set", "x", "-r@-"]).success();
+
+    let op_log_template = r#"id ++ "\n""#;
+    let op_log_before = work_dir.run_jj(["op", "log", "--no-graph", "-T", op_log_template]);
+
+    // Setting the bookmark to the commit it already points to is a no-op.
+    let output = work_dir.run_jj(["bookmark", "set", "x", "-r@-"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Nothing changed.
+    [EOF]
+    ");
+    let op_log_after = work_dir.run_jj(["op", "log", "--no-graph", "-T", op_log_template]);
+    assert_eq!(op_log_after.stdout.raw(), op_log_before.stdout.raw());
+}
+
+#[test]
 fn test_bookmark_move() {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();

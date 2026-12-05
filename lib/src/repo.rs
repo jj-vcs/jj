@@ -1486,10 +1486,21 @@ impl MutableRepo {
     }
 
     /// Sets the target of the local bookmark `name`, adding the target commits
-    /// as heads.
+    /// as heads. Commits that the bookmark already points to are not added
+    /// again.
     pub fn set_local_bookmark_target(&mut self, name: &RefName, target: RefTarget) {
         for id in target.present_adds() {
-            self.view.add_head(id);
+            // Commits that the bookmark already points to are expected to be
+            // visible already, so adding them again would only make the view
+            // look changed.
+            let already_targeted = self
+                .view
+                .get_local_bookmark(name)
+                .present_adds()
+                .any(|old_id| old_id == id);
+            if !already_targeted {
+                self.view.add_head(id);
+            }
         }
         self.view.set_local_bookmark_target(name, target);
     }
