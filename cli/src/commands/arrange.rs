@@ -33,6 +33,7 @@ use futures::TryStreamExt as _;
 use futures::future::try_join_all;
 use indexmap::IndexSet;
 use itertools::Itertools as _;
+use jj_frontend::formatter::FormatterExt as _;
 use jj_lib::backend::BackendResult;
 use jj_lib::backend::CommitId;
 use jj_lib::commit::Commit;
@@ -67,7 +68,6 @@ use crate::command_error::CommandError;
 use crate::command_error::internal_error;
 use crate::command_error::user_error;
 use crate::complete;
-use crate::formatter::FormatterExt as _;
 use crate::templater::TemplateRenderer;
 use crate::ui::Ui;
 
