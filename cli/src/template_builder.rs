@@ -75,8 +75,6 @@ use crate::templater::HyperlinkTemplate;
 use crate::templater::JoinTemplate;
 use crate::templater::LabelTemplate;
 use crate::templater::Literal;
-use crate::templater::NoTemplateBooleanCast;
-use crate::templater::OptionalTemplateValue;
 use crate::templater::PropertyPlaceholder;
 use crate::templater::RawEscapeSequenceTemplate;
 use crate::templater::RecordedTemplate;
@@ -120,16 +118,6 @@ impl OpaqueTemplateValue for SizeHint {}
 impl OpaqueTemplateValue for RegexCaptures {}
 impl OpaqueTemplateValue for Timestamp {}
 impl OpaqueTemplateValue for TimestampRange {}
-
-impl NoTemplateBooleanCast for i64 {}
-impl NoTemplateBooleanCast for ConfigValueWrapper {}
-impl NoTemplateBooleanCast for PathBuf {}
-impl NoTemplateBooleanCast for Signature {}
-impl NoTemplateBooleanCast for Email {}
-impl NoTemplateBooleanCast for SizeHint {}
-impl NoTemplateBooleanCast for RegexCaptures {}
-impl NoTemplateBooleanCast for Timestamp {}
-impl NoTemplateBooleanCast for TimestampRange {}
 
 pub struct ValueProperty<'a> {
     ty_spec: TemplateValueTypeSpec,
@@ -402,9 +390,7 @@ where
 {
     register_functions(table);
     register_byte_string_methods(table);
-    register_unformattable_list_methods::<_, BString>(table);
     register_string_methods(table);
-    register_unformattable_list_methods::<_, String>(table);
     table.register_methods::<bool>();
     table.register_methods::<i64>();
     register_config_value_methods(table);
@@ -2321,18 +2307,6 @@ where
             Ok(ValueProperty { ty_spec, property })
         },
     );
-}
-
-/// Registers list methods for unformattable values.
-// TODO: migrate to register_list_methods()
-pub fn register_unformattable_list_methods<'a, L, O>(table: &mut TemplateSymbolTable<'a, L>)
-where
-    L: TemplateLanguage<'a> + ?Sized,
-    O: OptionalTemplateValue + TemplateValue + Clone,
-    O::Optional: TemplateValue,
-    Vec<O>: TemplateValue,
-{
-    let _methods = table.register_methods::<Vec<O>>();
 }
 
 /// Builds expression that extracts list property and filters its items.

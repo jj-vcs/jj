@@ -32,10 +32,8 @@ use pollster::FutureExt as _;
 use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
 use crate::template_builder::TemplateSymbolTable;
-use crate::template_builder::register_unformattable_list_methods;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
-use crate::templater::NoTemplateBooleanCast;
 use crate::templater::Template;
 use crate::templater::TemplateFormatter;
 use crate::templater::TemplatePropertyExt as _;
@@ -132,9 +130,6 @@ impl OperationTemplateLanguage {
 impl OpaqueTemplateValue for Operation {}
 impl OpaqueTemplateValue for OperationId {}
 
-impl NoTemplateBooleanCast for Operation {}
-impl NoTemplateBooleanCast for OperationId {}
-
 pub fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Operation>("Operation").serializable();
     registry
@@ -154,7 +149,6 @@ where
     L: TemplateLanguage<'a> + OperationTemplateEnvironment + ?Sized,
 {
     register_operation_methods(table);
-    register_unformattable_list_methods::<_, Operation>(table);
     register_operation_id_methods(table);
 }
 

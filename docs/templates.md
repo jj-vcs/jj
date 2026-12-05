@@ -176,15 +176,6 @@ _Conversion: `Boolean`: no, `Serialize`: maybe, `Template`: maybe_
 
 All types can be implicitly converted to `Any`. No methods are defined.
 
-### `AnyList` type
-
-_Conversion: `Boolean`: yes, `Serialize`: maybe, `Template`: maybe_
-
-The following methods are defined.
-
-* `.join(separator: Template) -> Template`: Concatenate elements with
-  the given `separator`.
-
 ### `Boolean` type
 
 _Conversion: `Boolean`: yes, `Serialize`: yes, `Template`: yes_
@@ -488,8 +479,8 @@ defined.
   the given `separator`.
 * `.filter(|item| expression) -> List`: Filter list elements by predicate
   `expression`. Example: `description.lines().filter(|s| s.contains("#"))`
-* `.map(|item| expression) -> AnyList`: Apply template `expression`
-  to each element. Example: `parents.map(|c| c.commit_id().short())`
+* `.map(|item| expression) -> List`: Apply template `expression` to each
+  element. Example: `parents.map(|c| c.commit_id().short())`
 * `.any(|item| expression) -> Boolean`: Returns true if any element satisfies
   the predicate `expression`. Example: `parents.any(|c| c.description().contains("fix"))`
 * `.all(|item| expression) -> Boolean`: Returns true if all elements satisfy
