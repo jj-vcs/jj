@@ -176,7 +176,7 @@ All types can be implicitly converted to `Any`. No methods are defined.
 
 ### `AnyList` type
 
-_Conversion: `Boolean`: no, `Serialize`: maybe, `Template`: maybe_
+_Conversion: `Boolean`: maybe, `Serialize`: maybe, `Template`: maybe_
 
 The following methods are defined.
 

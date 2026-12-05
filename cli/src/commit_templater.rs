@@ -106,7 +106,6 @@ use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
 use crate::template_builder::TemplateSymbolTable;
 use crate::template_builder::expect_stringify_expression;
-use crate::template_builder::register_formattable_list_methods;
 use crate::template_builder::register_unformattable_list_methods;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
@@ -437,9 +436,9 @@ fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
     register_unformattable_list_methods::<_, Option<Commit>>(table);
     register_commit_evolution_entry_methods(table);
     register_commit_ref_methods(table);
-    register_formattable_list_methods::<_, Rc<CommitRef>>(table);
+    register_unformattable_list_methods::<_, Rc<CommitRef>>(table);
     register_workspace_ref_methods(table);
-    register_formattable_list_methods::<_, WorkspaceRef>(table);
+    register_unformattable_list_methods::<_, WorkspaceRef>(table);
     register_repo_path_methods(table);
     register_change_id_methods(table);
     register_commit_id_methods(table);
@@ -450,7 +449,7 @@ fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
     register_tree_entry_methods(table);
     register_unformattable_list_methods::<_, TreeEntry>(table);
     register_tree_value_methods(table);
-    register_formattable_list_methods::<_, Option<TreeValue>>(table);
+    register_unformattable_list_methods::<_, Option<TreeValue>>(table);
     register_diff_stats_methods(table);
     register_diff_stat_entry_methods(table);
     register_unformattable_list_methods::<_, DiffStatEntry>(table);
@@ -2639,7 +2638,7 @@ fn register_trailer_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 }
 
 fn register_trailer_list_methods(table: &mut CommitTemplateSymbolTable<'_>) {
-    register_formattable_list_methods::<_, Trailer>(table);
+    register_unformattable_list_methods::<_, Trailer>(table);
     let mut methods = table.register_methods::<Vec<Trailer>>();
     methods.insert(
         "contains_key",
