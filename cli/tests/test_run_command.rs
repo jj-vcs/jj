@@ -68,6 +68,49 @@ fn test_run_simple() {
 }
 
 #[test]
+fn test_run_renames_file_over_old_snapshot_size_limit() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    // One byte over the old `jj run` limit, below the default snapshot limit.
+    // See https://github.com/jj-vcs/jj/issues/10830.
+    let contents = "x".repeat(64_001);
+    work_dir.write_file("before.txt", &contents);
+
+    let rename: &[&str] = if cfg!(windows) {
+        &["cmd", "/c", "move", "before.txt", "after.txt"]
+    } else {
+        &["mv", "before.txt", "after.txt"]
+    };
+    work_dir
+        .run_jj(
+            ["run", "-r", "@", "--"]
+                .into_iter()
+                .chain(rename.iter().copied()),
+        )
+        .success();
+
+    let files = work_dir
+        .run_jj(["--ignore-working-copy", "file", "list", "-r", "@"])
+        .success();
+    assert_snapshot!(files.stdout, @"
+    after.txt
+    [EOF]
+    ");
+    let output = work_dir
+        .run_jj([
+            "--ignore-working-copy",
+            "file",
+            "show",
+            "-r",
+            "@",
+            "after.txt",
+        ])
+        .success();
+    assert_eq!(output.stdout.raw(), contents);
+}
+
+#[test]
 fn test_run_on_immutable() {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
