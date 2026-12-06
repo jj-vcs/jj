@@ -2,12 +2,13 @@
  * Remark plugin to include markdown from external files.
  *
  * Usage in markdown:
- *   ::include{file="../path/to/file.md" start="<!-- BEGIN MARKDOWN-->"}
+ *   ::include{file="../path/to/file.md" start="<!-- BEGIN MARKDOWN-->" headingOffset=2}
  *
  * Options:
  *   - file: Path to the file to include (relative to the markdown file)
  *   - start: Optional marker to start including from (content after this marker)
  *   - end: Optional marker to stop including at (content before this marker)
+ *   - headingOffset: Optional depth to add to headings of included file
  */
 
 import fs from 'node:fs';
@@ -69,8 +70,20 @@ export default function remarkIncludeMarkdown(options = {}) {
         mdastExtensions: [gfmFromMarkdown()],
       });
 
+      let nodes = includedTree.children;
+
+      // Handle heading offset
+      const headingOffset = parseInt(node.attributes?.headingOffset);
+      if (headingOffset) {
+        nodes = nodes.map((n) =>
+          n.type === "heading"
+            ? { ...n, depth: n.depth + headingOffset }
+            : n
+        );
+      }
+
       // Store for later replacement (can't modify during visit)
-      includes.push({ index, parent, nodes: includedTree.children });
+      includes.push({ index, parent, nodes });
     });
 
     // Replace directives with included content (in reverse to maintain indices)
