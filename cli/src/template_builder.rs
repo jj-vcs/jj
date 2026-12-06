@@ -171,18 +171,15 @@ impl<'a> ValueProperty<'a> {
     fn try_into_condition(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Result<BoxedTemplateProperty<'a, bool>, Self> {
-        match &self.ty_spec {
-            TemplateValueTypeSpec::Type(ty)
-                if let Some(cast) = registry.get_to_condition_fn(ty) =>
-            {
-                let out_property = self
-                    .property
-                    .map(move |repr| cast(repr).expect("valid type"));
-                Ok(out_property.into_dyn())
-            }
-            _ => Err(self),
-        }
+    ) -> Option<BoxedTemplateProperty<'a, bool>> {
+        let TemplateValueTypeSpec::Type(ty) = &self.ty_spec else {
+            return None;
+        };
+        let cast = registry.get_to_condition_fn(ty)?;
+        let out_property = self
+            .property
+            .map(move |repr| cast(repr).expect("valid type"));
+        Some(out_property.into_dyn())
     }
 
     fn try_into_integer(
@@ -1020,7 +1017,7 @@ impl<'a> Expression<'a> {
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<BoxedTemplateProperty<'a, bool>> {
-        self.value.try_into_condition(registry).ok()
+        self.value.try_into_condition(registry)
     }
 
     pub fn try_into_integer(
