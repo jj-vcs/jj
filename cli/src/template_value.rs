@@ -465,6 +465,7 @@ pub struct TemplateTypeRegistry {
     newtypes: HashMap<TemplateValueType, (TemplateValueType, TransformFn)>,
     to_condition_fns: HashMap<TemplateValueType, ToConditionFn>,
     to_template_fns: HashMap<TemplateValueType, ToTemplateFn>,
+    separators: HashMap<TemplateValueType, &'static str>,
     to_serialize_fns: HashMap<TemplateValueType, ToSerializeFn>,
     eq_fns: HashMap<TemplateValueType, HashMap<TemplateValueType, EqFn>>,
     cmp_fns: HashMap<TemplateValueType, CmpFn>,
@@ -477,6 +478,7 @@ impl TemplateTypeRegistry {
             newtypes: HashMap::new(),
             to_condition_fns: HashMap::new(),
             to_template_fns: HashMap::new(),
+            separators: HashMap::new(),
             to_serialize_fns: HashMap::new(),
             eq_fns: HashMap::new(),
             cmp_fns: HashMap::new(),
@@ -511,6 +513,10 @@ impl TemplateTypeRegistry {
 
     pub fn get_to_template_fn(&self, ty: &TemplateValueType) -> Option<ToTemplateFn> {
         self.to_template_fns.get(ty).copied()
+    }
+
+    pub fn get_separator(&self, ty: &TemplateValueType) -> Option<&'static str> {
+        self.separators.get(ty).copied()
     }
 
     pub fn get_to_serialize_fn(&self, ty: &TemplateValueType) -> Option<ToSerializeFn> {
@@ -575,6 +581,15 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
         self.registry
             .to_template_fns
             .insert(T::value_type(), try_into_template::<T>);
+        self
+    }
+
+    /// Registers list separator for this type.
+    pub fn separated_with(self, sep: &'static str) -> Self
+    where
+        T: Template, // matters only for formattable types
+    {
+        self.registry.separators.insert(T::value_type(), sep);
         self
     }
 

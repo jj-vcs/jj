@@ -416,7 +416,10 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .register::<Option<CryptographicSignature>>("Option<CryptographicSignature>")
         .conditionable();
     registry.register::<AnnotationLine>("AnnotationLine");
-    registry.register::<Trailer>("Trailer").formattable();
+    registry
+        .register::<Trailer>("Trailer")
+        .formattable()
+        .separated_with("\n");
     registry
         .register::<Option<Trailer>>("Option<Trailer>")
         .conditionable()
@@ -3090,5 +3093,32 @@ mod tests {
         // JSON
         insta::assert_snapshot!(
             env.render_ok("json(self)", &id), @r#"{"prefix":"012","rest":"3abcdef"}"#);
+    }
+
+    #[test]
+    fn test_trailer_type() {
+        let env = CommitTemplateTestEnv::init();
+
+        let trailer1 = Trailer {
+            key: "key1".to_owned(),
+            value: "value1".to_owned(),
+        };
+        let trailer2 = Trailer {
+            key: "key2".to_owned(),
+            value: "value2".to_owned(),
+        };
+        let trailers = vec![trailer1.clone(), trailer2.clone()];
+
+        // Default list formatting
+        insta::assert_snapshot!(env.render_ok("self", &trailers), @"
+        key1: value1
+        key2: value2
+        ");
+        insta::assert_snapshot!(env.render_ok("self.map(|x| x)", &trailers), @"
+        key1: value1
+        key2: value2
+        ");
+        // Mapped to a different type
+        insta::assert_snapshot!(env.render_ok("self.map(|x| x.key())", &trailers), @"key1 key2");
     }
 }
