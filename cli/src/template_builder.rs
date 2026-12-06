@@ -701,10 +701,23 @@ fn try_make_value_template_fn(
     ty_spec: &TemplateValueTypeSpec,
     registry: &Rc<TemplateTypeRegistry>,
 ) -> Option<Box<ValueTemplateFn>> {
-    fn format_list(repr: TemplateValueRepr, format_item: &ValueTemplateFn) -> Box<dyn Template> {
+    fn get_separator(
+        ty_spec: &TemplateValueTypeSpec,
+        registry: &TemplateTypeRegistry,
+    ) -> &'static str {
+        match ty_spec {
+            TemplateValueTypeSpec::Type(ty) => registry.get_separator(ty).unwrap_or(" "),
+            TemplateValueTypeSpec::Any(_) => " ",
+        }
+    }
+    fn format_list(
+        repr: TemplateValueRepr,
+        format_item: &ValueTemplateFn,
+        separator: &'static str,
+    ) -> Box<dyn Template> {
         let list = TemplateValueList::try_from_repr(repr).expect("list type");
         let contents = list.items.into_iter().map(format_item).collect();
-        Box::new(JoinTemplate::new(" ", contents))
+        Box::new(JoinTemplate::new(separator, contents))
     }
     fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
         match &labels[..] {
@@ -723,9 +736,11 @@ fn try_make_value_template_fn(
             }
             TemplateValueType::List(item_ty_spec) => {
                 let format_item = try_make_value_template_fn(item_ty_spec, registry)?;
+                let separator = get_separator(item_ty_spec, registry);
                 Some(Box::new(move |repr| {
                     let labeled = repr.flatten_labels();
-                    maybe_labeled(format_list(labeled.repr, &format_item), labeled.labels)
+                    let template = format_list(labeled.repr, &format_item, separator);
+                    maybe_labeled(template, labeled.labels)
                 }))
             }
         },
@@ -743,7 +758,8 @@ fn try_make_value_template_fn(
                     TemplateValueType::List(item_ty_spec) => {
                         let format_item = try_make_value_template_fn(item_ty_spec, &registry)
                             .expect("supported type");
-                        format_list(labeled.repr, &format_item)
+                        let separator = get_separator(item_ty_spec, &registry);
+                        format_list(labeled.repr, &format_item, separator)
                     }
                 };
                 maybe_labeled(template, labeled.labels)
