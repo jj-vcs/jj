@@ -821,7 +821,10 @@ where
         &mut self,
     ) -> TemplateMethodTableRegistration<'a, '_, L, T> {
         let ty = T::value_type();
-        assert_matches!(ty, TemplateValueType::Scalar(_));
+        assert_matches!(
+            ty,
+            TemplateValueType::Scalar(_) | TemplateValueType::List(_)
+        );
         let map = self.methods.entry(ty).or_default();
         TemplateMethodTableRegistration {
             map,
@@ -881,29 +884,29 @@ where
         let unwrapped_ty = match &ty {
             TemplateValueType::Scalar(_) => &ty,
             TemplateValueType::Option(id) => &TemplateValueType::Scalar(*id),
-            TemplateValueType::List(spec) => {
-                let type_name = value_type_name(&ty, registry);
-                let table = &self.value_list_methods;
-                let build = template_parser::lookup_method(type_name, table, function)?;
-                return build(language, diagnostics, build_ctx, spec, property, function);
-            }
+            TemplateValueType::List(_) => &ty,
         };
         let type_name = value_type_name(unwrapped_ty, registry);
-        if let Some(table) = self.methods.get(unwrapped_ty) {
-            let method = template_parser::lookup_method(type_name, table, function)?;
-            method.build(language, diagnostics, build_ctx, property, function)
+        let (property, table) = if let Some(table) = self.methods.get(unwrapped_ty) {
+            (property, table)
         } else if let Some((inner_ty, cast)) = registry.get_newtype(unwrapped_ty)
             && let Some(table) = self.methods.get(inner_ty)
         {
             // Use the original type name for error
-            let method = template_parser::lookup_method(&*type_name, table, function)?;
+            let type_name = type_name.clone();
             let inner_property = property
                 .and_then(move |repr| reject_missing_value(cast(repr), &type_name))
                 .into_dyn();
-            method.build(language, diagnostics, build_ctx, inner_property, function)
+            (inner_property, table)
+        } else if let TemplateValueType::List(spec) = unwrapped_ty {
+            let table = &self.value_list_methods;
+            let build = template_parser::lookup_method(type_name, table, function)?;
+            return build(language, diagnostics, build_ctx, spec, property, function);
         } else {
             panic!("no method table registered for type: {unwrapped_ty:?}");
-        }
+        };
+        let method = template_parser::lookup_method(type_name, table, function)?;
+        method.build(language, diagnostics, build_ctx, property, function)
     }
 }
 
