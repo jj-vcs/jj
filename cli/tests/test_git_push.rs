@@ -2863,12 +2863,12 @@ fn test_git_push_commits_not_ready() {
     ");
 
     // rejected for both private content and empty username
-    let output = work_dir.run_jj(["git", "push", "--config", "git.private-commits=all()"]);
+    let output = work_dir.run_jj(["git", "push", "--config", "revsets.private-commits=all()"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Won't push bookmark bookmark2: commit b63db0e60f60 has no author and/or committer set and is private
       vruxwmqv b63db0e6 bookmark2* | (empty) commit not suitable
-    Hint: Configured git.private-commits: 'all()'
+    Hint: Configured revsets.private-commits: 'all()'
     Nothing changed.
     [EOF]
     ");
@@ -2878,7 +2878,7 @@ fn test_git_push_commits_not_ready() {
         "git",
         "push",
         "--config",
-        "git.private-commits=all()",
+        "revsets.private-commits=all()",
         "--allow-private",
     ]);
     insta::assert_snapshot!(output, @"

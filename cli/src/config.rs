@@ -1079,6 +1079,8 @@ pub fn default_config_migrations() -> Vec<ConfigMigrationRule> {
                 .into())
             },
         ),
+        // TODO: Delete in jj 0.55+
+        ConfigMigrationRule::rename_value("git.private-commits", "revsets.private-commits"),
     ]
 }
 

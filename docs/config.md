@@ -642,6 +642,26 @@ Immutable commits (other than the root commit) can be rewritten using the
     history, and all descendants, without warning. Use this power wisely, and
     remember `jj undo`.
 
+### Set of private commits
+
+You can configure the set of private commits by setting
+`revsets.private-commits` to a revset. The value is a revset of commits that
+Jujutsu will refuse to push. By default, all commits are eligible to be pushed.
+
+```toml
+[revsets]
+# Prevent pushing work in progress or anything explicitly labeled "private"
+private-commits = "description('wip:*') | description('private:*')"
+```
+
+If a commit is in `revsets.private-commits` but is already on the remote
+being pushed to, then it is not considered a private commit. Commits that are
+on other remotes are still considered private, since the remote being pushed
+to may be more public.
+
+Private commits prevent their descendants from being pushed, since doing so
+would require pushing the private commit as well.
+
 ### Behavior of prev and next commands
 
 If you prefer using an "edit-based" workflow, rather than squashing
@@ -2182,26 +2202,6 @@ or tags are about to be updated in a single push. For example:
 [git]
 confirm-before-push = 'on-multiple'
 ```
-
-### Set of private commits
-
-You can configure the set of private commits by setting `git.private-commits` to
-a revset. The value is a revset of commits that Jujutsu will refuse to push. If
-unset, all commits are eligible to be pushed.
-
-```toml
-[git]
-# Prevent pushing work in progress or anything explicitly labeled "private"
-private-commits = "description('wip:*') | description('private:*')"
-```
-
-If a commit is in `git.private-commits` but is already on the remote being
-pushed to, then it is not considered a private commit. Commits that are on
-other remotes are still considered private, since the remote being pushed to
-may be more public.
-
-Private commits prevent their descendants from being pushed, since doing so
-would require pushing the private commit as well.
 
 ### Git subprocessing behavior
 

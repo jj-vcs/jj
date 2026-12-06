@@ -7,6 +7,7 @@ converge = "mutable() & divergent()"
 fix = "reachable(@, mutable())"
 git-push = "remote_bookmarks(remote=exact:remote)..@"
 git-sign-on-push = "none()"
+private-commits = "none()"
 run = "reachable(@, mutable())"
 simplify-parents = "reachable(@, mutable())"
 # log revset is also used as the default short-prefixes. If it failed to
