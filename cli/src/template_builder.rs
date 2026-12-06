@@ -660,8 +660,8 @@ fn try_make_value_serialize_fn(
         repr: TemplateValueRepr,
         serialize_item: &ValueSerializeFn,
     ) -> Box<dyn erased_serde::Serialize> {
-        let list = TemplateValueList::try_from_repr(repr).expect("list type");
-        Box::new(list.items.into_iter().map(serialize_item).collect_vec())
+        let list = repr.try_into_opaque_list().expect("list type");
+        Box::new(list.into_repr_iter().map(serialize_item).collect_vec())
     }
     match ty_spec {
         TemplateValueTypeSpec::Type(ty) => match ty {
@@ -715,8 +715,8 @@ fn try_make_value_template_fn(
         format_item: &ValueTemplateFn,
         separator: &'static str,
     ) -> Box<dyn Template> {
-        let list = TemplateValueList::try_from_repr(repr).expect("list type");
-        let contents = list.items.into_iter().map(format_item).collect();
+        let list = repr.try_into_opaque_list().expect("list type");
+        let contents = list.into_repr_iter().map(format_item).collect();
         Box::new(JoinTemplate::new(separator, contents))
     }
     fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
@@ -2189,8 +2189,8 @@ where
                     TemplateParseError::expected_type("Template", &actual, function.name_span)
                 })?;
             let out_property = (self_property, separator).map(move |(repr, separator)| {
-                let list = TemplateValueList::try_from_repr(repr).expect("list type");
-                let contents = list.items.into_iter().map(&format_item).collect();
+                let list = repr.try_into_opaque_list().expect("list type");
+                let contents = list.into_repr_iter().map(&format_item).collect();
                 JoinTemplate::new(separator, contents)
             });
             Ok(out_property.into_value_template().into_dyn_wrapped())
