@@ -20,10 +20,19 @@ include = [
 
 [dependencies]
 async-trait = { workspace = true }
+futures = { workspace = true }
+gix-attributes = { workspace = true }
 gix-ignore = { workspace = true }
+# Makes `gix_attributes::Name` thread-safe (`Arc<str>` instead of `Rc<str>`).
+gix-parallel = { workspace = true, features = ["parallel"] }
 jj-config = { workspace = true }
 jj-core = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+indoc = { workspace = true }
+pollster = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
