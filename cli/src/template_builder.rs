@@ -168,7 +168,7 @@ impl<'a> ValueProperty<'a> {
             .map_err(|property| Self { ty_spec, property })
     }
 
-    fn try_into_boolean(
+    fn try_into_condition(
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Result<BoxedTemplateProperty<'a, bool>, Self> {
@@ -1016,12 +1016,11 @@ impl<'a> Expression<'a> {
         self.value.type_name(registry)
     }
 
-    // TODO: rename try_into_boolean() because it isn't a pure extraction fn?
-    pub fn try_into_boolean(
+    pub fn try_into_condition(
         self,
         registry: &Rc<TemplateTypeRegistry>,
     ) -> Option<BoxedTemplateProperty<'a, bool>> {
-        self.value.try_into_boolean(registry).ok()
+        self.value.try_into_condition(registry).ok()
     }
 
     pub fn try_into_integer(
@@ -1184,7 +1183,7 @@ fn build_unary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 ) -> TemplateParseResult<ValueProperty<'a>> {
     match op {
         UnaryOp::LogicalNot => {
-            let arg = expect_boolean_expression(language, diagnostics, build_ctx, arg_node)?;
+            let arg = expect_condition_expression(language, diagnostics, build_ctx, arg_node)?;
             Ok(arg.map(|v| !v).into_dyn_wrapped())
         }
         UnaryOp::Negate => {
@@ -1209,14 +1208,14 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 ) -> TemplateParseResult<ValueProperty<'a>> {
     match op {
         BinaryOp::LogicalOr => {
-            let lhs = expect_boolean_expression(language, diagnostics, build_ctx, lhs_node)?;
-            let rhs = expect_boolean_expression(language, diagnostics, build_ctx, rhs_node)?;
+            let lhs = expect_condition_expression(language, diagnostics, build_ctx, lhs_node)?;
+            let rhs = expect_condition_expression(language, diagnostics, build_ctx, rhs_node)?;
             let out = lhs.and_then(move |l| Ok(l || rhs.extract()?));
             Ok(out.into_dyn_wrapped())
         }
         BinaryOp::LogicalAnd => {
-            let lhs = expect_boolean_expression(language, diagnostics, build_ctx, lhs_node)?;
-            let rhs = expect_boolean_expression(language, diagnostics, build_ctx, rhs_node)?;
+            let lhs = expect_condition_expression(language, diagnostics, build_ctx, lhs_node)?;
+            let rhs = expect_condition_expression(language, diagnostics, build_ctx, rhs_node)?;
             let out = lhs.and_then(move |l| Ok(l && rhs.extract()?));
             Ok(out.into_dyn_wrapped())
         }
@@ -2354,7 +2353,9 @@ where
                 build_ctx,
                 lambda,
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
-                |build_ctx, body| expect_boolean_expression(language, diagnostics, build_ctx, body),
+                |build_ctx, body| {
+                    expect_condition_expression(language, diagnostics, build_ctx, body)
+                },
             )
         })?;
     let out_property = self_property.and_then(move |items| {
@@ -2438,7 +2439,9 @@ where
                 build_ctx,
                 lambda,
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
-                |build_ctx, body| expect_boolean_expression(language, diagnostics, build_ctx, body),
+                |build_ctx, body| {
+                    expect_condition_expression(language, diagnostics, build_ctx, body)
+                },
             )
         })?;
 
@@ -2475,7 +2478,9 @@ where
                 build_ctx,
                 lambda,
                 &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
-                |build_ctx, body| expect_boolean_expression(language, diagnostics, build_ctx, body),
+                |build_ctx, body| {
+                    expect_condition_expression(language, diagnostics, build_ctx, body)
+                },
             )
         })?;
 
@@ -2522,7 +2527,7 @@ where
         let width = expect_usize_expression(language, diagnostics, build_ctx, width_node)?;
         let content = expect_template_expression(language, diagnostics, build_ctx, content_node)?;
         let break_words = break_words_node
-            .map(|node| expect_boolean_expression(language, diagnostics, build_ctx, node))
+            .map(|node| expect_condition_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
         let out_property = (width, content, break_words).map(|(width, content, break_words)| {
             ReformatTemplate::new(content, move |formatter, recorded| {
@@ -2672,7 +2677,7 @@ where
         let ([condition_node, true_node], [false_node]) = function.expect_arguments()?;
         let registry = language.type_registry();
         let condition =
-            expect_boolean_expression(language, diagnostics, build_ctx, condition_node)?;
+            expect_condition_expression(language, diagnostics, build_ctx, condition_node)?;
         let then_arm = expect_value_expression(language, diagnostics, build_ctx, true_node)?;
         let else_arm = false_node
             .map(|node| expect_value_expression(language, diagnostics, build_ctx, node))
@@ -3164,7 +3169,7 @@ where
     build(language, diagnostics, &node).map_err(|err| err.extend_alias_candidates(aliases_map))
 }
 
-pub fn expect_boolean_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
+pub fn expect_condition_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
@@ -3176,7 +3181,7 @@ pub fn expect_boolean_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
         build_ctx,
         node,
         "Boolean",
-        |expression| expression.try_into_boolean(language.type_registry()),
+        |expression| expression.try_into_condition(language.type_registry()),
     )
 }
 
