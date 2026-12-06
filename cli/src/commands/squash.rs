@@ -22,6 +22,7 @@ use futures::future::try_join_all;
 use indoc::formatdoc;
 use jj_lib::commit::Commit;
 use jj_lib::commit::CommitIteratorExt as _;
+use jj_lib::commit_builder::DetachedCommitBuilder;
 use jj_lib::matchers::Matcher;
 use jj_lib::merge::Diff;
 use jj_lib::object_id::ObjectId as _;
@@ -342,7 +343,6 @@ pub(crate) async fn cmd_squash(
     let diff_selector =
         tx.base_workspace_helper()
             .diff_selector(ui, args.tool.as_deref(), args.interactive)?;
-    let text_editor = tx.base_workspace_helper().text_editor()?;
     let squashed_description = SquashedDescription::from_args(args);
 
     let source_commits =
@@ -381,10 +381,7 @@ pub(crate) async fn cmd_squash(
                 let description_with_trailers = add_trailers(ui, &tx, &commit_builder).await?;
                 if args.editor {
                     commit_builder.set_description(&description_with_trailers);
-                    let temp_commit = commit_builder.write_hidden().await?;
-                    let intro = "";
-                    let template = description_template(ui, &tx, intro, &temp_commit)?;
-                    edit_description(&text_editor, &template)?
+                    edit_commit_builder_description(ui, &tx, &commit_builder, "").await?
                 } else {
                     description_with_trailers
                 }
@@ -402,10 +399,8 @@ pub(crate) async fn cmd_squash(
             .await?;
             // It's weird that commit.description() contains "JJ: " lines, but works.
             commit_builder.set_description(combined);
-            let temp_commit = commit_builder.write_hidden().await?;
             let intro = "Enter a description for the combined commit.";
-            let template = description_template(ui, &tx, intro, &temp_commit)?;
-            edit_description(&text_editor, &template)?
+            edit_commit_builder_description(ui, &tx, &commit_builder, intro).await?
         };
         commit_builder.set_description(description);
         if insert_destination_commit {
@@ -465,6 +460,22 @@ pub(crate) async fn cmd_squash(
     }
     tx.finish(ui, tx_description).await?;
     Ok(())
+}
+
+/// Opens an editor with the description template for a prepared commit.
+///
+/// The template can refer to the whole commit, so the builder is first written
+/// as a hidden commit.
+async fn edit_commit_builder_description(
+    ui: &Ui,
+    tx: &WorkspaceCommandTransaction<'_>,
+    commit_builder: &DetachedCommitBuilder,
+    intro: &str,
+) -> Result<String, CommandError> {
+    let text_editor = tx.base_workspace_helper().text_editor()?;
+    let temp_commit = commit_builder.write_hidden().await?;
+    let template = description_template(ui, tx, intro, &temp_commit)?;
+    edit_description(&text_editor, &template)
 }
 
 enum SquashedDescription {
