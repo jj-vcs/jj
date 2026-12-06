@@ -160,17 +160,12 @@ fn append_blank_line(text: &mut String) {
     }
 }
 
-/// Cleanup a description by normalizing line endings, and removing leading and
-/// trailing blank lines.
-fn cleanup_description_lines<I>(lines: I) -> String
-where
-    I: IntoIterator,
-    I::Item: AsRef<str>,
-{
-    let description = lines
-        .into_iter()
+/// Cleanup a description by removing `JJ:` comment lines, normalizing line
+/// endings, and removing leading and trailing blank lines.
+pub fn cleanup_description(text: &str) -> String {
+    let description = text
+        .lines()
         .fold_while(String::new(), |acc, line| {
-            let line = line.as_ref();
             if line.strip_prefix("JJ: ignore-rest").is_some() {
                 FoldWhile::Done(acc)
             } else if line.starts_with("JJ:") {
@@ -201,7 +196,7 @@ pub fn edit_description(editor: &TextEditor, description: &str) -> Result<String
         .edit_str(description, Some(".jjdescription"), line_number)
         .map_err(|err| err.with_name("description"))?;
 
-    Ok(cleanup_description_lines(description.lines()))
+    Ok(cleanup_description(&description))
 }
 
 /// Edits the descriptions of the given commits in a single editor session.
@@ -334,7 +329,7 @@ where
         }
         descriptions.insert(
             commit_id.clone(),
-            cleanup_description_lines(&description_lines),
+            cleanup_description(&description_lines.join("\n")),
         );
     }
 
