@@ -2273,6 +2273,22 @@ where
             Ok(ValueProperty { ty_spec, property })
         },
     );
+    methods.insert(
+        "reverse",
+        |_language, _diagnostics, _build_ctx, item_ty_spec, self_property, function| {
+            function.expect_no_arguments()?;
+            let new_list = TemplateValueList::empty(item_ty_spec.clone());
+            let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
+            let property = cast_list_property(self_property)
+                .map(move |list| {
+                    let mut items = list.into_repr_iter().collect_vec();
+                    items.reverse();
+                    new_list.with_items(items).into_repr()
+                })
+                .into_dyn();
+            Ok(ValueProperty { ty_spec, property })
+        },
+    );
 }
 
 /// Registers list methods for unformattable values.
@@ -2285,17 +2301,6 @@ where
     Vec<O>: TemplateValue,
 {
     let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "reverse",
-        |_language, _diagnostics, _build_ctx, self_property, function| {
-            function.expect_no_arguments()?;
-            let out_property = self_property.map(|mut items| {
-                items.reverse();
-                items
-            });
-            Ok(ValueProperty::new(out_property))
-        },
-    );
     methods.insert(
         "skip",
         |language, diagnostics, build_ctx, self_property, function| {
