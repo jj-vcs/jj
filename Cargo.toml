@@ -33,7 +33,7 @@ categories = ["development-tools"]
 keywords = ["VCS", "DVCS", "SCM", "Git", "Mercurial"]
 
 [workspace.dependencies]
-ansi-to-tui = "8.0.1"
+ansi-to-tui = "9.0.0"
 anstream = "1.0.0"
 assert_cmd = "2.2.2"
 async-trait = "0.1.89"
@@ -82,7 +82,7 @@ insta = { version = "1.47.2", features = ["filters"] }
 interim = { version = "0.2.3", features = ["jiff_1"] }
 itertools = "0.15.0"
 jiff = { version = "1.0.3", features = ["serde"] }
-jsonschema = { version = "0.61.0", default-features = false }
+jsonschema = { version = "0.63.2", default-features = false }
 libc = { version = "0.2.186" }
 maplit = "1.0.2"
 memchr = "2.8.2"
