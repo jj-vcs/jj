@@ -287,7 +287,7 @@ async fn do_init(
                 if let Some(git_head_commit) = git::import_head_commit(tx.repo_mut()).await? {
                     tx.check_out(&git_head_commit)?;
                 }
-                if tx.repo().has_changes() {
+                if tx.repo_mut().has_changes().await? {
                     tx.finish(ui, "import git head").await?;
                 }
             }
@@ -336,7 +336,7 @@ async fn init_git_refs(
     let mut tx = start_repo_transaction(&repo, workspace.workspace_name(), string_args);
     let stats = git::import_refs(tx.repo_mut(), &import_options).await?;
     print_git_import_stats_summary(ui, &stats)?;
-    if !tx.repo().has_changes() {
+    if !tx.repo_mut().has_changes().await? {
         return Ok(repo);
     }
     if colocated {

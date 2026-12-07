@@ -5609,7 +5609,7 @@ fn test_push_bookmarks_success() -> TestResult {
     setup.jj_repo = tx.commit("test").block_on()?;
     let mut tx = setup.jj_repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -5687,7 +5687,7 @@ fn test_push_bookmarks_deletion() -> TestResult {
     setup.jj_repo = tx.commit("test").block_on()?;
     let mut tx = setup.jj_repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -5785,7 +5785,7 @@ fn test_push_bookmarks_mixed_deletion_and_addition() -> TestResult {
     setup.jj_repo = tx.commit("test").block_on()?;
     let mut tx = setup.jj_repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -6236,7 +6236,7 @@ fn test_push_new_tags() -> TestResult {
     let repo = tx.commit("test").block_on()?;
     let mut tx = repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -6324,7 +6324,7 @@ fn test_push_deleted_tags() -> TestResult {
     let repo = tx.commit("test").block_on()?;
     let mut tx = repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -6425,7 +6425,7 @@ fn test_push_moved_tags_without_fetching() -> TestResult {
     let repo = tx.commit("test").block_on()?;
     let mut tx = repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -6519,7 +6519,7 @@ fn test_push_deleted_tags_without_fetching() -> TestResult {
     let repo = tx.commit("test").block_on()?;
     let mut tx = repo.start_transaction();
     git::import_refs(tx.repo_mut(), &import_options).block_on()?;
-    assert!(!tx.repo().has_changes());
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 
@@ -7141,7 +7141,7 @@ fn test_concurrent_read_write_commit() -> TestResult {
                             }
                         })
                         .collect_vec();
-                    if tx.repo().has_changes() {
+                    if tx.repo_mut().has_changes().block_on().unwrap() {
                         tx.commit(format!("reader {i}")).block_on().unwrap();
                     }
                     thread::yield_now();

@@ -42,7 +42,7 @@ pub async fn cmd_git_remote_rename(
     let mut tx = workspace_command.start_transaction();
     git::rename_remote(tx.repo_mut(), &args.old, &args.new)?;
     rename_remote_in_repo_config(ui, command.raw_config(), &args.old, &args.new)?;
-    if tx.repo().has_changes() {
+    if tx.repo_mut().has_changes().await? {
         tx.finish(
             ui,
             format!(

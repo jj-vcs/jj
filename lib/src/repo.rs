@@ -665,11 +665,13 @@ impl MutableRepo {
     }
 
     /// Returns true if any commits, rewrites, or view changes have been
-    /// recorded.
-    pub fn has_changes(&self) -> bool {
-        !(self.commit_predecessors.is_empty()
-            && self.parent_mapping.is_empty()
-            && self.view() == &self.base_repo.view)
+    /// recorded. Head changes are normalized before comparison.
+    pub async fn has_changes(&mut self) -> IndexResult<bool> {
+        if !self.commit_predecessors.is_empty() || !self.parent_mapping.is_empty() {
+            return Ok(true);
+        }
+        self.normalize_heads().await?;
+        Ok(self.view() != &self.base_repo.view)
     }
 
     /// Normalizes the heads and returns the mutable index, the view, and the
