@@ -15,7 +15,6 @@
 //! Bisect a range of commits.
 
 use std::collections::HashSet;
-use std::collections::VecDeque;
 use std::fmt;
 use std::iter;
 use std::pin::pin;
@@ -310,16 +309,24 @@ impl<'repo> Bisector<'repo> {
                 Ok(NextStep::Done(BisectionResult::Indeterminate))
             } else {
                 // were any commits skipped that could also be bad?
-                let mut todo: VecDeque<Commit> = VecDeque::from(bad_commits.clone());
-                let mut possibly_bad: Vec<Commit> = Vec::new();
-                while let Some(commit) = todo.pop_front() {
-                    for parent in commit.parents().await? {
-                        if self.skipped_commits.contains(parent.id()) {
-                            possibly_bad.push(parent.clone());
-                            todo.push_back(parent);
-                        }
-                    }
-                }
+                let possibly_bad: Vec<Commit> = if self.skipped_commits.is_empty() {
+                    Vec::new()
+                } else {
+                    let bad_roots_expr = RevsetExpression::commits(
+                        bad_commits.iter().map(|c| c.id().clone()).collect(),
+                    );
+                    let good_expr =
+                        RevsetExpression::commits(self.good_commits.iter().cloned().collect());
+                    let skipped_expr =
+                        RevsetExpression::commits(self.skipped_commits.iter().cloned().collect());
+                    skipped_expr
+                        .intersection(&good_expr.range(&bad_roots_expr))
+                        .evaluate(self.repo)?
+                        .stream()
+                        .commits(self.repo.store())
+                        .try_collect()
+                        .await?
+                };
                 if possibly_bad.is_empty() {
                     Ok(NextStep::Done(BisectionResult::Found(bad_commits)))
                 } else {
