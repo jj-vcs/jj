@@ -335,7 +335,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
     registry
         .register::<Vec<BString>>("List<ByteString>")
         .conditionable()
-        .formattable()
         .serializable();
     registry
         .register::<String>("String")
@@ -347,7 +346,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
     registry
         .register::<Vec<String>>("List<String>")
         .conditionable()
-        .formattable()
         .serializable();
     registry
         .register::<bool>("Boolean")
