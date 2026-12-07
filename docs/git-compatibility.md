@@ -35,8 +35,13 @@ a comparison with Git, including how workflows are different, see the
   working-copy commit. It's recommended to set up the ignore patterns earlier.
   The `.gitignore` support uses a native implementation, so please report a bug
   if you notice any difference compared to `git`.
-* **.gitattributes: No.** There's [#53](https://github.com/jj-vcs/jj/issues/53)
-  about adding support for at least the `eol` attribute.
+* **.gitattributes: Partial.** In Git-backed repositories, `jj` can skip files
+  during snapshot based on their `.gitattributes` `filter` attribute, using the
+  `git.ignore-filters` setting (which defaults to `["lfs"]`). This only affects
+  snapshots, and checkout still writes files from the tree. Other attributes
+  such as `eol`, `text`, `diff`, and `merge` are not supported. There's
+  [#53](https://github.com/jj-vcs/jj/issues/53) about adding support for at
+  least the `eol` attribute.
 * **Hooks: No.** There's [#405](https://github.com/jj-vcs/jj/issues/405)
   specifically for providing the checks from <https://pre-commit.com>.
 * **Merge commits: Yes.** Octopus merges (i.e. with more than 2 parents) are
@@ -69,7 +74,16 @@ a comparison with Git, including how workflows are different, see the
 * **Signed commits: Yes.**
   You can sign commits automatically [by configuration](config.md#commit-signing),
   or use the `jj sign` command.
-* **Git LFS: No.** ([#80](https://github.com/jj-vcs/jj/issues/80))
+* **Git LFS: Partial.** In Git-backed repositories, `jj` skips files with
+  `filter=lfs` during snapshot by default (see `git.ignore-filters`). `jj` does
+  not fetch, clean, smudge, or hydrate LFS contents. Use Git LFS commands such
+  as `git lfs pull` or `git lfs checkout` for those steps. If a commit already
+  recorded hydrated LFS contents, use `jj restore <path>` followed by
+  `git lfs checkout <path>` to restore the pointer
+  ([#80](https://github.com/jj-vcs/jj/issues/80)). Note that `git` commands
+  will not work in workspaces created by `jj workspace` as they do not have a
+  `.git` directory (see also:
+  [#4436](https://github.com/jj-vcs/jj/issues/4436)).
 
 ## Creating an empty repo
 
