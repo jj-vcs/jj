@@ -2289,6 +2289,38 @@ where
             Ok(ValueProperty { ty_spec, property })
         },
     );
+    methods.insert(
+        "skip",
+        |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
+            let [count_node] = function.expect_exact_arguments()?;
+            let count = expect_usize_expression(language, diagnostics, build_ctx, count_node)?;
+            let new_list = TemplateValueList::empty(item_ty_spec.clone());
+            let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
+            let property = (cast_list_property(self_property), count)
+                .map(move |(list, count)| {
+                    let items = list.into_repr_iter().skip(count).collect();
+                    new_list.with_items(items).into_repr()
+                })
+                .into_dyn();
+            Ok(ValueProperty { ty_spec, property })
+        },
+    );
+    methods.insert(
+        "take",
+        |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
+            let [count_node] = function.expect_exact_arguments()?;
+            let count = expect_usize_expression(language, diagnostics, build_ctx, count_node)?;
+            let new_list = TemplateValueList::empty(item_ty_spec.clone());
+            let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
+            let property = (cast_list_property(self_property), count)
+                .map(move |(list, count)| {
+                    let items = list.into_repr_iter().take(count).collect();
+                    new_list.with_items(items).into_repr()
+                })
+                .into_dyn();
+            Ok(ValueProperty { ty_spec, property })
+        },
+    );
 }
 
 /// Registers list methods for unformattable values.
@@ -2300,27 +2332,7 @@ where
     O::Optional: TemplateValue,
     Vec<O>: TemplateValue,
 {
-    let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "skip",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let [count_node] = function.expect_exact_arguments()?;
-            let count = expect_usize_expression(language, diagnostics, build_ctx, count_node)?;
-            let out_property = (self_property, count)
-                .map(|(items, count)| items.into_iter().skip(count).collect_vec());
-            Ok(ValueProperty::new(out_property))
-        },
-    );
-    methods.insert(
-        "take",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let [count_node] = function.expect_exact_arguments()?;
-            let count = expect_usize_expression(language, diagnostics, build_ctx, count_node)?;
-            let out_property = (self_property, count)
-                .map(|(items, count)| items.into_iter().take(count).collect_vec());
-            Ok(ValueProperty::new(out_property))
-        },
-    );
+    let _methods = table.register_methods::<Vec<O>>();
 }
 
 /// Builds expression that extracts list property and filters its items.
