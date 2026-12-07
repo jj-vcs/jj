@@ -2182,6 +2182,19 @@ fn register_list_methods<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
 where
     L: TemplateLanguage<'a> + ?Sized,
 {
+    fn expect_concrete_type<'a>(
+        ty_spec: &'a TemplateValueTypeSpec,
+        span: pest::Span<'_>,
+    ) -> Result<&'a TemplateValueType, TemplateParseError> {
+        match ty_spec {
+            TemplateValueTypeSpec::Type(ty) => Ok(ty),
+            TemplateValueTypeSpec::Any(_) => Err(TemplateParseError::expression(
+                "Expected List of concrete type",
+                span,
+            )),
+        }
+    }
+
     let methods = &mut table.list_methods;
     methods.insert(
         "len",
@@ -2216,6 +2229,50 @@ where
     methods.insert("map", build_list_map_operation);
     methods.insert("any", build_list_any_operation);
     methods.insert("all", build_list_all_operation);
+    methods.insert(
+        "first",
+        |_language, _diagnostics, _build_ctx, item_ty_spec, self_property, function| {
+            function.expect_no_arguments()?;
+            let item_ty = expect_concrete_type(item_ty_spec, function.name_span)?;
+            let default = TemplateValueRepr::default_for(item_ty);
+            let ty_spec = TemplateValueTypeSpec::Type(default.actual_value_type());
+            let property = cast_list_property(self_property)
+                .map(move |list| list.get_repr(0).unwrap_or_else(|| default.clone()))
+                .into_dyn();
+            Ok(ValueProperty { ty_spec, property })
+        },
+    );
+    methods.insert(
+        "last",
+        |_language, _diagnostics, _build_ctx, item_ty_spec, self_property, function| {
+            function.expect_no_arguments()?;
+            let item_ty = expect_concrete_type(item_ty_spec, function.name_span)?;
+            let default = TemplateValueRepr::default_for(item_ty);
+            let ty_spec = TemplateValueTypeSpec::Type(default.actual_value_type());
+            let property = cast_list_property(self_property)
+                .map(move |list| {
+                    usize::checked_sub(list.len(), 1)
+                        .and_then(|i| list.get_repr(i))
+                        .unwrap_or_else(|| default.clone())
+                })
+                .into_dyn();
+            Ok(ValueProperty { ty_spec, property })
+        },
+    );
+    methods.insert(
+        "get",
+        |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
+            let [index_node] = function.expect_exact_arguments()?;
+            let index = expect_usize_expression(language, diagnostics, build_ctx, index_node)?;
+            let item_ty = expect_concrete_type(item_ty_spec, function.name_span)?;
+            let default = TemplateValueRepr::default_for(item_ty);
+            let ty_spec = TemplateValueTypeSpec::Type(default.actual_value_type());
+            let property = (cast_list_property(self_property), index)
+                .map(move |(list, index)| list.get_repr(index).unwrap_or_else(|| default.clone()))
+                .into_dyn();
+            Ok(ValueProperty { ty_spec, property })
+        },
+    );
 }
 
 /// Registers list methods for unformattable values.
@@ -2228,33 +2285,6 @@ where
     Vec<O>: TemplateValue,
 {
     let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "first",
-        |_language, _diagnostics, _build_ctx, self_property, function| {
-            function.expect_no_arguments()?;
-            let out_property = self_property.map(|items| O::from_option(items.into_iter().next()));
-            Ok(ValueProperty::new(out_property))
-        },
-    );
-    methods.insert(
-        "last",
-        |_language, _diagnostics, _build_ctx, self_property, function| {
-            function.expect_no_arguments()?;
-            let out_property = self_property.map(|mut items| O::from_option(items.pop()));
-            Ok(ValueProperty::new(out_property))
-        },
-    );
-    methods.insert(
-        "get",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let [index_node] = function.expect_exact_arguments()?;
-            let index = expect_usize_expression(language, diagnostics, build_ctx, index_node)?;
-            let out_property = (self_property, index).map(|(mut items, index)| {
-                O::from_option((index < items.len()).then(|| items.remove(index)))
-            });
-            Ok(ValueProperty::new(out_property))
-        },
-    );
     methods.insert(
         "reverse",
         |_language, _diagnostics, _build_ctx, self_property, function| {
@@ -4577,6 +4607,18 @@ mod tests {
         // List.first()
         insta::assert_snapshot!(env.render_ok(r#""a\nb\nc".lines().first()"#), @"a");
         insta::assert_snapshot!(env.render_ok(r#""".lines().first()"#), @"");
+        insta::assert_snapshot!(env.render_ok("json('a'.lines().map(|s| s.len()).first())"), @"1");
+        insta::assert_snapshot!(env.render_ok("json(''.lines().map(|s| s.len()).first())"), @"null");
+        insta::assert_snapshot!(env.render_ok("'a'.lines().map(|s| label('x', s)).first()"), @"a");
+        insta::assert_snapshot!(env.render_ok("''.lines().map(|s| label('x', s)).first()"), @"");
+        insta::assert_snapshot!(env.parse_err("''.lines().map(|s| if(s, s.len(), s)).first()"), @"
+         --> 1:39
+          |
+        1 | ''.lines().map(|s| if(s, s.len(), s)).first()
+          |                                       ^---^
+          |
+          = Expected List of concrete type
+        ");
 
         // List.last()
         insta::assert_snapshot!(env.render_ok(r#""a\nb\nc".lines().last()"#), @"c");
@@ -6377,6 +6419,7 @@ mod tests {
         let mut env = TestTemplateEnv::new();
         env.add_literal("size_hint", (5, None));
         env.add_literal("size_hint_2", (10, None));
+        env.add_literal("timestamps", vec![new_timestamp(0, 0), new_timestamp(1, 0)]);
         env.add_literal("words", vec!["foo".to_owned(), "bar".to_owned()]);
         env.add_color("red", crossterm::style::Color::Red);
 
@@ -6387,6 +6430,27 @@ mod tests {
             env.render_labels(r#"if(false, label("red", "a"), "b")"#), @"b");
         insta::assert_snapshot!(env.render_ok(r#"json(if(true, size_hint, size_hint_2))"#), @"[5,null]");
         insta::assert_snapshot!(env.render_ok(r#"json(if(false, size_hint, size_hint_2))"#), @"[10,null]");
+
+        // Dynamically extracted Option<T> supports T's operations.
+        insta::assert_snapshot!(env.render_ok("if(timestamps.first(), true, false)"), @"true");
+        // TODO: Generic formatting for Option<T>
+        insta::assert_snapshot!(env.parse_err("timestamps.first()"), @"
+         --> 1:1
+          |
+        1 | timestamps.first()
+          | ^----------------^
+          |
+          = Expected expression of type `Template`, but actual type is `Option<Timestamp>`
+        ");
+        // TODO: Generic serialization for Option<T>
+        insta::assert_snapshot!(env.parse_err("json(timestamps.first())"), @"
+         --> 1:6
+          |
+        1 | json(timestamps.first())
+          |      ^----------------^
+          |
+          = Expected expression of type `Serialize`, but actual type is `Option<Timestamp>`
+        ");
 
         // If one of the cases does not support Template/Serialize, fail even if
         // that case isn't selected.

@@ -278,6 +278,7 @@ pub trait OpaqueTemplateValueList: Any {
     fn item_ty_spec(&self) -> Rc<TemplateValueTypeSpec>;
     fn is_empty(&self) -> bool;
     fn len(&self) -> usize;
+    fn get_repr(&self, index: usize) -> Option<TemplateValueRepr>;
     fn into_repr_iter(self: Rc<Self>) -> Box<dyn Iterator<Item = TemplateValueRepr>>;
 }
 
@@ -349,6 +350,10 @@ impl OpaqueTemplateValueList for TemplateValueList {
 
     fn len(&self) -> usize {
         self.items.len()
+    }
+
+    fn get_repr(&self, index: usize) -> Option<TemplateValueRepr> {
+        self.items.get(index).cloned()
     }
 
     fn into_repr_iter(self: Rc<Self>) -> Box<dyn Iterator<Item = TemplateValueRepr>> {
@@ -531,6 +536,10 @@ impl<T: TemplateValue + Clone> OpaqueTemplateValueList for Vec<T> {
 
     fn len(&self) -> usize {
         Self::len(self)
+    }
+
+    fn get_repr(&self, index: usize) -> Option<TemplateValueRepr> {
+        self.get(index).cloned().map(T::into_repr)
     }
 
     fn into_repr_iter(self: Rc<Self>) -> Box<dyn Iterator<Item = TemplateValueRepr>> {
