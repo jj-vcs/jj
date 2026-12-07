@@ -491,7 +491,7 @@ type BuildListMethodFn<'a, L> = fn(
     &L,
     &mut TemplateDiagnostics,
     &BuildContext<'a, '_>,
-    &TemplateValueTypeSpec,
+    &Rc<TemplateValueTypeSpec>,
     BoxedTemplateProperty<'a, TemplateValueRepr>,
     &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>>;
@@ -2212,6 +2212,7 @@ where
             Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
+    methods.insert("filter", build_list_filter_operation);
 }
 
 /// Registers list methods for unformattable values.
@@ -2224,14 +2225,6 @@ where
     Vec<O>: TemplateValue,
 {
     let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "filter",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let out_property: BoxedTemplateProperty<'a, Vec<O>> =
-                build_filter_operation(language, diagnostics, build_ctx, self_property, function)?;
-            Ok(ValueProperty::new(out_property))
-        },
-    );
     methods.insert(
         "map",
         |language, diagnostics, build_ctx, self_property, function| {
@@ -2314,21 +2307,15 @@ where
     );
 }
 
-/// Builds expression that extracts iterable property and filters its items.
-fn build_filter_operation<'a, L, O, P, B>(
+/// Builds expression that extracts list property and filters its items.
+fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
-    self_property: P,
+    item_ty_spec: &Rc<TemplateValueTypeSpec>,
+    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, B>>
-where
-    L: TemplateLanguage<'a> + ?Sized,
-    O: TemplateValue + Clone,
-    P: TemplateProperty + 'a,
-    P::Output: IntoIterator<Item = O>,
-    B: FromIterator<O>,
-{
+) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
     let item_predicate =
@@ -2337,25 +2324,30 @@ where
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
+                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
                 |build_ctx, body| {
                     expect_condition_expression(language, diagnostics, build_ctx, body)
                 },
             )
         })?;
-    let out_property = self_property.and_then(move |items| {
-        items
-            .into_iter()
-            .filter_map(|item| {
-                // Evaluate predicate with the current item
-                item_placeholder.set(item);
-                let result = item_predicate.extract();
-                let item = item_placeholder.take().unwrap();
-                result.map(|pred| pred.then_some(item)).transpose()
-            })
-            .collect()
-    });
-    Ok(out_property.into_dyn())
+    let new_list = TemplateValueList::empty(item_ty_spec.clone());
+    let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
+    let property = cast_list_property(self_property)
+        .and_then(move |list| {
+            let items = list
+                .into_repr_iter()
+                .filter_map(|item| {
+                    // Evaluate predicate with the current item
+                    item_placeholder.set(item);
+                    let result = item_predicate.extract();
+                    let item = item_placeholder.take().unwrap();
+                    result.map(|pred| pred.then_some(item)).transpose()
+                })
+                .try_collect()?;
+            Ok(new_list.with_items(items).into_repr())
+        })
+        .into_dyn();
+    Ok(ValueProperty { ty_spec, property })
 }
 
 /// Builds expression that extracts iterable property and applies template to
@@ -2499,6 +2491,16 @@ fn build_lambda_expression<'a, 'i, T>(
         self_variable: build_ctx.self_variable,
     };
     build_body(&inner_build_ctx, &lambda.body)
+}
+
+fn placeholder_expression<'a>(
+    ty_spec: &TemplateValueTypeSpec,
+    placeholder: &PropertyPlaceholder<TemplateValueRepr>,
+) -> Expression<'a> {
+    Expression::unlabeled(ValueProperty {
+        ty_spec: ty_spec.clone(),
+        property: placeholder.clone().into_dyn(),
+    })
 }
 
 fn register_functions<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
