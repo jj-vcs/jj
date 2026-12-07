@@ -2213,6 +2213,7 @@ where
         },
     );
     methods.insert("filter", build_list_filter_operation);
+    methods.insert("map", build_list_map_operation);
 }
 
 /// Registers list methods for unformattable values.
@@ -2225,12 +2226,6 @@ where
     Vec<O>: TemplateValue,
 {
     let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "map",
-        |language, diagnostics, build_ctx, self_property, function| {
-            build_map_operation(language, diagnostics, build_ctx, self_property, function)
-        },
-    );
     methods.insert(
         "any",
         |language, diagnostics, build_ctx, self_property, function| {
@@ -2350,21 +2345,16 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     Ok(ValueProperty { ty_spec, property })
 }
 
-/// Builds expression that extracts iterable property and applies template to
-/// each item.
-fn build_map_operation<'a, L, O, P>(
+/// Builds expression that extracts list property and applies expression to each
+/// item.
+fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
-    self_property: P,
+    item_ty_spec: &Rc<TemplateValueTypeSpec>,
+    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
-) -> TemplateParseResult<ValueProperty<'a>>
-where
-    L: TemplateLanguage<'a> + ?Sized,
-    O: TemplateValue + Clone,
-    P: TemplateProperty + 'a,
-    P::Output: IntoIterator<Item = O>,
-{
+) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
     let mapped_value =
@@ -2373,20 +2363,20 @@ where
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
+                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
                 |build_ctx, body| expect_value_expression(language, diagnostics, build_ctx, body),
             )
         })?;
-    let list = TemplateValueList::empty(mapped_value.ty_spec.into());
-    let ty_spec = TemplateValueTypeSpec::Type(list.value_type());
+    let new_list = TemplateValueList::empty(mapped_value.ty_spec.into());
+    let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
     let mapped = mapped_value.property;
-    let property = self_property
-        .and_then(move |values| {
-            let items = values
-                .into_iter()
+    let property = cast_list_property(self_property)
+        .and_then(move |list| {
+            let items = list
+                .into_repr_iter()
                 .map(|v| item_placeholder.with_value(v, || mapped.extract()))
                 .try_collect()?;
-            Ok(list.with_items(items).into_repr())
+            Ok(new_list.with_items(items).into_repr())
         })
         .into_dyn();
     Ok(ValueProperty { ty_spec, property })
