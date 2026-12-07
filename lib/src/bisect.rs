@@ -310,16 +310,29 @@ impl<'repo> Bisector<'repo> {
                 Ok(NextStep::Done(BisectionResult::Indeterminate))
             } else {
                 // were any commits skipped that could also be bad?
-                let mut todo: VecDeque<Commit> = VecDeque::from(bad_commits.clone());
                 let mut possibly_bad: Vec<Commit> = Vec::new();
-                let mut visited: HashSet<CommitId> = HashSet::new();
-                while let Some(commit) = todo.pop_front() {
-                    for parent in commit.parents().await? {
-                        if self.skipped_commits.contains(parent.id())
-                            && visited.insert(parent.id().clone())
-                        {
-                            possibly_bad.push(parent.clone());
-                            todo.push_back(parent);
+                if !self.skipped_commits.is_empty() {
+                    let good_expr =
+                        RevsetExpression::commits(self.good_commits.iter().cloned().collect());
+                    let skipped_expr =
+                        RevsetExpression::commits(self.skipped_commits.iter().cloned().collect());
+                    // Ancestors of good commits are assumed good, so exclude them.
+                    let eligible_skipped: HashSet<CommitId> = skipped_expr
+                        .minus(&good_expr.ancestors())
+                        .evaluate(self.repo)?
+                        .stream()
+                        .try_collect()
+                        .await?;
+                    let mut todo: VecDeque<Commit> = VecDeque::from(bad_commits.clone());
+                    let mut visited: HashSet<CommitId> = HashSet::new();
+                    while let Some(commit) = todo.pop_front() {
+                        for parent in commit.parents().await? {
+                            if eligible_skipped.contains(parent.id())
+                                && visited.insert(parent.id().clone())
+                            {
+                                possibly_bad.push(parent.clone());
+                                todo.push_back(parent);
+                            }
                         }
                     }
                 }
