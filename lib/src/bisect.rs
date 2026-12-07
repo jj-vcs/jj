@@ -312,9 +312,12 @@ impl<'repo> Bisector<'repo> {
                 // were any commits skipped that could also be bad?
                 let mut todo: VecDeque<Commit> = VecDeque::from(bad_commits.clone());
                 let mut possibly_bad: Vec<Commit> = Vec::new();
+                let mut visited: HashSet<CommitId> = HashSet::new();
                 while let Some(commit) = todo.pop_front() {
                     for parent in commit.parents().await? {
-                        if self.skipped_commits.contains(parent.id()) {
+                        if self.skipped_commits.contains(parent.id())
+                            && visited.insert(parent.id().clone())
+                        {
                             possibly_bad.push(parent.clone());
                             todo.push_back(parent);
                         }
