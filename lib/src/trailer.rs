@@ -140,6 +140,11 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
             non_trailer_line = Some(line.to_owned());
         }
     }
+    // indented lines above the first trailer don't belong to any trailer, so
+    // the paragraph isn't a valid trailer block
+    if let Some(line) = multiline_value.last() {
+        non_trailer_line.get_or_insert_with(|| (*line).to_owned());
+    }
     // reverse the insert order, since we parsed the trailer in reverse
     trailers.reverse();
     (trailers, found_blank, found_git_trailer, non_trailer_line)
@@ -385,6 +390,26 @@ mod tests {
         let description = "subject\n\nfoo: a\n  \n  b";
         let trailers = parse_description_trailers(description);
         assert_eq!(trailers.len(), 0);
+    }
+
+    #[test]
+    fn test_indented_line_above_trailer() {
+        // an indented line above the trailer doesn't continue it, so the
+        // paragraph isn't a trailer block
+        let description = "subject\n\n  foo\nbar: baz\n";
+        let trailers = parse_description_trailers(description);
+        assert_eq!(trailers.len(), 0);
+
+        let res = parse_trailers("  foo\nbar: baz\n");
+        assert_matches!(res, Err(TrailerParseError::NonTrailerLine { line: _ }));
+
+        // the trailers are still found when a git trailer is present, like
+        // git interpret-trailers
+        let description = "subject\n\n  foo\nSigned-off-by: A <a@b>\nbar: baz\n";
+        let trailers = parse_description_trailers(description);
+        assert_eq!(trailers.len(), 2);
+        assert_eq!(trailers[0].key, "Signed-off-by");
+        assert_eq!(trailers[1].key, "bar");
     }
 
     #[test]
