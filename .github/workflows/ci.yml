@@ -82,7 +82,7 @@ jobs:
         toolchain: 1.97.1
         # comma-separated list of extra targets to install
         targets: ${{ matrix.extra_targets }}
-    - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c
+    - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
       with:
         tool: nextest
     - name: Install mold
@@ -178,7 +178,7 @@ jobs:
         with:
           persist-credentials: false
       # Keep the version in sync with mise and the Nix development shell.
-      - uses: rvben/rumdl@ba563d6780c6119bd526c869a730b492c1ad54e5 # v0.3.5
+      - uses: rvben/rumdl@77222b8817202baa27de547c45cc8bc4b3dd0518 # v0.3.10
         with:
           version: "0.2.78"
           config: .config/rumdl.toml
@@ -218,7 +218,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd
+    - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
       with:
         command: check ${{ matrix.checks }}
 
