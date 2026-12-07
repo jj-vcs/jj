@@ -39,7 +39,7 @@ pub async fn cmd_git_remote_remove(
     let mut tx = workspace_command.start_transaction();
     git::remove_remote(tx.repo_mut(), &args.remote)?;
     remove_remote_from_repo_config(ui, command.raw_config(), &args.remote)?;
-    if tx.repo().has_changes() {
+    if tx.repo_mut().has_changes().await? {
         tx.finish(ui, format!("remove git remote {}", args.remote.as_symbol()))
             .await?;
     } else {

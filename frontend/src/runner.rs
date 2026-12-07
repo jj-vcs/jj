@@ -24,6 +24,7 @@ use jj_lib::backend::CommitId;
 use jj_lib::commit::Commit;
 use jj_lib::gitignore::GitIgnoreFile;
 use jj_lib::id_prefix::IdPrefixContext;
+use jj_lib::index::IndexError;
 use jj_lib::lock::FileLock;
 use jj_lib::lock::FileLockError;
 use jj_lib::matchers::Matcher;
@@ -326,6 +327,9 @@ pub enum RunnerError {
     /// Error from the commit backend.
     #[error(transparent)]
     Backend(#[from] BackendError),
+    /// Error from the index backend.
+    #[error(transparent)]
+    Index(#[from] IndexError),
     /// Error from the operation store.
     #[error(transparent)]
     OpStore(#[from] OpStoreError),

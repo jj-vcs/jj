@@ -498,8 +498,8 @@ fn test_remove_head() -> TestResult {
 }
 
 #[test]
-fn test_has_changed() -> TestResult {
-    // Test that MutableRepo::has_changed() reports changes iff the view has changed
+fn test_has_changes() -> TestResult {
+    // Test that MutableRepo::has_changes() reports changes iff the view has changed
     // (e.g. not after setting a bookmark to point to where it was already
     // pointing).
     let test_repo = TestRepo::init();
@@ -535,39 +535,58 @@ fn test_has_changed() -> TestResult {
         remote_symbol("main", "origin"),
         normal_remote_ref(commit1.id()),
     );
-    assert!(!mut_repo.has_changes());
+    assert!(!mut_repo.has_changes().block_on()?);
 
     mut_repo.remove_head(commit2.id());
     mut_repo.set_local_bookmark_target("stable".as_ref(), RefTarget::absent());
     mut_repo.set_remote_bookmark(remote_symbol("stable", "origin"), RemoteRef::absent());
-    assert!(!mut_repo.has_changes());
+    assert!(!mut_repo.has_changes().block_on()?);
 
     mut_repo.add_head(&commit2).block_on()?;
-    assert!(mut_repo.has_changes());
+    assert!(mut_repo.has_changes().block_on()?);
     mut_repo.remove_head(commit2.id());
-    assert!(!mut_repo.has_changes());
+    assert!(!mut_repo.has_changes().block_on()?);
 
     mut_repo.set_wc_commit(ws_name.clone(), commit2.id().clone())?;
-    assert!(mut_repo.has_changes());
+    assert!(mut_repo.has_changes().block_on()?);
     mut_repo.set_wc_commit(ws_name, commit1.id().clone())?;
-    assert!(!mut_repo.has_changes());
+    assert!(!mut_repo.has_changes().block_on()?);
 
     mut_repo.set_local_bookmark_target("main".as_ref(), RefTarget::normal(commit2.id().clone()));
-    assert!(mut_repo.has_changes());
+    assert!(mut_repo.has_changes().block_on()?);
     mut_repo.set_local_bookmark_target("main".as_ref(), RefTarget::normal(commit1.id().clone()));
     mut_repo.remove_head(commit2.id());
-    assert!(!mut_repo.has_changes());
+    assert!(!mut_repo.has_changes().block_on()?);
 
     mut_repo.set_remote_bookmark(
         remote_symbol("main", "origin"),
         normal_remote_ref(commit2.id()),
     );
-    assert!(mut_repo.has_changes());
+    assert!(mut_repo.has_changes().block_on()?);
     mut_repo.set_remote_bookmark(
         remote_symbol("main", "origin"),
         normal_remote_ref(commit1.id()),
     );
-    assert!(!mut_repo.has_changes());
+    assert!(!mut_repo.has_changes().block_on()?);
+    Ok(())
+}
+
+#[test]
+fn test_has_changes_with_redundant_head() -> TestResult {
+    let test_repo = TestRepo::init();
+    let mut tx = test_repo.repo.start_transaction();
+    let parent = write_random_commit(tx.repo_mut());
+    let child = write_random_commit_with_parents(tx.repo_mut(), &[&parent]);
+    let repo = tx.commit("test").block_on()?;
+    assert_eq!(*repo.view().heads(), hashset! {child.id().clone()});
+
+    let mut tx = repo.start_transaction();
+    tx.repo_mut().add_head(&parent).block_on()?;
+    assert_eq!(
+        *tx.repo().view().heads(),
+        hashset! {parent.id().clone(), child.id().clone()}
+    );
+    assert!(!tx.repo_mut().has_changes().block_on()?);
     Ok(())
 }
 

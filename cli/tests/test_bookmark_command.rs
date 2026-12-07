@@ -309,6 +309,15 @@ fn test_bookmark_move() {
     [EOF]
     ");
 
+    // Setting to the same non-head revision should be noop
+    let output = work_dir.run_jj(["bookmark", "set", "-r@-", "foo"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Warning: Target revision is empty.
+    Nothing changed.
+    [EOF]
+    ");
+
     let output = work_dir.run_jj(["bookmark", "move", "foo"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
@@ -332,7 +341,7 @@ fn test_bookmark_move() {
     work_dir.run_jj(["bookmark", "delete", "foo"]).success();
     insta::assert_snapshot!(get_bookmark_output(&work_dir), @"
     foo (deleted)
-      @origin: qpvuntsm 5f3ceb1e (empty) commit
+      @origin: qpvuntsm 7483b289 (empty) commit
     [EOF]
     ");
 
@@ -351,12 +360,12 @@ fn test_bookmark_move() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Target revision is empty.
-    Moved 1 bookmarks to mzvwutvl 91b59745 foo* | (empty) (no description set)
+    Moved 1 bookmarks to mzvwutvl 392d5106 foo* | (empty) (no description set)
     [EOF]
     ");
     insta::assert_snapshot!(get_bookmark_output(&work_dir), @"
-    foo: mzvwutvl 91b59745 (empty) (no description set)
-      @origin (behind by 1 commits): qpvuntsm 5f3ceb1e (empty) commit
+    foo: mzvwutvl 392d5106 (empty) (no description set)
+      @origin (behind by 1 commits): qpvuntsm 7483b289 (empty) commit
     [EOF]
     ");
 
@@ -367,12 +376,12 @@ fn test_bookmark_move() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Warning: Target revision is empty.
-    Created 1 bookmarks pointing to mzvwutvl 91b59745 foo | (empty) (no description set)
+    Created 1 bookmarks pointing to mzvwutvl 392d5106 foo | (empty) (no description set)
     [EOF]
     ");
     insta::assert_snapshot!(get_bookmark_output(&work_dir), @"
-    foo: mzvwutvl 91b59745 (empty) (no description set)
-    foo@origin: qpvuntsm 5f3ceb1e (empty) commit
+    foo: mzvwutvl 392d5106 (empty) (no description set)
+    foo@origin: qpvuntsm 7483b289 (empty) commit
     [EOF]
     ");
 }

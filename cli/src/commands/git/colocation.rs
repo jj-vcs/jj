@@ -351,7 +351,7 @@ async fn set_git_head_to_wc_parent(
         (None, wc_commit),
     )
     .await?;
-    if tx.repo().has_changes() {
+    if tx.repo_mut().has_changes().await? {
         tx.finish(ui, "set git head to working copy parent").await?;
     }
     Ok(())
@@ -366,7 +366,7 @@ async fn remove_git_head(
     let mut tx = workspace_command.start_transaction();
     tx.repo_mut()
         .set_git_head_target(&workspace_name, RefTarget::absent());
-    if tx.repo().has_changes() {
+    if tx.repo_mut().has_changes().await? {
         tx.finish(ui, "remove git head reference").await?;
     }
     Ok(())

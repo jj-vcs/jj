@@ -741,7 +741,7 @@ impl CommandHelper {
                                 git_import_export_lock,
                             )
                             .await?;
-                            if tx.repo().has_changes() {
+                            if tx.repo_mut().has_changes().await? {
                                 let repo = workspace_command
                                     .runner
                                     .options
@@ -1539,7 +1539,7 @@ impl WorkspaceOperationRunner {
         mut tx: Transaction,
         description: impl Into<String>,
     ) -> Result<(), RunnerError> {
-        if !tx.repo().has_changes() {
+        if !tx.repo_mut().has_changes().await? {
             event_handler
                 .event(RunnerEvent::NothingChanged)
                 .await
@@ -1643,7 +1643,7 @@ impl WorkspaceOperationRunner {
         let workspace_root = self.workspace_root().to_owned();
         let mut tx = self.start_transaction();
         jj_lib::git::import_head(tx.repo_mut(), &workspace_name, &workspace_root).await?;
-        if !tx.repo().has_changes() {
+        if !tx.repo_mut().has_changes().await? {
             return Ok(());
         }
 
@@ -1733,7 +1733,7 @@ impl WorkspaceOperationRunner {
             .await
             .map_err(RunnerError::EventHandling)?;
 
-        if !tx.repo().has_changes() {
+        if !tx.repo_mut().has_changes().await? {
             if self.may_update_working_copy {
                 let maybe_wc_commit = tx
                     .repo()
@@ -1757,7 +1757,7 @@ impl WorkspaceOperationRunner {
                     .event(RunnerEvent::GitRefsExported(stats))
                     .await
                     .map_err(RunnerError::EventHandling)?;
-                if tx.repo().has_changes() {
+                if tx.repo_mut().has_changes().await? {
                     let new_repo = tx.commit("export git refs").await?;
                     self.user_repo =
                         ReadonlyUserRepo::new(new_repo, self.env.new_id_prefix_context());
