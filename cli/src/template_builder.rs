@@ -2214,6 +2214,8 @@ where
     );
     methods.insert("filter", build_list_filter_operation);
     methods.insert("map", build_list_map_operation);
+    methods.insert("any", build_list_any_operation);
+    methods.insert("all", build_list_all_operation);
 }
 
 /// Registers list methods for unformattable values.
@@ -2226,22 +2228,6 @@ where
     Vec<O>: TemplateValue,
 {
     let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "any",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let out_property =
-                build_any_operation(language, diagnostics, build_ctx, self_property, function)?;
-            Ok(out_property.into_dyn_wrapped())
-        },
-    );
-    methods.insert(
-        "all",
-        |language, diagnostics, build_ctx, self_property, function| {
-            let out_property =
-                build_all_operation(language, diagnostics, build_ctx, self_property, function)?;
-            Ok(out_property.into_dyn_wrapped())
-        },
-    );
     methods.insert(
         "first",
         |_language, _diagnostics, _build_ctx, self_property, function| {
@@ -2384,19 +2370,14 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 
 /// Builds expression that checks if any item in the list satisfies the
 /// predicate.
-fn build_any_operation<'a, L, O, P>(
+fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
-    self_property: P,
+    item_ty_spec: &Rc<TemplateValueTypeSpec>,
+    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, bool>>
-where
-    L: TemplateLanguage<'a> + ?Sized,
-    O: TemplateValue + Clone,
-    P: TemplateProperty + 'a,
-    P::Output: IntoIterator<Item = O>,
-{
+) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
     let item_predicate =
@@ -2405,37 +2386,31 @@ where
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
+                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
                 |build_ctx, body| {
                     expect_condition_expression(language, diagnostics, build_ctx, body)
                 },
             )
         })?;
 
-    let out_property = self_property.and_then(move |items| {
-        items
-            .into_iter()
+    let out_property = cast_list_property(self_property).and_then(move |list| {
+        list.into_repr_iter()
             .map(|item| item_placeholder.with_value(item, || item_predicate.extract()))
             .process_results(|mut predicates| predicates.any(|p| p))
     });
-    Ok(out_property.into_dyn())
+    Ok(out_property.into_dyn_wrapped())
 }
 
 /// Builds expression that checks if all items in the list satisfy the
 /// predicate.
-fn build_all_operation<'a, L, O, P>(
+fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
-    self_property: P,
+    item_ty_spec: &Rc<TemplateValueTypeSpec>,
+    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, bool>>
-where
-    L: TemplateLanguage<'a> + ?Sized,
-    O: TemplateValue + Clone,
-    P: TemplateProperty + 'a,
-    P::Output: IntoIterator<Item = O>,
-{
+) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
     let item_placeholder = PropertyPlaceholder::new();
     let item_predicate =
@@ -2444,20 +2419,19 @@ where
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| Expression::unlabeled(item_placeholder.clone().into_dyn_wrapped())],
+                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
                 |build_ctx, body| {
                     expect_condition_expression(language, diagnostics, build_ctx, body)
                 },
             )
         })?;
 
-    let out_property = self_property.and_then(move |items| {
-        items
-            .into_iter()
+    let out_property = cast_list_property(self_property).and_then(move |list| {
+        list.into_repr_iter()
             .map(|item| item_placeholder.with_value(item, || item_predicate.extract()))
             .process_results(|mut predicates| predicates.all(|p| p))
     });
-    Ok(out_property.into_dyn())
+    Ok(out_property.into_dyn_wrapped())
 }
 
 /// Builds lambda expression to be evaluated with the provided arguments.
