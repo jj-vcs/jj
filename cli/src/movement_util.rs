@@ -125,6 +125,7 @@ impl Direction {
     ) -> Result<Arc<ResolvedRevsetExpression>, CommandError> {
         let nth = match (self, args.should_edit) {
             (Self::Next, true) => start_revset.descendants_at(args.offset),
+            (Self::Next, false) if args.offset == 0 => start_revset.clone(),
             (Self::Next, false) => start_revset
                 .children()
                 .minus(working_revset)

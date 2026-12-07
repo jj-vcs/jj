@@ -1353,6 +1353,57 @@ fn test_next_when_wc_has_descendants() {
     ");
 }
 
+#[test]
+fn test_next_zero() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.run_jj(["commit", "-m", "first"]).success();
+    work_dir.run_jj(["commit", "-m", "second"]).success();
+    work_dir.run_jj(["new", "@--"]).success();
+
+    insta::assert_snapshot!(get_log_output(&work_dir), @"
+    @  zsuskulnrvyr
+    │ ○  rlvkpnrzqnoo second
+    ├─╯
+    ○  qpvuntsmwlqt first
+    ◆  zzzzzzzzzzzz
+    [EOF]
+    ");
+
+    let output = work_dir.run_jj(["next", "0"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: royxmykx 1839f5f3 (empty) (no description set)
+    Parent commit (@-)      : qpvuntsm 68a50538 (empty) first
+    [EOF]
+    ");
+    insta::assert_snapshot!(get_log_output(&work_dir), @"
+    @  royxmykxtrkr
+    │ ○  rlvkpnrzqnoo second
+    ├─╯
+    ○  qpvuntsmwlqt first
+    ◆  zzzzzzzzzzzz
+    [EOF]
+    ");
+
+    let output = work_dir.run_jj(["next", "--edit", "0"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: vruxwmqv 1a9aa547 (empty) (no description set)
+    Parent commit (@-)      : qpvuntsm 68a50538 (empty) first
+    [EOF]
+    ");
+    insta::assert_snapshot!(get_log_output(&work_dir), @"
+    @  vruxwmqvtpmx
+    │ ○  rlvkpnrzqnoo second
+    ├─╯
+    ○  qpvuntsmwlqt first
+    ◆  zzzzzzzzzzzz
+    [EOF]
+    ");
+}
+
 #[must_use]
 fn get_log_output(work_dir: &TestWorkDir) -> CommandOutput {
     let template = r#"separate(" ", change_id.short(), local_bookmarks, if(conflict, "conflict"), description)"#;
