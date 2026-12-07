@@ -110,7 +110,6 @@ use crate::template_builder::register_unformattable_list_methods;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
 use crate::template_value::TemplateValue;
-use crate::templater;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::Literal;
 use crate::templater::NoTemplateBooleanCast;
@@ -327,7 +326,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry
         .register::<Vec<Rc<CommitRef>>>("List<CommitRef>")
         .conditionable()
-        .formattable()
         .serializable();
     registry
         .register::<WorkspaceRef>("WorkspaceRef")
@@ -341,7 +339,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry
         .register::<Vec<WorkspaceRef>>("List<WorkspaceRef>")
         .conditionable()
-        .formattable()
         .serializable();
     registry
         .register::<RefSymbolBuf>("RefSymbol")
@@ -425,8 +422,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .formattable();
     registry
         .register::<Vec<Trailer>>("List<Trailer>")
-        .conditionable()
-        .formattable();
+        .conditionable();
 }
 
 fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
@@ -1270,7 +1266,7 @@ impl CommitRef {
     }
 }
 
-impl Template for Rc<CommitRef> {
+impl Template for CommitRef {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         write!(formatter.labeled("name"), "{}", self.name)?;
         if let Some(remote) = &self.remote {
@@ -1285,12 +1281,6 @@ impl Template for Rc<CommitRef> {
             write!(formatter, "*")?;
         }
         Ok(())
-    }
-}
-
-impl Template for Vec<Rc<CommitRef>> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        templater::format_joined(formatter, self, " ")
     }
 }
 
@@ -1323,12 +1313,6 @@ impl WorkspaceRef {
 impl Template for WorkspaceRef {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         write!(formatter, "{}@", self.name.as_symbol())
-    }
-}
-
-impl Template for Vec<WorkspaceRef> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        templater::format_joined(formatter, self, " ")
     }
 }
 
@@ -2608,12 +2592,6 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 impl Template for Trailer {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         write!(formatter, "{}: {}", self.key, self.value)
-    }
-}
-
-impl Template for Vec<Trailer> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        templater::format_joined(formatter, self, "\n")
     }
 }
 

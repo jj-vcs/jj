@@ -665,10 +665,15 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     }
 
     /// Registers this as a formattable type.
+    #[track_caller]
     pub fn formattable(self) -> Self
     where
         T: Template,
     {
+        assert_matches!(
+            T::value_type(),
+            TemplateValueType::Scalar(_) | TemplateValueType::Option(_)
+        );
         self.registry
             .to_template_fns
             .insert(T::value_type(), try_into_template::<T>);
