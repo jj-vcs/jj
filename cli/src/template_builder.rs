@@ -2184,6 +2184,15 @@ where
 {
     let methods = &mut table.list_methods;
     methods.insert(
+        "len",
+        |_language, _diagnostics, _build_ctx, _item_ty_spec, self_property, function| {
+            function.expect_no_arguments()?;
+            let out_property =
+                cast_list_property(self_property).and_then(|list| Ok(i64::try_from(list.len())?));
+            Ok(out_property.into_dyn_wrapped())
+        },
+    );
+    methods.insert(
         "join",
         |language, diagnostics, build_ctx, item_ty_spec, self_property, function| {
             let registry = language.type_registry();
@@ -2215,14 +2224,6 @@ where
     Vec<O>: TemplateValue,
 {
     let mut methods = table.register_methods::<Vec<O>>();
-    methods.insert(
-        "len",
-        |_language, _diagnostics, _build_ctx, self_property, function| {
-            function.expect_no_arguments()?;
-            let out_property = self_property.and_then(|items| Ok(i64::try_from(items.len())?));
-            Ok(out_property.into_dyn_wrapped())
-        },
-    );
     methods.insert(
         "filter",
         |language, diagnostics, build_ctx, self_property, function| {
