@@ -1,0 +1,16 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const target = `${base}/bookmarks/`;
+const metaContent = `0;url=${target}`;
+const site = import.meta.env.SITE;
+const canonical = `${site}${target}`;
+---
+
+<!doctype html>
+<title>Redirecting to bookmarks</title>
+<meta http-equiv="refresh" content={metaContent}>
+<meta name="robots" content="noindex">
+<link rel="canonical" href={canonical}>
+<body>
+  <a href={target}>Redirecting from branches to bookmarks...</a>
+</body>
