@@ -85,6 +85,17 @@ You can also specify patterns by using functions.
 
 * `all()`: Matches everything.
 * `none()`: Matches nothing.
+* `conflicted()`: Matches files with unresolved conflicts. When comparing two
+  revisions (for example `jj diff` or the `files()` revset), matches changed
+  files that are conflicted on the "after" side.
+* `resolved()`: Matches files whose conflict was resolved: conflicted on the
+  "before" side of a comparison and not on the "after" side, including files
+  that were deleted. Commands that look at a single revision (for example
+  `jj file list`) compare it against its parents.
+
+  While snapshotting the working copy (for example in `snapshot.auto-track`),
+  there is no conflict information, so `conflicted()` and `resolved()` match
+  nothing.
 
 ## Aliases
 

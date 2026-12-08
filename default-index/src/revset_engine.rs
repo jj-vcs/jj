@@ -1363,8 +1363,11 @@ fn build_predicate_fn(
         }
         RevsetFilterPredicate::File(expr) => {
             let matcher: Rc<dyn Matcher> = expr.to_matcher().into();
+            let use_changed_paths = !expr.needs_conflict_state();
             box_pure_predicate_fn(move |index, pos| {
-                if let Some(mut paths) = index.changed_paths().changed_paths(pos) {
+                if use_changed_paths
+                    && let Some(mut paths) = index.changed_paths().changed_paths(pos)
+                {
                     return Ok(paths.any(|path| matcher.matches(Matchee::new(path))));
                 }
                 let entry = index.commits().entry_by_pos(pos);
@@ -1375,10 +1378,13 @@ fn build_predicate_fn(
         RevsetFilterPredicate::DiffLines { text, files, side } => {
             let text_matcher = Rc::new(text.to_matcher());
             let files_matcher: Rc<dyn Matcher> = files.to_matcher().into();
+            let use_changed_paths = !files.needs_conflict_state();
             let side = *side;
             box_pure_predicate_fn(move |index, pos| {
                 let narrowed_files_matcher;
-                let files_matcher = if let Some(paths) = index.changed_paths().changed_paths(pos) {
+                let files_matcher = if use_changed_paths
+                    && let Some(paths) = index.changed_paths().changed_paths(pos)
+                {
                     let matched_paths = paths
                         .filter(|path| files_matcher.matches(Matchee::new(path)))
                         .collect_vec();
