@@ -45,6 +45,7 @@ use crate::copies::CopyRecords;
 use crate::copies::copies_tree_diff_stream;
 use crate::filtered_tree_writer::FilteredTreeWriter;
 use crate::matchers::EverythingMatcher;
+use crate::matchers::Matchee;
 use crate::matchers::Matcher;
 use crate::merge::Diff;
 use crate::merge::Merge;
@@ -532,7 +533,7 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeEntriesVisitor<'matcher> {
                 }
                 let trees_fut = read_trees(self.store.clone(), path.clone(), value.cloned());
                 queue.schedule(path, trees_fut);
-            } else if value.is_present() && self.matcher.matches(&path) {
+            } else if value.is_present() && self.matcher.matches(Matchee::new(&path)) {
                 queue.emit(path, value.cloned());
             }
         }
@@ -570,7 +571,7 @@ impl<'matcher> TreeWalkVisitor<'matcher> for ConflictsVisitor<'matcher> {
                 }
                 let trees_fut = read_trees(self.store.clone(), path.clone(), value.cloned());
                 queue.schedule(path, trees_fut);
-            } else if self.matcher.matches(&path) {
+            } else if self.matcher.matches(Matchee::new(&path)) {
                 // Otherwise this is a conflict between files, trees, etc. If they could be
                 // automatically resolved, they should have been when the top-level tree
                 // conflict was written, so we assume that they can't be.
@@ -607,7 +608,7 @@ impl<'matcher> TreeDiffStreamImpl<'matcher> {
         let merged_tree2 = tree2.to_merged_tree_value();
         let root_diff = Diff::new(merged_tree1.clone(), merged_tree2.clone());
         if root_diff.is_changed() {
-            if matcher.matches(&dir) {
+            if matcher.matches(Matchee::new(&dir)) {
                 queue.emit(dir.clone(), root_diff);
             }
             if !matcher.visit(&dir).is_nothing() {
@@ -670,7 +671,8 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
             // (don't query the matcher unnecessarily).
             let tree_matches =
                 (tree_before || tree_after) && !self.matcher.visit(&path).is_nothing();
-            let file_matches = (!tree_before || !tree_after) && self.matcher.matches(&path);
+            let file_matches =
+                (!tree_before || !tree_after) && self.matcher.matches(Matchee::new(&path));
 
             // Replace trees or files that don't match by `Merge::absent()`
             let before = if (tree_before && tree_matches) || (!tree_before && file_matches) {
@@ -687,7 +689,7 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
                 continue;
             }
 
-            if file_matches || self.matcher.matches(&path) {
+            if file_matches || self.matcher.matches(Matchee::new(&path)) {
                 queue.emit(path.clone(), Diff::new(before.cloned(), after.cloned()));
             }
 

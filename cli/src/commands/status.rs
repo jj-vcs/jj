@@ -19,6 +19,7 @@ use futures::TryStreamExt as _;
 use itertools::Itertools as _;
 use jj_lib::commit::Commit;
 use jj_lib::copies::CopyRecords;
+use jj_lib::matchers::Matchee;
 use jj_lib::matchers::Matcher;
 use jj_lib::merge::Diff;
 use jj_lib::merged_tree::MergedTree;
@@ -264,7 +265,7 @@ impl WorkingCopyStatus {
     fn untracked_paths_matching(&self, matcher: &dyn Matcher) -> impl Iterator<Item = &RepoPath> {
         self.untracked_paths
             .keys()
-            .filter(|path| matcher.matches(path))
+            .filter(|path| matcher.matches(Matchee::new(path)))
             .map(|path| path.as_ref())
     }
 }

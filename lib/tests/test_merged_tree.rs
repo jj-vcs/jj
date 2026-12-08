@@ -33,6 +33,7 @@ use jj_core::files;
 use jj_core::matchers::EverythingMatcher;
 use jj_core::matchers::FilesMatcher;
 use jj_core::matchers::GlobsMatcher;
+use jj_core::matchers::Matchee;
 use jj_core::matchers::Matcher;
 use jj_core::matchers::NothingMatcher;
 use jj_core::matchers::PathGlobPattern;
@@ -3155,8 +3156,8 @@ fn test_diff_with_trees_files_matcher_for_file() -> TestResult {
 
     let matcher = FilesMatcher::new([path_a, path_b]);
     // Just make sure the matcher is configured as expected.
-    assert!(matcher.matches(path_a));
-    assert!(matcher.matches(path_b));
+    assert!(matcher.matches(Matchee::new(path_a)));
+    assert!(matcher.matches(Matchee::new(path_b)));
 
     let diff: Vec<_> = merged1
         .diff_with_trees(&merged2, &matcher)
@@ -3199,9 +3200,9 @@ fn test_diff_with_trees_glob_matcher_for_path() -> TestResult {
     builder.add(RepoPath::root(), &glob);
     let matcher = builder.build();
     // Just make sure the matcher is configured as expected.
-    assert!(matcher.matches(dir_path));
-    assert!(matcher.matches(path_a));
-    assert!(!matcher.matches(path_b));
+    assert!(matcher.matches(Matchee::new(dir_path)));
+    assert!(matcher.matches(Matchee::new(path_a)));
+    assert!(!matcher.matches(Matchee::new(path_b)));
 
     let diff: Vec<_> = merged1
         .diff_with_trees(&merged2, &matcher)
@@ -3248,9 +3249,9 @@ fn test_diff_with_trees_files_matcher_for_intermediate_directory() -> TestResult
 
     let matcher = FilesMatcher::new([dir_path]);
     // Just make sure the matcher is configured as expected.
-    assert!(matcher.matches(dir_path));
-    assert!(!matcher.matches(path_a));
-    assert!(!matcher.matches(path_b));
+    assert!(matcher.matches(Matchee::new(dir_path)));
+    assert!(!matcher.matches(Matchee::new(path_a)));
+    assert!(!matcher.matches(Matchee::new(path_b)));
 
     // TODO: In the current implementation we don't necessarily visit matching
     // directories which means "m" is missed.  This could be fixed either in

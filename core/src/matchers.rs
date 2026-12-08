@@ -93,18 +93,39 @@ pub enum VisitFiles {
     Set(HashSet<RepoPathComponentBuf>),
 }
 
+/// The item a [`Matcher`] decides on: a path, plus any conflict state the
+/// caller knows about.
+#[derive(Clone, Copy, Debug)]
+pub struct Matchee<'a> {
+    /// The path being matched.
+    path: &'a RepoPath,
+}
+
+impl<'a> Matchee<'a> {
+    /// Creates a matchee for `path` with the given conflict state.
+    pub fn new(path: &'a RepoPath) -> Self {
+        Self { path }
+    }
+
+    /// Creates a matchee for the repository root, which is never conflicted.
+    pub fn root() -> Self {
+        Self {
+            path: RepoPath::root(),
+        }
+    }
+}
 /// A [`Matcher`] matches against `RepoPath`s and helps guide a traversal of a
 /// directory files.
 pub trait Matcher: Debug + Send + Sync {
-    /// Returns true if the `file` matches the path.
-    fn matches(&self, file: &RepoPath) -> bool;
+    /// Returns true if the `matchee` matches the given criteria.
+    fn matches(&self, matchee: Matchee) -> bool;
     /// Returns a `Visit` which specifies how further traversal should commence.
     fn visit(&self, dir: &RepoPath) -> Visit;
 }
 
 impl<T: Matcher + ?Sized> Matcher for &T {
-    fn matches(&self, file: &RepoPath) -> bool {
-        <T as Matcher>::matches(self, file)
+    fn matches(&self, matchee: Matchee) -> bool {
+        <T as Matcher>::matches(self, matchee)
     }
 
     fn visit(&self, dir: &RepoPath) -> Visit {
@@ -113,8 +134,8 @@ impl<T: Matcher + ?Sized> Matcher for &T {
 }
 
 impl<T: Matcher + ?Sized> Matcher for Box<T> {
-    fn matches(&self, file: &RepoPath) -> bool {
-        <T as Matcher>::matches(self, file)
+    fn matches(&self, matchee: Matchee) -> bool {
+        <T as Matcher>::matches(self, matchee)
     }
 
     fn visit(&self, dir: &RepoPath) -> Visit {
@@ -127,7 +148,7 @@ impl<T: Matcher + ?Sized> Matcher for Box<T> {
 pub struct NothingMatcher;
 
 impl Matcher for NothingMatcher {
-    fn matches(&self, _file: &RepoPath) -> bool {
+    fn matches(&self, _matchee: Matchee) -> bool {
         false
     }
 
@@ -141,7 +162,7 @@ impl Matcher for NothingMatcher {
 pub struct EverythingMatcher;
 
 impl Matcher for EverythingMatcher {
-    fn matches(&self, _file: &RepoPath) -> bool {
+    fn matches(&self, _matchee: Matchee) -> bool {
         true
     }
 
@@ -168,9 +189,9 @@ impl FilesMatcher {
 }
 
 impl Matcher for FilesMatcher {
-    fn matches(&self, file: &RepoPath) -> bool {
+    fn matches(&self, matchee: Matchee) -> bool {
         self.tree
-            .get(file)
+            .get(matchee.path)
             .is_some_and(|sub| *sub.value() == FilesNodeKind::File)
     }
 
@@ -224,9 +245,9 @@ impl PrefixMatcher {
 }
 
 impl Matcher for PrefixMatcher {
-    fn matches(&self, file: &RepoPath) -> bool {
+    fn matches(&self, matchee: Matchee) -> bool {
         self.tree
-            .walk_to(file)
+            .walk_to(matchee.path)
             .any(|(sub, _)| *sub.value() == PrefixNodeKind::Prefix)
     }
 
@@ -285,10 +306,10 @@ impl GlobsMatcher {
 }
 
 impl Matcher for GlobsMatcher {
-    fn matches(&self, file: &RepoPath) -> bool {
+    fn matches(&self, matchee: Matchee) -> bool {
         // check if any ancestor (dir, patterns) matches 'file'
         self.tree
-            .walk_to(file)
+            .walk_to(matchee.path)
             .take_while(|(_, tail_path)| !tail_path.is_root()) // only dirs
             .any(|(sub, tail_path)| {
                 let tail = tail_path.as_internal_file_string().as_bytes();
@@ -454,8 +475,8 @@ impl<M1: Matcher, M2: Matcher> UnionMatcher<M1, M2> {
 }
 
 impl<M1: Matcher, M2: Matcher> Matcher for UnionMatcher<M1, M2> {
-    fn matches(&self, file: &RepoPath) -> bool {
-        self.input1.matches(file) || self.input2.matches(file)
+    fn matches(&self, matchee: Matchee) -> bool {
+        self.input1.matches(matchee) || self.input2.matches(matchee)
     }
 
     fn visit(&self, dir: &RepoPath) -> Visit {
@@ -513,8 +534,8 @@ impl<M1: Matcher, M2: Matcher> DifferenceMatcher<M1, M2> {
 }
 
 impl<M1: Matcher, M2: Matcher> Matcher for DifferenceMatcher<M1, M2> {
-    fn matches(&self, file: &RepoPath) -> bool {
-        self.wanted.matches(file) && !self.unwanted.matches(file)
+    fn matches(&self, matchee: Matchee) -> bool {
+        self.wanted.matches(matchee) && !self.unwanted.matches(matchee)
     }
 
     fn visit(&self, dir: &RepoPath) -> Visit {
@@ -544,8 +565,8 @@ impl<M1: Matcher, M2: Matcher> IntersectionMatcher<M1, M2> {
 }
 
 impl<M1: Matcher, M2: Matcher> Matcher for IntersectionMatcher<M1, M2> {
-    fn matches(&self, file: &RepoPath) -> bool {
-        self.input1.matches(file) && self.input2.matches(file)
+    fn matches(&self, matchee: Matchee) -> bool {
+        self.input1.matches(matchee) && self.input2.matches(matchee)
     }
 
     fn visit(&self, dir: &RepoPath) -> Visit {
@@ -605,6 +626,12 @@ mod tests {
         RepoPath::from_internal_string(value).unwrap()
     }
 
+    fn path_matchee(value: &str) -> Matchee<'_> {
+        Matchee {
+            path: RepoPath::from_internal_string(value).unwrap(),
+        }
+    }
+
     fn repo_path_component_buf(value: &str) -> RepoPathComponentBuf {
         RepoPathComponentBuf::new(value).unwrap()
     }
@@ -632,36 +659,36 @@ mod tests {
     #[test]
     fn test_nothing_matcher() {
         let m = NothingMatcher;
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("file")));
-        assert!(!m.matches(repo_path("dir/file")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("file")));
+        assert!(!m.matches(path_matchee("dir/file")));
         assert_eq!(m.visit(RepoPath::root()), Visit::Nothing);
     }
 
     #[test]
     fn test_everything_matcher() {
         let m = EverythingMatcher;
-        assert!(m.matches(RepoPath::root()));
-        assert!(m.matches(repo_path("file")));
-        assert!(m.matches(repo_path("dir/file")));
+        assert!(m.matches(Matchee::root()));
+        assert!(m.matches(path_matchee("file")));
+        assert!(m.matches(path_matchee("dir/file")));
         assert_eq!(m.visit(RepoPath::root()), Visit::AllRecursively);
     }
 
     #[test]
     fn test_files_matcher_empty() {
         let m = FilesMatcher::new([] as [&RepoPath; 0]);
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("file")));
-        assert!(!m.matches(repo_path("dir/file")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("file")));
+        assert!(!m.matches(path_matchee("dir/file")));
         assert_eq!(m.visit(RepoPath::root()), Visit::Nothing);
     }
 
     #[test]
     fn test_files_matcher_root() {
         let m = FilesMatcher::new([RepoPath::root()]);
-        assert!(m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("file")));
-        assert!(!m.matches(repo_path("dir/file")));
+        assert!(m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("file")));
+        assert!(!m.matches(path_matchee("dir/file")));
         // No sub directories nor files will match
         assert_eq!(m.visit(RepoPath::root()), Visit::Nothing);
         assert_eq!(m.visit(repo_path("dir")), Visit::Nothing);
@@ -676,12 +703,12 @@ mod tests {
             repo_path("file4"),
         ]);
 
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("dir1")));
-        assert!(!m.matches(repo_path("dir1/subdir1")));
-        assert!(m.matches(repo_path("dir1/subdir1/file1")));
-        assert!(m.matches(repo_path("dir1/subdir1/file2")));
-        assert!(!m.matches(repo_path("dir1/subdir1/file3")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("dir1")));
+        assert!(!m.matches(path_matchee("dir1/subdir1")));
+        assert!(m.matches(path_matchee("dir1/subdir1/file1")));
+        assert!(m.matches(path_matchee("dir1/subdir1/file2")));
+        assert!(!m.matches(path_matchee("dir1/subdir1/file3")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -719,9 +746,9 @@ mod tests {
     #[test]
     fn test_prefix_matcher_empty() {
         let m = PrefixMatcher::new([] as [&RepoPath; 0]);
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("file")));
-        assert!(!m.matches(repo_path("dir/file")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("file")));
+        assert!(!m.matches(path_matchee("dir/file")));
         assert_eq!(m.visit(RepoPath::root()), Visit::Nothing);
     }
 
@@ -729,9 +756,9 @@ mod tests {
     fn test_prefix_matcher_root() {
         let m = PrefixMatcher::new([RepoPath::root()]);
         // Matches all files
-        assert!(m.matches(RepoPath::root()));
-        assert!(m.matches(repo_path("file")));
-        assert!(m.matches(repo_path("dir/file")));
+        assert!(m.matches(Matchee::root()));
+        assert!(m.matches(path_matchee("file")));
+        assert!(m.matches(path_matchee("dir/file")));
         // Visits all directories
         assert_eq!(m.visit(RepoPath::root()), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("foo/bar")), Visit::AllRecursively);
@@ -742,18 +769,18 @@ mod tests {
         let m = PrefixMatcher::new([repo_path("foo/bar")]);
 
         // Parts of the prefix should not match
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("foo")));
-        assert!(!m.matches(repo_path("bar")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(!m.matches(path_matchee("bar")));
         // A file matching the prefix exactly should match
-        assert!(m.matches(repo_path("foo/bar")));
+        assert!(m.matches(path_matchee("foo/bar")));
         // Files in subdirectories should match
-        assert!(m.matches(repo_path("foo/bar/baz")));
-        assert!(m.matches(repo_path("foo/bar/baz/qux")));
+        assert!(m.matches(path_matchee("foo/bar/baz")));
+        assert!(m.matches(path_matchee("foo/bar/baz/qux")));
         // Sibling files should not match
-        assert!(!m.matches(repo_path("foo/foo")));
+        assert!(!m.matches(path_matchee("foo/foo")));
         // An unrooted "foo/bar" should not match
-        assert!(!m.matches(repo_path("bar/foo/bar")));
+        assert!(!m.matches(path_matchee("bar/foo/bar")));
 
         // The matcher should only visit directory foo/ in the root (file "foo"
         // shouldn't be visited)
@@ -783,11 +810,11 @@ mod tests {
     fn test_prefix_matcher_nested_prefixes() {
         let m = PrefixMatcher::new([repo_path("foo"), repo_path("foo/bar/baz")]);
 
-        assert!(m.matches(repo_path("foo")));
-        assert!(!m.matches(repo_path("bar")));
-        assert!(m.matches(repo_path("foo/bar")));
+        assert!(m.matches(path_matchee("foo")));
+        assert!(!m.matches(path_matchee("bar")));
+        assert!(m.matches(path_matchee("foo/bar")));
         // Matches because the "foo" pattern matches
-        assert!(m.matches(repo_path("foo/baz/foo")));
+        assert!(m.matches(path_matchee("foo/baz/foo")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -805,12 +832,12 @@ mod tests {
     #[test]
     fn test_file_globs_matcher_rooted() {
         let m = new_file_globs_matcher(&[(RepoPath::root(), glob("*.rs"))]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo.rs")));
-        assert!(m.matches(repo_path("foo\n.rs"))); // "*" matches newline
-        assert!(!m.matches(repo_path("foo.rss")));
-        assert!(!m.matches(repo_path("foo.rs/bar.rs")));
-        assert!(!m.matches(repo_path("foo/bar.rs")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo.rs")));
+        assert!(m.matches(path_matchee("foo\n.rs"))); // "*" matches newline
+        assert!(!m.matches(path_matchee("foo.rss")));
+        assert!(!m.matches(path_matchee("foo.rs/bar.rs")));
+        assert!(!m.matches(path_matchee("foo/bar.rs")));
         assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
 
         // Multiple patterns at the same directory
@@ -819,13 +846,13 @@ mod tests {
             (repo_path("other"), glob("")),
             (RepoPath::root(), glob("**/*.rs")),
         ]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo1")));
-        assert!(!m.matches(repo_path("Foo1")));
-        assert!(!m.matches(repo_path("foo1/foo2")));
-        assert!(m.matches(repo_path("foo.rs")));
-        assert!(m.matches(repo_path("foo.rs/bar.rs")));
-        assert!(m.matches(repo_path("foo/bar.rs")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo1")));
+        assert!(!m.matches(path_matchee("Foo1")));
+        assert!(!m.matches(path_matchee("foo1/foo2")));
+        assert!(m.matches(path_matchee("foo.rs")));
+        assert!(m.matches(path_matchee("foo.rs/bar.rs")));
+        assert!(m.matches(path_matchee("foo/bar.rs")));
         assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
         assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
         assert_eq!(m.visit(repo_path("bar/baz")), Visit::SOME);
@@ -838,15 +865,15 @@ mod tests {
             (repo_path("foo/bar"), glob("*.b")),
             (repo_path("baz"), glob("?*")),
         ]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo/x.a")));
-        assert!(!m.matches(repo_path("foo/x.b")));
-        assert!(m.matches(repo_path("foo/bar/x.a")));
-        assert!(m.matches(repo_path("foo/bar/x.b")));
-        assert!(m.matches(repo_path("foo/bar/baz/x.a")));
-        assert!(!m.matches(repo_path("foo/bar/baz/x.b")));
-        assert!(!m.matches(repo_path("baz")));
-        assert!(m.matches(repo_path("baz/x")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo/x.a")));
+        assert!(!m.matches(path_matchee("foo/x.b")));
+        assert!(m.matches(path_matchee("foo/bar/x.a")));
+        assert!(m.matches(path_matchee("foo/bar/x.b")));
+        assert!(m.matches(path_matchee("foo/bar/baz/x.a")));
+        assert!(!m.matches(path_matchee("foo/bar/baz/x.b")));
+        assert!(!m.matches(path_matchee("baz")));
+        assert!(m.matches(path_matchee("baz/x")));
         assert_eq!(
             m.visit(RepoPath::root()),
             Visit::Specific {
@@ -872,18 +899,18 @@ mod tests {
         // that "*" doesn't match the root. OTOH, if we compare paths as literal
         // strings, "*" matches "". The current implementation is the former.
         let m = new_file_globs_matcher(&[(RepoPath::root(), glob("*"))]);
-        assert!(!m.matches(RepoPath::root()));
-        assert!(m.matches(repo_path("x")));
-        assert!(m.matches(repo_path("x.rs")));
-        assert!(!m.matches(repo_path("foo/bar.rs")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(m.matches(path_matchee("x")));
+        assert!(m.matches(path_matchee("x.rs")));
+        assert!(!m.matches(path_matchee("foo/bar.rs")));
         assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
 
         // "foo/*" shouldn't match "foo"
         let m = new_file_globs_matcher(&[(repo_path("foo"), glob("*"))]);
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo/x")));
-        assert!(!m.matches(repo_path("foo/bar/baz")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo/x")));
+        assert!(!m.matches(path_matchee("foo/bar/baz")));
         assert_eq!(
             m.visit(RepoPath::root()),
             Visit::Specific {
@@ -898,12 +925,12 @@ mod tests {
     #[test]
     fn test_prefix_globs_matcher_rooted() {
         let m = new_prefix_globs_matcher(&[(RepoPath::root(), glob("*.rs"))]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo.rs")));
-        assert!(m.matches(repo_path("foo\n.rs"))); // "*" matches newline
-        assert!(!m.matches(repo_path("foo.rss")));
-        assert!(m.matches(repo_path("foo.rs/bar")));
-        assert!(!m.matches(repo_path("foo/bar.rs")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo.rs")));
+        assert!(m.matches(path_matchee("foo\n.rs"))); // "*" matches newline
+        assert!(!m.matches(path_matchee("foo.rss")));
+        assert!(m.matches(path_matchee("foo.rs/bar")));
+        assert!(!m.matches(path_matchee("foo/bar.rs")));
         assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
         assert_eq!(m.visit(repo_path("foo.rs")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("foo.rs/bar")), Visit::AllRecursively);
@@ -916,13 +943,13 @@ mod tests {
             (repo_path("other"), glob("")),
             (RepoPath::root(), glob("**/*.rs")),
         ]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo1")));
-        assert!(!m.matches(repo_path("Foo1")));
-        assert!(m.matches(repo_path("foo1/foo2")));
-        assert!(m.matches(repo_path("foo.rs")));
-        assert!(m.matches(repo_path("foo.rs/bar.rs")));
-        assert!(m.matches(repo_path("foo/bar.rs")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo1")));
+        assert!(!m.matches(path_matchee("Foo1")));
+        assert!(m.matches(path_matchee("foo1/foo2")));
+        assert!(m.matches(path_matchee("foo.rs")));
+        assert!(m.matches(path_matchee("foo.rs/bar.rs")));
+        assert!(m.matches(path_matchee("foo/bar.rs")));
         assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
         assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
         assert_eq!(m.visit(repo_path("bar/baz")), Visit::SOME);
@@ -935,17 +962,17 @@ mod tests {
             (repo_path("foo/bar"), glob("*.b")),
             (repo_path("baz"), glob("?*")),
         ]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo/x.a")));
-        assert!(!m.matches(repo_path("foo/x.b")));
-        assert!(m.matches(repo_path("foo/bar/x.a")));
-        assert!(m.matches(repo_path("foo/bar/x.b")));
-        assert!(m.matches(repo_path("foo/bar/x.b/y")));
-        assert!(m.matches(repo_path("foo/bar/baz/x.a")));
-        assert!(!m.matches(repo_path("foo/bar/baz/x.b")));
-        assert!(!m.matches(repo_path("baz")));
-        assert!(m.matches(repo_path("baz/x")));
-        assert!(m.matches(repo_path("baz/x/y")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo/x.a")));
+        assert!(!m.matches(path_matchee("foo/x.b")));
+        assert!(m.matches(path_matchee("foo/bar/x.a")));
+        assert!(m.matches(path_matchee("foo/bar/x.b")));
+        assert!(m.matches(path_matchee("foo/bar/x.b/y")));
+        assert!(m.matches(path_matchee("foo/bar/baz/x.a")));
+        assert!(!m.matches(path_matchee("foo/bar/baz/x.b")));
+        assert!(!m.matches(path_matchee("baz")));
+        assert!(m.matches(path_matchee("baz/x")));
+        assert!(m.matches(path_matchee("baz/x/y")));
         assert_eq!(
             m.visit(RepoPath::root()),
             Visit::Specific {
@@ -976,18 +1003,18 @@ mod tests {
         // that "*" doesn't match the root. OTOH, if we compare paths as literal
         // strings, "*" matches "". The current implementation is the former.
         let m = new_prefix_globs_matcher(&[(RepoPath::root(), glob("*"))]);
-        assert!(!m.matches(RepoPath::root()));
-        assert!(m.matches(repo_path("x")));
-        assert!(m.matches(repo_path("x.rs")));
-        assert!(m.matches(repo_path("foo/bar.rs")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(m.matches(path_matchee("x")));
+        assert!(m.matches(path_matchee("x.rs")));
+        assert!(m.matches(path_matchee("foo/bar.rs")));
         assert_eq!(m.visit(RepoPath::root()), Visit::AllRecursively);
 
         // "foo/*" shouldn't match "foo"
         let m = new_prefix_globs_matcher(&[(repo_path("foo"), glob("*"))]);
-        assert!(!m.matches(RepoPath::root()));
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo/x")));
-        assert!(m.matches(repo_path("foo/bar/baz")));
+        assert!(!m.matches(Matchee::root()));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo/x")));
+        assert!(m.matches(path_matchee("foo/bar/baz")));
         assert_eq!(
             m.visit(RepoPath::root()),
             Visit::Specific {
@@ -1003,9 +1030,9 @@ mod tests {
     fn test_prefix_globs_matcher_wildcard_suffix() {
         // explicit "/**" in pattern
         let m = new_prefix_globs_matcher(&[(repo_path("foo"), glob("**"))]);
-        assert!(!m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo/bar")));
-        assert!(m.matches(repo_path("foo/bar/baz")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo/bar")));
+        assert!(m.matches(path_matchee("foo/bar/baz")));
         assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("foo/bar")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("foo/bar/baz")), Visit::AllRecursively);
@@ -1017,14 +1044,14 @@ mod tests {
         let m2 = PrefixMatcher::new([repo_path("bar"), repo_path("baz")]);
         let m = UnionMatcher::new(&m1, &m2);
 
-        assert!(m.matches(repo_path("foo")));
-        assert!(m.matches(repo_path("foo/bar")));
-        assert!(m.matches(repo_path("bar")));
-        assert!(m.matches(repo_path("bar/foo")));
-        assert!(m.matches(repo_path("baz")));
-        assert!(m.matches(repo_path("baz/foo")));
-        assert!(!m.matches(repo_path("qux")));
-        assert!(!m.matches(repo_path("qux/foo")));
+        assert!(m.matches(path_matchee("foo")));
+        assert!(m.matches(path_matchee("foo/bar")));
+        assert!(m.matches(path_matchee("bar")));
+        assert!(m.matches(path_matchee("bar/foo")));
+        assert!(m.matches(path_matchee("baz")));
+        assert!(m.matches(path_matchee("baz/foo")));
+        assert!(!m.matches(path_matchee("qux")));
+        assert!(!m.matches(path_matchee("qux/foo")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -1057,16 +1084,16 @@ mod tests {
         let m2 = PrefixMatcher::new([repo_path("common/baz"), repo_path("2/qux")]);
         let m = UnionMatcher::new(&m1, &m2);
 
-        assert!(!m.matches(repo_path("common")));
-        assert!(!m.matches(repo_path("1")));
-        assert!(!m.matches(repo_path("2")));
-        assert!(m.matches(repo_path("common/bar")));
-        assert!(m.matches(repo_path("common/bar/baz")));
-        assert!(m.matches(repo_path("common/baz")));
-        assert!(m.matches(repo_path("1/foo")));
-        assert!(m.matches(repo_path("1/foo/qux")));
-        assert!(m.matches(repo_path("2/qux")));
-        assert!(!m.matches(repo_path("2/quux")));
+        assert!(!m.matches(path_matchee("common")));
+        assert!(!m.matches(path_matchee("1")));
+        assert!(!m.matches(path_matchee("2")));
+        assert!(m.matches(path_matchee("common/bar")));
+        assert!(m.matches(path_matchee("common/bar/baz")));
+        assert!(m.matches(path_matchee("common/baz")));
+        assert!(m.matches(path_matchee("1/foo")));
+        assert!(m.matches(path_matchee("1/foo/qux")));
+        assert!(m.matches(path_matchee("2/qux")));
+        assert!(!m.matches(path_matchee("2/quux")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -1118,11 +1145,11 @@ mod tests {
         let m2 = PrefixMatcher::new([repo_path("foo/bar")]);
         let m = DifferenceMatcher::new(&m1, &m2);
 
-        assert!(m.matches(repo_path("foo")));
-        assert!(!m.matches(repo_path("foo/bar")));
-        assert!(!m.matches(repo_path("foo/bar/baz")));
-        assert!(m.matches(repo_path("foo/baz")));
-        assert!(m.matches(repo_path("bar")));
+        assert!(m.matches(path_matchee("foo")));
+        assert!(!m.matches(path_matchee("foo/bar")));
+        assert!(!m.matches(path_matchee("foo/bar/baz")));
+        assert!(m.matches(path_matchee("foo/baz")));
+        assert!(m.matches(path_matchee("bar")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -1149,10 +1176,10 @@ mod tests {
         let m2 = PrefixMatcher::new([repo_path("foo")]);
         let m = DifferenceMatcher::new(&m1, &m2);
 
-        assert!(!m.matches(repo_path("foo")));
-        assert!(!m.matches(repo_path("foo/bar")));
-        assert!(m.matches(repo_path("bar")));
-        assert!(m.matches(repo_path("bar/foo")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(!m.matches(path_matchee("foo/bar")));
+        assert!(m.matches(path_matchee("bar")));
+        assert!(m.matches(path_matchee("bar/foo")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -1179,12 +1206,12 @@ mod tests {
         let m2 = PrefixMatcher::new([repo_path("bar"), repo_path("baz")]);
         let m = IntersectionMatcher::new(&m1, &m2);
 
-        assert!(!m.matches(repo_path("foo")));
-        assert!(!m.matches(repo_path("foo/bar")));
-        assert!(m.matches(repo_path("bar")));
-        assert!(m.matches(repo_path("bar/foo")));
-        assert!(!m.matches(repo_path("baz")));
-        assert!(!m.matches(repo_path("baz/foo")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(!m.matches(path_matchee("foo/bar")));
+        assert!(m.matches(path_matchee("bar")));
+        assert!(m.matches(path_matchee("bar/foo")));
+        assert!(!m.matches(path_matchee("baz")));
+        assert!(!m.matches(path_matchee("baz/foo")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
@@ -1207,11 +1234,11 @@ mod tests {
         let m2 = PrefixMatcher::new([repo_path("foo/bar")]);
         let m = IntersectionMatcher::new(&m1, &m2);
 
-        assert!(!m.matches(repo_path("foo")));
-        assert!(!m.matches(repo_path("bar")));
-        assert!(m.matches(repo_path("foo/bar")));
-        assert!(m.matches(repo_path("foo/bar/baz")));
-        assert!(!m.matches(repo_path("foo/baz")));
+        assert!(!m.matches(path_matchee("foo")));
+        assert!(!m.matches(path_matchee("bar")));
+        assert!(m.matches(path_matchee("foo/bar")));
+        assert!(m.matches(path_matchee("foo/bar/baz")));
+        assert!(!m.matches(path_matchee("foo/baz")));
 
         assert_eq!(
             m.visit(RepoPath::root()),
