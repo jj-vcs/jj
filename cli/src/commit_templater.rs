@@ -322,8 +322,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry
         .register::<Option<RefSymbolBuf>>("Option<RefSymbol>")
         .formattable()
-        .serializable()
-        .equatable();
+        .serializable();
     registry
         .register::<RepoPathBuf>("RepoPath")
         .formattable()

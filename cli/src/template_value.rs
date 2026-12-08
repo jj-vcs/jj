@@ -571,6 +571,16 @@ fn try_from_value_list<T: TemplateValue>(
     list.items.into_iter().map(T::try_from_repr).collect()
 }
 
+fn missing_to_none<T>(
+    result: Result<T, TemplateValueExtractionError>,
+) -> Result<Option<T>, TemplateValueExtractionError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(err @ TemplateValueExtractionError::UnexpectedType(_)) => Err(err),
+        Err(TemplateValueExtractionError::MissingValue) => Ok(None),
+    }
+}
+
 fn ty_spec_of<T: TemplateValue>() -> TemplateValueTypeSpec {
     TemplateValueTypeSpec::Type(T::value_type())
 }
@@ -721,10 +731,12 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     }
 
     /// Registers this as an equality-comparable type.
+    #[track_caller]
     pub fn equatable(self) -> Self
     where
         T: Eq,
     {
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         self.registry
             .eq_fns
             .entry(T::value_type())
@@ -737,11 +749,14 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     ///
     /// The comparison function is registered for both `self == other` and
     /// `other == self`, allowing core types to be compared with non-core types.
+    #[track_caller]
     pub fn equatable_with<U>(self) -> Self
     where
         T: PartialEq<U>,
         U: PartialEq<T> + TemplateValue,
     {
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
+        assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
         self.registry
             .eq_fns
             .entry(T::value_type())
@@ -790,9 +805,17 @@ fn try_eq<T: TemplateValue + PartialEq<U>, U: TemplateValue>(
     repr1: TemplateValueRepr,
     repr2: TemplateValueRepr,
 ) -> Result<bool, TemplateValueExtractionError> {
-    let value1 = T::try_from_repr(repr1)?;
-    let value2 = U::try_from_repr(repr2)?;
-    Ok(value1 == value2)
+    // Comparison between T and Option<U> doesn't fail, and returns false if
+    // only one side is None. This is more capable than comparing Option<T> and
+    // Option<U> because PartialEq isn't implemented for different types wrapped
+    // in Option.
+    let value1 = missing_to_none(T::try_from_repr(repr1))?;
+    let value2 = missing_to_none(U::try_from_repr(repr2))?;
+    match (value1, value2) {
+        (Some(v1), Some(v2)) => Ok(v1 == v2),
+        (Some(_), None) | (None, Some(_)) => Ok(false),
+        (None, None) => Ok(true),
+    }
 }
 
 fn try_cmp<T: TemplateValue + Ord>(
