@@ -226,7 +226,7 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeEntriesVisitor<'matcher> {
                     queue.schedule(path.clone(), async move { store.get_tree(path, &id).await });
                 }
                 value => {
-                    if self.matcher.matches(Matchee::new(&path)) {
+                    if self.matcher.matches(Matchee::new(&path, None)) {
                         queue.emit(path, value.clone());
                     }
                 }

@@ -265,7 +265,7 @@ impl WorkingCopyStatus {
     fn untracked_paths_matching(&self, matcher: &dyn Matcher) -> impl Iterator<Item = &RepoPath> {
         self.untracked_paths
             .keys()
-            .filter(|path| matcher.matches(Matchee::new(path)))
+            .filter(|path| matcher.matches(Matchee::new(path, None)))
             .map(|path| path.as_ref())
     }
 }

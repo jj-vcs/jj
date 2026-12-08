@@ -95,7 +95,7 @@ impl TreeRewriteVisitor for FilterVisitor<'_> {
                         context: (),
                     }
                 }
-            } else if self.matcher.matches(Matchee::new(&entry_path)) {
+            } else if self.matcher.matches(Matchee::new(&entry_path, None)) {
                 // Include matched entry
                 RewrittenEntry::Value(entry.value().clone())
             } else {

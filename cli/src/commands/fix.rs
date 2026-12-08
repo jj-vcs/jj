@@ -317,7 +317,7 @@ async fn fix_one_file(
         .filter(|tool_config| {
             tool_config
                 .matcher
-                .matches(Matchee::new(&file_to_fix.repo_path))
+                .matches(Matchee::new(&file_to_fix.repo_path, None))
         })
         .peekable();
 

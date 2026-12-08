@@ -3156,8 +3156,8 @@ fn test_diff_with_trees_files_matcher_for_file() -> TestResult {
 
     let matcher = FilesMatcher::new([path_a, path_b]);
     // Just make sure the matcher is configured as expected.
-    assert!(matcher.matches(Matchee::new(path_a)));
-    assert!(matcher.matches(Matchee::new(path_b)));
+    assert!(matcher.matches(Matchee::new(path_a, None)));
+    assert!(matcher.matches(Matchee::new(path_b, None)));
 
     let diff: Vec<_> = merged1
         .diff_with_trees(&merged2, &matcher)
@@ -3200,9 +3200,9 @@ fn test_diff_with_trees_glob_matcher_for_path() -> TestResult {
     builder.add(RepoPath::root(), &glob);
     let matcher = builder.build();
     // Just make sure the matcher is configured as expected.
-    assert!(matcher.matches(Matchee::new(dir_path)));
-    assert!(matcher.matches(Matchee::new(path_a)));
-    assert!(!matcher.matches(Matchee::new(path_b)));
+    assert!(matcher.matches(Matchee::new(dir_path, None)));
+    assert!(matcher.matches(Matchee::new(path_a, None)));
+    assert!(!matcher.matches(Matchee::new(path_b, None)));
 
     let diff: Vec<_> = merged1
         .diff_with_trees(&merged2, &matcher)
@@ -3249,9 +3249,9 @@ fn test_diff_with_trees_files_matcher_for_intermediate_directory() -> TestResult
 
     let matcher = FilesMatcher::new([dir_path]);
     // Just make sure the matcher is configured as expected.
-    assert!(matcher.matches(Matchee::new(dir_path)));
-    assert!(!matcher.matches(Matchee::new(path_a)));
-    assert!(!matcher.matches(Matchee::new(path_b)));
+    assert!(matcher.matches(Matchee::new(dir_path, None)));
+    assert!(!matcher.matches(Matchee::new(path_a, None)));
+    assert!(!matcher.matches(Matchee::new(path_b, None)));
 
     // TODO: In the current implementation we don't necessarily visit matching
     // directories which means "m" is missed.  This could be fixed either in

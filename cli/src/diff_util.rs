@@ -718,7 +718,7 @@ pub async fn get_copy_records(
     let stream = store.get_copy_records(None, root, head)?;
     // TODO: test record.source as well? should be AND-ed or OR-ed?
     stream
-        .try_filter(|record| future::ready(matcher.matches(Matchee::new(&record.target))))
+        .try_filter(|record| future::ready(matcher.matches(Matchee::new(&record.target, None))))
         .try_collect()
         .await
 }

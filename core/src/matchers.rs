@@ -93,27 +93,46 @@ pub enum VisitFiles {
     Set(HashSet<RepoPathComponentBuf>),
 }
 
+/// How a path is involved in a conflict, as seen by the caller of
+/// `Matcher::matches()`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConflictStatus {
+    /// The path's contents are an unresolved conflict that isn't between
+    /// trees. When comparing two trees, this describes the "after" side.
+    Conflicted,
+    /// The path was conflicted on the "before" side of a comparison between
+    /// two trees and isn't on the "after" side, including when it was deleted.
+    /// Only callers that compare two trees can report this.
+    Resolved,
+}
+
 /// The item a [`Matcher`] decides on: a path, plus any conflict state the
 /// caller knows about.
 #[derive(Clone, Copy, Debug)]
 pub struct Matchee<'a> {
     /// The path being matched.
     path: &'a RepoPath,
+    /// How the path is involved in a conflict, or `None` if it isn't, or if
+    /// the caller has no conflict state to report (e.g. while snapshotting the
+    /// working copy).
+    conflict: Option<ConflictStatus>,
 }
 
 impl<'a> Matchee<'a> {
     /// Creates a matchee for `path` with the given conflict state.
-    pub fn new(path: &'a RepoPath) -> Self {
-        Self { path }
+    pub fn new(path: &'a RepoPath, conflict: Option<ConflictStatus>) -> Self {
+        Self { path, conflict }
     }
 
     /// Creates a matchee for the repository root, which is never conflicted.
     pub fn root() -> Self {
         Self {
             path: RepoPath::root(),
+            conflict: None,
         }
     }
 }
+
 /// A [`Matcher`] matches against `RepoPath`s and helps guide a traversal of a
 /// directory files.
 pub trait Matcher: Debug + Send + Sync {
@@ -460,6 +479,36 @@ impl PathGlobPattern {
     }
 }
 
+/// Matches paths whose conflict was resolved. Never matches when the caller
+/// doesn't compare two trees.
+#[derive(Clone, Debug)]
+pub struct ResolvedMatcher;
+
+impl Matcher for ResolvedMatcher {
+    fn matches(&self, matchee: Matchee) -> bool {
+        matchee.conflict == Some(ConflictStatus::Resolved)
+    }
+
+    fn visit(&self, _dir: &RepoPath) -> Visit {
+        Visit::SOME
+    }
+}
+
+/// Matches paths that are conflicted. Never matches when the caller has no
+/// conflict state to report.
+#[derive(Clone, Debug)]
+pub struct ConflictedMatcher;
+
+impl Matcher for ConflictedMatcher {
+    fn matches(&self, matchee: Matchee) -> bool {
+        matchee.conflict == Some(ConflictStatus::Conflicted)
+    }
+
+    fn visit(&self, _dir: &RepoPath) -> Visit {
+        Visit::SOME
+    }
+}
+
 /// Matches paths that are matched by any of the input matchers.
 #[derive(Clone, Debug)]
 pub struct UnionMatcher<M1, M2> {
@@ -629,6 +678,7 @@ mod tests {
     fn path_matchee(value: &str) -> Matchee<'_> {
         Matchee {
             path: RepoPath::from_internal_string(value).unwrap(),
+            conflict: None,
         }
     }
 
