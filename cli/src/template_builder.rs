@@ -202,52 +202,12 @@ impl<'a> ValueProperty<'a> {
         other: Self,
         registry: &TemplateTypeRegistry,
     ) -> Option<BoxedTemplateProperty<'a, bool>> {
-        match (self, other) {
-            (
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(lty),
-                    property: lhs,
-                },
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(rty),
-                    property: rhs,
-                },
-            ) if let Some(eq) = registry.get_eq_fn(&lty, &rty) => {
-                let out_property = (lhs, rhs).map(move |(l, r)| eq(l, r).expect("valid type"));
-                Some(out_property.into_dyn())
-            }
-            // Comparison between T and Option<U> doesn't fail, and returns
-            // false if either side is None. This is more capable than comparing
-            // Option<T> and Option<U> because PartialEq isn't implemented for
-            // different types wrapped in Option.
-            (
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(lty @ TemplateValueType::Scalar(_)),
-                    property: lhs,
-                },
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(TemplateValueType::Option(rid)),
-                    property: rhs,
-                },
-            ) if let Some(eq) = registry.get_eq_fn(&lty, &TemplateValueType::Scalar(rid)) => {
-                let out_property = (lhs, rhs).map(move |(l, r)| ignore_missing_value(eq(l, r)));
-                Some(out_property.into_dyn())
-            }
-            (
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(TemplateValueType::Option(lid)),
-                    property: lhs,
-                },
-                Self {
-                    ty_spec: TemplateValueTypeSpec::Type(rty @ TemplateValueType::Scalar(_)),
-                    property: rhs,
-                },
-            ) if let Some(eq) = registry.get_eq_fn(&TemplateValueType::Scalar(lid), &rty) => {
-                let out_property = (lhs, rhs).map(move |(l, r)| ignore_missing_value(eq(l, r)));
-                Some(out_property.into_dyn())
-            }
-            _ => None,
-        }
+        let lty = to_scalar_type(&self.ty_spec)?;
+        let rty = to_scalar_type(&other.ty_spec)?;
+        let eq = registry.get_eq_fn(&lty, &rty)?;
+        let out_property =
+            (self.property, other.property).map(move |(l, r)| eq(l, r).expect("valid type"));
+        Some(out_property.into_dyn())
     }
 
     fn try_into_cmp(
@@ -337,7 +297,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .register::<Option<i64>>("Option<Integer>")
         .formattable()
         .serializable()
-        .equatable()
         .comparable();
     registry
         .register::<ConfigValueWrapper>("ConfigValue")
@@ -368,8 +327,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
     registry
         .register::<Option<Email>>("Option<Email>")
         .formattable()
-        .serializable()
-        .equatable();
+        .serializable();
     registry.register::<SizeHint>("SizeHint").serializable();
     registry.register::<RegexCaptures>("RegexCaptures");
     registry
@@ -513,6 +471,17 @@ fn value_type_spec_name(
     match ty_spec {
         TemplateValueTypeSpec::Type(ty) => value_type_name(ty, registry),
         TemplateValueTypeSpec::Any(_) => "Any".into(),
+    }
+}
+
+fn to_scalar_type(ty_spec: &TemplateValueTypeSpec) -> Option<TemplateValueType> {
+    let TemplateValueTypeSpec::Type(ty) = ty_spec else {
+        return None;
+    };
+    match ty {
+        TemplateValueType::Scalar(_) => Some(ty.clone()),
+        TemplateValueType::Option(id) => Some(TemplateValueType::Scalar(*id)),
+        TemplateValueType::List(_) => None,
     }
 }
 
