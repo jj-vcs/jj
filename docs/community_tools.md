@@ -134,6 +134,17 @@ GitHub. Existing PRs follow their change IDs, keeping comments and review histor
 
 Find it [here][jj-stack].
 
+## Randori
+
+Randori is a desktop client for Jujutsu, written in Rust and rendered on the
+GPU with GPUI, with no webview. It builds on GG's jj engine and adds tabs, an
+integrated terminal, line-level split and squash, rebase by drag and drop,
+revision comparison, in-app resolution of two-sided conflicts, and the GitHub
+pull requests of the workspace. Packages are available for macOS, Windows and
+Linux.
+
+Find it [here][randori].
+
 ## Finding other integrations
 
 You can find other community contributed tools and integrations in our
@@ -159,4 +170,5 @@ You can find other community contributed tools and integrations in our
 [vjj]: https://github.com/noahmayr/vjj
 [jj-view]: https://github.com/brychanrobot/jj-view
 [jj-stack]: https://www.serpentine.com/software/jj-stack
+[randori]: https://github.com/jeonsu0609/Randori
 [Wiki]: https://github.com/jj-vcs/jj/wiki
