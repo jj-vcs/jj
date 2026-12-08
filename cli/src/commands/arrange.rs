@@ -138,12 +138,6 @@ pub(crate) async fn cmd_arrange(
         return Ok(());
     }
 
-    // Set up the terminal
-    io::stdout().execute(EnterAlternateScreen)?;
-    enable_raw_mode()?;
-    let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
-    terminal.clear()?;
-
     let mut state = State::new(commits, external_children).await?;
     state.update_commit_order();
 
@@ -161,11 +155,17 @@ pub(crate) async fn cmd_arrange(
         .parse_commit_template(ui, &template_string)?
         .labeled(["commit"]);
 
-    let result = run_tui(ui, &mut terminal, template, state);
-
-    // Restore the terminal
-    disable_raw_mode()?;
-    io::stdout().execute(LeaveAlternateScreen)?;
+    // Set up the terminal and ensure it is restored on early return.
+    io::stdout().execute(EnterAlternateScreen)?;
+    let run = || -> Result<_, CommandError> {
+        enable_raw_mode()?;
+        let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+        terminal.clear()?;
+        run_tui(ui, &mut terminal, template, state)
+    };
+    let result = run();
+    disable_raw_mode().ok();
+    io::stdout().execute(LeaveAlternateScreen).ok();
 
     if let Some(new_state) = result? {
         let mut tx = workspace_command.start_transaction();

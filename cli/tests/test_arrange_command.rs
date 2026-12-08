@@ -73,3 +73,26 @@ fn test_arrange_bad_revisions() {
     [exit status: 1]
     ");
 }
+
+#[test]
+fn test_arrange_bad_template() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    create_commit(&work_dir, "a", &[]);
+
+    let output = work_dir.run_jj(["arrange", "--config=templates.arrange='nonexistent()'"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: Failed to parse template: Function `nonexistent` doesn't exist
+    Caused by:  --> 1:1
+      |
+    1 | nonexistent()
+      | ^---------^
+      |
+      = Function `nonexistent` doesn't exist
+    [EOF]
+    [exit status: 1]
+    ");
+}
