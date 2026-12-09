@@ -11,7 +11,7 @@ import remarkYamlTable from './plugins/remark-yaml-table.mjs';
 import starlightStripMdExtension from './plugins/starlight-strip-md-extension.mjs';
 import { fileURLToPath } from 'node:url';
 
-const docsDir = fileURLToPath(new URL('src/content/docs', import.meta.url));
+const docsDir = fileURLToPath(new URL('../docs', import.meta.url));
 
 // https://astro.build/config
 export default defineConfig({
@@ -41,7 +41,7 @@ export default defineConfig({
 				ThemeSelect: './src/components/ThemeVersionSelect.astro',
 			},
 			markdown: {
-				processedDirs: ['../../docs'],
+				processedDirs: ['../docs'],
 			},
 			social: [
 				{
@@ -69,7 +69,6 @@ export default defineConfig({
 					collapsed: true,
 				},
 				{ label: 'FAQ', slug: 'faq' },
-				{ label: 'CLI reference', slug: 'cli-reference' },
 				{ label: 'Testimonials', slug: 'testimonials' },
 				{ label: 'Community-built tools', slug: 'community_tools' },
 				{
@@ -86,6 +85,7 @@ export default defineConfig({
 				{
 					label: 'Guides',
 					items: [
+						{ label: 'CLI options for specifying revisions', slug: 'guides/cli-revision-options' },
 						{ label: 'Divergent changes', slug: 'guides/divergence' },
 						{ label: 'Multiple remotes', slug: 'guides/multiple-remotes' },
 					],
@@ -98,6 +98,7 @@ export default defineConfig({
 						{ label: 'Fileset language', slug: 'filesets' },
 						{ label: 'Revset language', slug: 'revsets' },
 						{ label: 'Templating language', slug: 'templates' },
+						{ label: 'CLI reference', slug: 'cli-reference' },
 					],
 					collapsed: true,
 				},
@@ -120,6 +121,7 @@ export default defineConfig({
 						{ label: 'Architecture', slug: 'technical/architecture' },
 						{ label: 'Concurrency', slug: 'technical/concurrency' },
 						{ label: 'Conflicts', slug: 'technical/conflicts' },
+						{ label: 'Revset evaluation', slug: 'technical/revset-evaluation' },
 					],
 					collapsed: true,
 				},
@@ -129,6 +131,7 @@ export default defineConfig({
 						{ label: 'Guidelines and "How to...?"', slug: 'contributing' },
 						{ label: 'Code of conduct', slug: 'code-of-conduct' },
 						{ label: 'Style guide', slug: 'style_guide' },
+						{ label: 'Project decisions', slug: 'project-decisions' },
 						{ label: 'Design docs', slug: 'design_docs' },
 						{ label: 'Design doc blueprint', slug: 'design_doc_blueprint' },
 						{ label: 'Releasing', slug: 'releasing' },
@@ -142,11 +145,12 @@ export default defineConfig({
 					items: [
 						{ label: 'git-submodules', slug: 'design/git-submodules' },
 						{ label: 'git-submodule-storage', slug: 'design/git-submodule-storage' },
-						{ label: 'JJ run', slug: 'design/run' },
+						{ label: 'jj run', slug: 'design/run' },
 						{ label: 'Sparse patterns v2', slug: 'design/sparse-v2' },
-						{ label: 'Tracking branches', slug: 'design/tracking-branches' },
 						{ label: 'Copy tracking and tracing', slug: 'design/copy-tracking' },
 						{ label: 'Secure config', slug: 'design/secure-config' },
+						{ label: 'Managed config', slug: 'design/managed-config' },
+						{ label: 'jj converge (aka resolve-divergence)', slug: 'design/jj-converge-command' },
 					],
 					collapsed: true,
 				},
@@ -155,4 +159,18 @@ export default defineConfig({
 			],
 		}),
 	],
+	vite: {
+		resolve: {
+			// The markdown content files live in `docs/` which is outside the vite
+			// project root `web/`. Import statements in `docs/` will therefore not
+			// resolve dependencies in `web/node_modules/`. This is specifically
+			// relevant for `*.mdx` files, which use import statements and JSX syntax
+			// to use components that don't map onto some markdown syntax, for example
+			// the `<Tabs>` component. This `dedupe` option has a different purpose,
+			// but can still be used to fix the problem. It forces dependency
+			// resolution to start from the project root. see:
+			// https://vite.dev/config/shared-options#resolve-dedupe
+			dedupe: ['@astrojs/starlight'],
+		},
+	},
 });
