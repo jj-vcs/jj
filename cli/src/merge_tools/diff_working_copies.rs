@@ -46,6 +46,7 @@ pub(crate) struct DiffWorkingCopies {
     left: TreeState,
     right: TreeState,
     output: Option<TreeState>,
+    changed_files: Vec<RepoPathBuf>,
 }
 
 impl DiffWorkingCopies {
@@ -64,11 +65,7 @@ impl DiffWorkingCopies {
 
     /// The paths of the files that were checked out to disk.
     pub fn checked_out_files(&self) -> &[RepoPathBuf] {
-        debug_assert_eq!(self.left.sparse_patterns(), self.right.sparse_patterns());
-        if let Some(output) = &self.output {
-            debug_assert_eq!(self.left.sparse_patterns(), output.sparse_patterns());
-        }
-        self.left.sparse_patterns()
+        &self.changed_files
     }
 
     /// Returns command variables (`$left`, `$right`, and optionally `$output`)
@@ -188,6 +185,7 @@ pub(crate) async fn check_out_trees(
         left,
         right,
         output,
+        changed_files,
     })
 }
 
