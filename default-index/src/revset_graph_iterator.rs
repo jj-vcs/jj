@@ -173,12 +173,18 @@ impl<'a> RevsetGraphWalk<'a> {
                 }
             }
         } else {
-            let mut edges = Vec::new();
+            let mut edges: Vec<CommitGraphEdge> = Vec::new();
             let mut known_ancestors = PositionsBitSet::with_max_pos(index_entry.position());
             for parent in parent_entries {
                 let parent_position = parent.position();
                 self.consume_to(index, parent_position)?;
                 if self.look_ahead.binary_search(&parent_position).is_ok() {
+                    if known_ancestors.get_set(parent_position) {
+                        // A previous external parent may have already added an
+                        // indirect edge to this commit; remove it before
+                        // adding the direct edge.
+                        edges.retain(|edge| edge.target != parent_position);
+                    }
                     edges.push(CommitGraphEdge::direct(parent_position));
                 } else {
                     let parent_edges = self.edges_from_external_commit(index, parent)?;
