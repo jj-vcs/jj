@@ -17,6 +17,8 @@ use std::io::Write as _;
 use testutils::TestResult;
 
 use crate::common::TestEnvironment;
+#[cfg(unix)]
+use crate::common::to_toml_value;
 
 #[test]
 fn test_sparse_manage_patterns() {
@@ -193,6 +195,75 @@ fn test_sparse_manage_patterns() {
     [EOF]
     [exit status: 1]
     "#);
+}
+
+/// Sets up `script` as the editor. The path to the edited file is `$1`.
+#[cfg(unix)]
+fn set_up_shell_editor(test_env: &TestEnvironment, script: &str) {
+    let script_path = test_env.env_root().join("editor.sh");
+    std::fs::write(&script_path, script).unwrap();
+    let script_path = to_toml_value(script_path.to_str().unwrap());
+    test_env.add_config(format!(r#"ui.editor = ["sh", {script_path}]"#));
+}
+
+#[cfg(unix)]
+#[test]
+fn test_sparse_edit_concurrent_change() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("file1", "contents");
+    work_dir.write_file("file2", "contents");
+
+    // Another command changes the patterns while the editor is open
+    let jj_path = assert_cmd::cargo::cargo_bin!("jj");
+    set_up_shell_editor(
+        &test_env,
+        &format!(
+            "'{}' sparse set --clear --add file2\nprintf 'file1\\n' > \"$1\"\n",
+            jj_path.display()
+        ),
+    );
+    let output = work_dir.run_jj(["sparse", "edit"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 0 files, modified 0 files, removed 1 files
+    Error: Concurrent working copy operation. Try again.
+    [EOF]
+    [exit status: 1]
+    ");
+    // The other command's patterns are kept
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    file2
+    [EOF]
+    ");
+}
+
+#[cfg(unix)]
+#[test]
+fn test_sparse_edit_snapshots_changes_made_while_editing() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("file1", "contents");
+    work_dir.write_file("file2", "contents");
+
+    // file1 is modified while the editor is open, and removed by the edit
+    set_up_shell_editor(
+        &test_env,
+        "printf modified > file1\nprintf 'file2\\n' > \"$1\"\n",
+    );
+    let output = work_dir.run_jj(["sparse", "edit"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 0 files, modified 0 files, removed 1 files
+    [EOF]
+    ");
+    assert!(!work_dir.root().join("file1").exists());
+    // The modification was recorded before the file was removed
+    let output = work_dir.run_jj(["file", "show", "file1"]);
+    insta::assert_snapshot!(output, @"modified[EOF]");
 }
 
 #[test]

@@ -15,7 +15,7 @@
 use jj_lib::repo_path::RepoPathBuf;
 use tracing::instrument;
 
-use super::update_sparse_patterns_with;
+use super::update_sparse_patterns;
 use crate::cli_util::CommandHelper;
 use crate::command_error::CommandError;
 use crate::ui::Ui;
@@ -31,8 +31,7 @@ pub async fn cmd_sparse_reset(
     _args: &SparseResetArgs,
 ) -> Result<(), CommandError> {
     let mut workspace_command = command.workspace_helper(ui).await?;
-    update_sparse_patterns_with(ui, &mut workspace_command, |_ui, _old_patterns| {
-        Ok(vec![RepoPathBuf::root()])
-    })
-    .await
+    let old_patterns = workspace_command.working_copy().sparse_patterns()?.to_vec();
+    let new_patterns = vec![RepoPathBuf::root()];
+    update_sparse_patterns(ui, &mut workspace_command, &old_patterns, new_patterns).await
 }

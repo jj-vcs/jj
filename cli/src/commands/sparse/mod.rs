@@ -18,6 +18,7 @@ mod reset;
 mod set;
 
 use clap::Subcommand;
+use jj_frontend::runner::RunnerError;
 use jj_lib::repo_path::RepoPathBuf;
 use tracing::instrument;
 
@@ -60,13 +61,18 @@ pub(crate) async fn cmd_sparse(
     }
 }
 
-async fn update_sparse_patterns_with(
+/// Replaces the sparse patterns, which were `old_patterns` when they were
+/// read, with `new_patterns`, and updates the files in the working copy.
+async fn update_sparse_patterns(
     ui: &mut Ui,
     workspace_command: &mut WorkspaceCommandHelper,
-    f: impl FnOnce(&mut Ui, &[RepoPathBuf]) -> Result<Vec<RepoPathBuf>, CommandError>,
+    old_patterns: &[RepoPathBuf],
+    new_patterns: Vec<RepoPathBuf>,
 ) -> Result<(), CommandError> {
     let (mut locked_ws, wc_commit) = workspace_command.start_working_copy_mutation().await?;
-    let new_patterns = f(ui, locked_ws.locked_wc().sparse_patterns()?)?;
+    if locked_ws.locked_wc().sparse_patterns()? != old_patterns {
+        return Err(RunnerError::ConcurrentWorkingCopyOperation.into());
+    }
     let stats = locked_ws
         .locked_wc()
         .set_sparse_patterns(new_patterns)

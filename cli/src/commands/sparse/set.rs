@@ -18,7 +18,7 @@ use itertools::Itertools as _;
 use jj_lib::repo_path::RepoPathBuf;
 use tracing::instrument;
 
-use super::update_sparse_patterns_with;
+use super::update_sparse_patterns;
 use crate::cli_util::CommandHelper;
 use crate::command_error::CommandError;
 use crate::ui::Ui;
@@ -59,18 +59,17 @@ pub async fn cmd_sparse_set(
     args: &SparseSetArgs,
 ) -> Result<(), CommandError> {
     let mut workspace_command = command.workspace_helper(ui).await?;
-    update_sparse_patterns_with(ui, &mut workspace_command, |_ui, old_patterns| {
-        let mut new_patterns = HashSet::new();
-        if !args.clear {
-            new_patterns.extend(old_patterns.iter().cloned());
-            for path in &args.remove {
-                new_patterns.remove(path);
-            }
+    let old_patterns = workspace_command.working_copy().sparse_patterns()?.to_vec();
+    let mut new_patterns = HashSet::new();
+    if !args.clear {
+        new_patterns.extend(old_patterns.iter().cloned());
+        for path in &args.remove {
+            new_patterns.remove(path);
         }
-        for path in &args.add {
-            new_patterns.insert(path.to_owned());
-        }
-        Ok(new_patterns.into_iter().sorted_unstable().collect())
-    })
-    .await
+    }
+    for path in &args.add {
+        new_patterns.insert(path.to_owned());
+    }
+    let new_patterns = new_patterns.into_iter().sorted_unstable().collect();
+    update_sparse_patterns(ui, &mut workspace_command, &old_patterns, new_patterns).await
 }
