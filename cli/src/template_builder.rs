@@ -2247,7 +2247,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|items| O::from_option(items.into_iter().next()));
-            Ok(ValueProperty::new(out_property.into_dyn()))
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2255,7 +2255,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|mut items| O::from_option(items.pop()));
-            Ok(ValueProperty::new(out_property.into_dyn()))
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2266,7 +2266,7 @@ where
             let out_property = (self_property, index).map(|(mut items, index)| {
                 O::from_option((index < items.len()).then(|| items.remove(index)))
             });
-            Ok(ValueProperty::new(out_property.into_dyn()))
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2277,7 +2277,7 @@ where
                 items.reverse();
                 items
             });
-            Ok(ValueProperty::new(out_property.into_dyn()))
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2287,7 +2287,7 @@ where
             let count = expect_usize_expression(language, diagnostics, build_ctx, count_node)?;
             let out_property = (self_property, count)
                 .map(|(items, count)| items.into_iter().skip(count).collect_vec());
-            Ok(ValueProperty::new(out_property.into_dyn()))
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2297,7 +2297,7 @@ where
             let count = expect_usize_expression(language, diagnostics, build_ctx, count_node)?;
             let out_property = (self_property, count)
                 .map(|(items, count)| items.into_iter().take(count).collect_vec());
-            Ok(ValueProperty::new(out_property.into_dyn()))
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
