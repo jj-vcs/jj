@@ -40,6 +40,7 @@ use crate::fileset_parser::FunctionCallNode;
 use crate::fileset_parser::UnaryOp;
 use crate::ui_path::RepoPathUiConverter;
 use crate::ui_path::UiPathParseError;
+use crate::working_copy::WorkingCopy;
 
 /// Error occurred during file pattern parsing.
 #[derive(Debug, Error)]
@@ -293,6 +294,24 @@ static BUILTIN_FUNCTION_MAP: LazyLock<HashMap<&str, FilesetFunction>> = LazyLock
         function.expect_no_arguments()?;
         Ok(FilesetExpression::all())
     });
+    map.insert("sparse", |_diagnostics, context, function| {
+        function.expect_no_arguments()?;
+        let working_copy = context.working_copy.ok_or_else(|| {
+            FilesetParseError::expression(
+                "`sparse()` is not available in this context",
+                function.name_span,
+            )
+        })?;
+        let sparse_patterns = working_copy.sparse_patterns().map_err(|err| {
+            FilesetParseError::expression("Failed to read sparse patterns", function.name_span)
+                .with_source(err)
+        })?;
+        let expressions = sparse_patterns
+            .iter()
+            .map(|path| FilesetExpression::prefix_path(path.clone()))
+            .collect();
+        Ok(FilesetExpression::union_all(expressions))
+    });
     map
 });
 
@@ -370,12 +389,14 @@ fn resolve_expression(
 }
 
 /// Information needed to parse fileset expression.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct FilesetParseContext<'a> {
     /// Aliases to be expanded.
     pub aliases_map: &'a FilesetAliasesMap,
     /// Context to resolve cwd-relative paths.
     pub path_converter: &'a RepoPathUiConverter,
+    /// Working copy whose sparse patterns `sparse()` resolves to.
+    pub working_copy: Option<&'a dyn WorkingCopy>,
 }
 
 /// Parses text into `FilesetExpression` without bare string fallback.
@@ -438,6 +459,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -505,6 +527,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur*"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -716,6 +739,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -837,6 +861,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur*"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -934,11 +959,16 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
         insta::assert_debug_snapshot!(parse("all()")?, @"All");
         insta::assert_debug_snapshot!(parse("none()")?, @"None");
+        // There's no working copy to read the sparse patterns from
+        insta::assert_debug_snapshot!(
+            parse("sparse()").unwrap_err().kind(),
+            @r#"Expression("`sparse()` is not available in this context")"#);
         insta::assert_debug_snapshot!(parse("all(x)").unwrap_err().kind(), @r#"
         InvalidArguments {
             name: "all",
@@ -966,6 +996,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 

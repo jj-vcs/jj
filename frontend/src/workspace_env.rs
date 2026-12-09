@@ -221,6 +221,7 @@ impl WorkspaceEnvironment {
         FilesetParseContext {
             aliases_map: &self.fileset_aliases_map,
             path_converter: &self.path_converter,
+            working_copy: None,
         }
     }
 
@@ -233,6 +234,7 @@ impl WorkspaceEnvironment {
         FilesetParseContext {
             aliases_map: &self.fileset_aliases_map,
             path_converter: &ROOT_PATH_CONVERTER,
+            working_copy: None,
         }
     }
 
@@ -241,6 +243,7 @@ impl WorkspaceEnvironment {
         let workspace_context = RevsetWorkspaceContext {
             path_converter: &self.path_converter,
             workspace_name: &self.workspace_name,
+            working_copy: None,
         };
         let now = if let Some(timestamp) = self.settings.commit_timestamp() {
             Timestamp::from_millisecond(timestamp.timestamp.0)
