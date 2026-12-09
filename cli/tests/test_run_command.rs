@@ -2261,9 +2261,7 @@ fn test_run_sparse() {
     [EOF]
     ");
 
-    work_dir
-        .run_jj(&["sparse", "set", "--clear", "--add", "a", "--add", "b"])
-        .success();
+    work_dir.run_jj(&["sparse", "set", "a", "b"]).success();
 
     let stdout = work_dir
         .run_jj(&["run", "-r", "..@", "--", "ls"])

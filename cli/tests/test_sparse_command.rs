@@ -40,7 +40,7 @@ fn test_sparse_manage_patterns() {
     ");
 
     // Can stop tracking all files
-    let output = work_dir.run_jj(["sparse", "set", "--remove", "."]);
+    let output = work_dir.run_jj(["sparse", "set", "--clear"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Added 0 files, modified 0 files, removed 3 files
@@ -62,29 +62,14 @@ fn test_sparse_manage_patterns() {
     [EOF]
     ");
 
-    // Run commands in sub directory to ensure that patterns are parsed as
-    // workspace-relative paths, not cwd-relative ones.
-    let sub_dir = work_dir.create_dir("sub");
-
-    // Not a workspace-relative path
-    let output = sub_dir.run_jj(["sparse", "set", "--add=../file2"]);
-    insta::assert_snapshot!(output, @r#"
-    ------- stderr -------
-    error: invalid value '../file2' for '--add <ADD>': Invalid component ".." in repo-relative path "../file2"
-
-    For more information, try '--help'.
-    [EOF]
-    [exit status: 2]
-    "#);
-
-    // Can `--add` a few files
-    let output = sub_dir.run_jj(["sparse", "set", "--add", "file2", "--add", "file3"]);
+    // Can `--include` a few files
+    let output = work_dir.run_jj(["sparse", "set", "--include", "file2", "--include", "file3"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Added 2 files, modified 0 files, removed 0 files
     [EOF]
     ");
-    let output = sub_dir.run_jj(["sparse", "list"]);
+    let output = work_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
     + file2
     + file3
@@ -94,16 +79,23 @@ fn test_sparse_manage_patterns() {
     assert!(work_dir.root().join("file2").exists());
     assert!(work_dir.root().join("file3").exists());
 
-    // Can combine `--add` and `--remove`
-    let output = sub_dir.run_jj([
-        "sparse", "set", "--add", "file1", "--remove", "file2", "--remove", "file3",
+    // Can combine `--include` and `--exclude`
+    let output = work_dir.run_jj([
+        "sparse",
+        "set",
+        "--include",
+        "file1",
+        "--exclude",
+        "file2",
+        "--exclude",
+        "file3",
     ]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Added 1 files, modified 0 files, removed 2 files
     [EOF]
     ");
-    let output = sub_dir.run_jj(["sparse", "list"]);
+    let output = work_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
     + file1
     [EOF]
@@ -112,14 +104,14 @@ fn test_sparse_manage_patterns() {
     assert!(!work_dir.root().join("file2").exists());
     assert!(!work_dir.root().join("file3").exists());
 
-    // Can use `--clear` and `--add`
-    let output = sub_dir.run_jj(["sparse", "set", "--clear", "--add", "file2"]);
+    // Can use `--clear` and `--include`
+    let output = work_dir.run_jj(["sparse", "set", "--clear", "--include", "file2"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Added 1 files, modified 0 files, removed 1 files
     [EOF]
     ");
-    let output = sub_dir.run_jj(["sparse", "list"]);
+    let output = work_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
     + file2
     [EOF]
@@ -127,6 +119,10 @@ fn test_sparse_manage_patterns() {
     assert!(!work_dir.root().join("file1").exists());
     assert!(work_dir.root().join("file2").exists());
     assert!(!work_dir.root().join("file3").exists());
+
+    // Run commands in sub directory to ensure that edited patterns are parsed
+    // as workspace-relative paths, not cwd-relative ones.
+    let sub_dir = work_dir.create_dir("sub");
 
     // Can reset back to all files
     let output = sub_dir.run_jj(["sparse", "reset"]);
@@ -343,6 +339,60 @@ fn test_sparse_set_filesets() {
     ");
 }
 
+#[test]
+fn test_sparse_set_deprecated_flags() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("file1", "contents");
+    work_dir.write_file("file2", "contents");
+    let sub_dir = work_dir.create_dir("sub");
+
+    // Paths are relative to the workspace root, not to the current directory
+    let output = sub_dir.run_jj(["sparse", "set", "--add=../file2"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    error: invalid value '../file2' for '--add <ADD>': Invalid component ".." in repo-relative path "../file2"
+
+    For more information, try '--help'.
+    [EOF]
+    [exit status: 2]
+    "#);
+    let output = sub_dir.run_jj(["sparse", "set", "--clear", "--add=file1", "--add=file2"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Warning: `--add` is deprecated; use `--include` instead
+    Hint: `--include` and `--exclude` take fileset expressions with paths relative to the current directory.
+    [EOF]
+    ");
+    let output = sub_dir.run_jj(["sparse", "set", "--remove=file2"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Warning: `--remove` is deprecated; use `--exclude` instead
+    Hint: `--include` and `--exclude` take fileset expressions with paths relative to the current directory.
+    Added 0 files, modified 0 files, removed 1 files
+    [EOF]
+    ");
+    let output = sub_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + file1
+    [EOF]
+    ");
+
+    // Can't be combined with the new flags
+    let output = sub_dir.run_jj(["sparse", "set", "--add=file2", "--include=../file2"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    error: the argument '--add <ADD>' cannot be used with '--include <FILESET>'
+
+    Usage: jj sparse set [OPTIONS] [FILESETS]...
+
+    For more information, try '--help'.
+    [EOF]
+    [exit status: 2]
+    ");
+}
+
 /// Sets up `script` as the editor. The path to the edited file is `$1`.
 #[cfg(unix)]
 fn set_up_shell_editor(test_env: &TestEnvironment, script: &str) {
@@ -366,7 +416,7 @@ fn test_sparse_edit_concurrent_change() {
     set_up_shell_editor(
         &test_env,
         &format!(
-            "'{}' sparse set --clear --add file2\nprintf '+ file1\\n' > \"$1\"\n",
+            "'{}' sparse set file2\nprintf '+ file1\\n' > \"$1\"\n",
             jj_path.display()
         ),
     );
@@ -506,9 +556,7 @@ fn test_sparse_function() {
     let work_dir = test_env.work_dir("repo");
     work_dir.write_file("file1", "contents");
     work_dir.write_file("file2", "contents");
-    work_dir
-        .run_jj(["sparse", "set", "--clear", "--add", "file1"])
-        .success();
+    work_dir.run_jj(["sparse", "set", "file1"]).success();
 
     // `sparse()` matches the paths in the sparse checkout
     let output = work_dir.run_jj(["file", "list", "sparse()"]);

@@ -71,17 +71,19 @@ pub struct SparseSetArgs {
     #[arg(add = ArgValueCompleter::new(complete::all_revision_files))]
     exclude: Vec<String>,
 
-    /// Patterns to add to the working copy
+    /// Deprecated. Use `--include` instead.
     #[arg(
         long,
+        hide = true,
         value_hint = clap::ValueHint::AnyPath,
         value_parser = |s: &str| RepoPathBuf::from_relative_path(s),
     )]
     add: Vec<RepoPathBuf>,
 
-    /// Patterns to remove from the working copy
+    /// Deprecated. Use `--exclude` instead.
     #[arg(
         long,
+        hide = true,
         conflicts_with = "clear",
         value_hint = clap::ValueHint::AnyPath,
         value_parser = |s: &str| RepoPathBuf::from_relative_path(s),
@@ -99,6 +101,25 @@ pub async fn cmd_sparse_set(
     command: &CommandHelper,
     args: &SparseSetArgs,
 ) -> Result<(), CommandError> {
+    if !args.add.is_empty() {
+        writeln!(
+            ui.warning_default(),
+            "`--add` is deprecated; use `--include` instead"
+        )?;
+    }
+    if !args.remove.is_empty() {
+        writeln!(
+            ui.warning_default(),
+            "`--remove` is deprecated; use `--exclude` instead"
+        )?;
+    }
+    if !args.add.is_empty() || !args.remove.is_empty() {
+        writeln!(
+            ui.hint_default(),
+            "`--include` and `--exclude` take fileset expressions with paths relative to the \
+             current directory."
+        )?;
+    }
     let mut workspace_command = command.workspace_helper(ui).await?;
     let old_patterns = workspace_command.working_copy().sparse_patterns()?.clone();
     let mut rules = if args.clear || !args.filesets.is_empty() {
