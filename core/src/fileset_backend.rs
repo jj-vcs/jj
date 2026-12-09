@@ -69,6 +69,49 @@ impl FilePattern {
             Self::FileGlob { .. } | Self::PrefixGlob { .. } => None,
         }
     }
+
+    /// Returns the path all paths matched by this pattern start with.
+    fn base_path(&self) -> &RepoPath {
+        match self {
+            Self::FilePath(path) | Self::PrefixPath(path) => path,
+            Self::FileGlob { dir, .. } | Self::PrefixGlob { dir, .. } => dir,
+        }
+    }
+
+    /// Returns false if this pattern is known not to match `path`.
+    fn may_match(&self, path: &RepoPath) -> bool {
+        match self {
+            Self::FilePath(file) => path == file.as_ref(),
+            Self::PrefixPath(prefix) => path.starts_with(prefix),
+            // Globs only match paths below their directory
+            Self::FileGlob { dir, .. } | Self::PrefixGlob { dir, .. } => {
+                path != dir.as_ref() && path.starts_with(dir)
+            }
+        }
+    }
+
+    /// Returns true if every path matched by `self` is known to be matched by
+    /// `other`.
+    fn is_subset_of(&self, other: &Self) -> bool {
+        match other {
+            Self::PrefixPath(prefix) => self.base_path().starts_with(prefix),
+            _ => self == other,
+        }
+    }
+
+    /// Returns true if no path is known to be matched by both `self` and
+    /// `other`.
+    fn is_disjoint_from(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::FilePath(path), pattern) | (pattern, Self::FilePath(path)) => {
+                !pattern.may_match(path)
+            }
+            _ => {
+                let (base1, base2) = (self.base_path(), other.base_path());
+                !base1.starts_with(base2) && !base2.starts_with(base1)
+            }
+        }
+    }
 }
 
 /// AST-level representation of the fileset expression.
@@ -134,6 +177,63 @@ impl FilesetExpression {
     /// Expression that matches `self` but not `other`.
     pub fn difference(self, other: Self) -> Self {
         Self::Difference(Box::new(self), Box::new(other))
+    }
+
+    /// Returns true if every path matched by `self` is known to be matched by
+    /// `other`.
+    ///
+    /// This is a conservative check. It may return false even if `self` is a
+    /// subset of `other`.
+    pub fn is_subset_of(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, _) | (_, Self::All) => true,
+            (Self::UnionAll(exprs), _) => exprs.iter().all(|expr| expr.is_subset_of(other)),
+            (_, Self::Intersection(expr1, expr2)) => {
+                self.is_subset_of(expr1) && self.is_subset_of(expr2)
+            }
+            (_, Self::Difference(expr1, expr2)) => {
+                self.is_subset_of(expr1) && self.is_disjoint_from(expr2)
+            }
+            (_, Self::UnionAll(exprs)) => exprs.iter().any(|expr| self.is_subset_of(expr)),
+            (Self::Intersection(expr1, expr2), _) => {
+                expr1.is_subset_of(other) || expr2.is_subset_of(other)
+            }
+            (Self::Difference(expr1, _), _) => expr1.is_subset_of(other),
+            (Self::Pattern(pattern1), Self::Pattern(pattern2)) => pattern1.is_subset_of(pattern2),
+            (Self::All, Self::Pattern(pattern)) => {
+                matches!(pattern, FilePattern::PrefixPath(path) if path.is_root())
+            }
+            (Self::All | Self::Pattern(_), Self::None) => false,
+        }
+    }
+
+    /// Returns true if no path is known to be matched by both `self` and
+    /// `other`.
+    ///
+    /// This is a conservative check. It may return false even if `self` and
+    /// `other` are disjoint.
+    pub fn is_disjoint_from(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, _) | (_, Self::None) => true,
+            (Self::UnionAll(exprs), _) => exprs.iter().all(|expr| expr.is_disjoint_from(other)),
+            (_, Self::UnionAll(exprs)) => exprs.iter().all(|expr| self.is_disjoint_from(expr)),
+            (Self::Intersection(expr1, expr2), _) => {
+                expr1.is_disjoint_from(other) || expr2.is_disjoint_from(other)
+            }
+            (_, Self::Intersection(expr1, expr2)) => {
+                self.is_disjoint_from(expr1) || self.is_disjoint_from(expr2)
+            }
+            (Self::Difference(expr1, expr2), _) => {
+                expr1.is_disjoint_from(other) || other.is_subset_of(expr2)
+            }
+            (_, Self::Difference(expr1, expr2)) => {
+                self.is_disjoint_from(expr1) || self.is_subset_of(expr2)
+            }
+            (Self::Pattern(pattern1), Self::Pattern(pattern2)) => {
+                pattern1.is_disjoint_from(pattern2)
+            }
+            (Self::All, _) | (_, Self::All) => false,
+        }
     }
 
     /// Flattens union expression at most one level.
@@ -308,6 +408,87 @@ mod tests {
             )),
             ["a", "b", "c", "d", "e", "f"].map(repo_path_buf)
         );
+    }
+
+    #[test]
+    fn test_is_subset_of() {
+        let prefix = |path: &str| FilesetExpression::prefix_path(repo_path_buf(path));
+        let file = |path: &str| FilesetExpression::file_path(repo_path_buf(path));
+        let glob = |dir: &str, pattern: &str| {
+            FilesetExpression::pattern(FilePattern::FileGlob {
+                dir: repo_path_buf(dir),
+                pattern: Box::new(PathGlobPattern::parse(pattern).unwrap()),
+            })
+        };
+
+        assert!(FilesetExpression::none().is_subset_of(&FilesetExpression::none()));
+        assert!(FilesetExpression::all().is_subset_of(&prefix("")));
+        assert!(!FilesetExpression::all().is_subset_of(&prefix("a")));
+        assert!(prefix("a").is_subset_of(&prefix("a")));
+        assert!(prefix("a/b").is_subset_of(&prefix("a")));
+        assert!(!prefix("a").is_subset_of(&prefix("a/b")));
+        assert!(!prefix("ab").is_subset_of(&prefix("a")));
+        assert!(file("a/b").is_subset_of(&prefix("a")));
+        assert!(!prefix("a").is_subset_of(&file("a")));
+        assert!(glob("a", "*.rs").is_subset_of(&prefix("a")));
+        assert!(glob("a", "*.rs").is_subset_of(&glob("a", "*.rs")));
+        assert!(!glob("a", "*.rs").is_subset_of(&glob("a", "*")));
+
+        let a_and_b = FilesetExpression::union_all(vec![prefix("a"), prefix("b")]);
+        let b_and_a = FilesetExpression::union_all(vec![prefix("b"), prefix("a")]);
+        assert!(a_and_b.is_subset_of(&b_and_a));
+        assert!(prefix("b/c").is_subset_of(&a_and_b));
+        assert!(!a_and_b.is_subset_of(&prefix("a")));
+
+        let a_but_b = prefix("a").difference(prefix("a/b"));
+        assert!(a_but_b.is_subset_of(&prefix("a")));
+        assert!(a_but_b.is_subset_of(&a_but_b));
+        assert!(prefix("a/c").is_subset_of(&a_but_b));
+        assert!(!prefix("a/b/c").is_subset_of(&a_but_b));
+
+        let a_in_b = prefix("a").intersection(prefix("b"));
+        assert!(a_in_b.is_subset_of(&prefix("a")));
+        assert!(a_in_b.is_subset_of(&a_in_b));
+        assert!(!prefix("a").is_subset_of(&a_in_b));
+    }
+
+    #[test]
+    fn test_is_disjoint_from() {
+        let prefix = |path: &str| FilesetExpression::prefix_path(repo_path_buf(path));
+        let file = |path: &str| FilesetExpression::file_path(repo_path_buf(path));
+        let glob = |dir: &str, pattern: &str| {
+            FilesetExpression::pattern(FilePattern::FileGlob {
+                dir: repo_path_buf(dir),
+                pattern: Box::new(PathGlobPattern::parse(pattern).unwrap()),
+            })
+        };
+
+        assert!(FilesetExpression::none().is_disjoint_from(&FilesetExpression::all()));
+        assert!(!FilesetExpression::all().is_disjoint_from(&prefix("a")));
+        assert!(prefix("a").is_disjoint_from(&prefix("b")));
+        assert!(prefix("a").is_disjoint_from(&prefix("ab")));
+        assert!(!prefix("a").is_disjoint_from(&prefix("a/b")));
+        assert!(!prefix("a/b").is_disjoint_from(&prefix("a")));
+        assert!(file("a").is_disjoint_from(&file("b")));
+        assert!(file("a").is_disjoint_from(&prefix("a/b")));
+        assert!(!file("a/b").is_disjoint_from(&prefix("a")));
+        // Globs only match paths below their directory
+        assert!(file("a").is_disjoint_from(&glob("a", "*")));
+        assert!(!file("a/b").is_disjoint_from(&glob("a", "*")));
+        assert!(glob("a", "*").is_disjoint_from(&glob("b", "*")));
+
+        let a_and_b = FilesetExpression::union_all(vec![prefix("a"), prefix("b")]);
+        assert!(a_and_b.is_disjoint_from(&prefix("c")));
+        assert!(!a_and_b.is_disjoint_from(&prefix("b/c")));
+
+        let a_but_b = prefix("a").difference(prefix("a/b"));
+        assert!(a_but_b.is_disjoint_from(&prefix("a/b/c")));
+        assert!(prefix("a/b/c").is_disjoint_from(&a_but_b));
+        assert!(!a_but_b.is_disjoint_from(&prefix("a/c")));
+
+        let a_in_b = prefix("a").intersection(prefix("b"));
+        assert!(a_in_b.is_disjoint_from(&prefix("c")));
+        assert!(prefix("c").is_disjoint_from(&a_in_b));
     }
 
     #[test]
