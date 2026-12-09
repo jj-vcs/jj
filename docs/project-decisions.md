@@ -1,4 +1,6 @@
-# Project decisions
+---
+title: Project decisions
+---
 
 This is a list of some decisions that the project has made in the past,
 especially regarding certain features. If you would like to revisit these
@@ -8,7 +10,7 @@ these features as a "proposal"; we will probably just link you to this page.
 
 ## AI/LLM Policy
 
-Please see the [AI policy](contributing.md#use-of-ai-and-llm-tools).
+Please see the [AI policy](contributing.mdx#use-of-ai-and-llm-tools).
 
 References: [#9219](https://github.com/jj-vcs/jj/issues/9219),
 [#10057](https://github.com/jj-vcs/jj/pull/10057)
