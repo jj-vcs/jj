@@ -3387,15 +3387,25 @@ Reset the patterns to include all files in the working copy
 
 Update the patterns that are present in the working copy
 
-For example, if all you need is the `README.md` and the `lib/` directory, use `jj sparse set --clear --add README.md --add lib`. If you no longer need the `lib` directory, use `jj sparse set --remove lib`.
+Patterns are fileset expressions (see `jj help -k filesets`). Like in other commands, paths are relative to the current directory.
 
-**Usage:** `jj sparse set [OPTIONS]`
+For example, if all you need is the `README.md` and the `lib/` directory, use `jj sparse set README.md lib`. If you then no longer need the `lib/tests/` directory, use `jj sparse set --exclude lib/tests`.
+
+`--include` and `--exclude` add rules (see `jj sparse --help`) after the current patterns in the order they're given.
+
+**Usage:** `jj sparse set [OPTIONS] [FILESETS]...`
+
+###### **Arguments:**
+
+* `<FILESETS>` — Replace the patterns with the files matched by these filesets
 
 ###### **Options:**
 
+* `--include <FILESET>` — Add the files matched by this fileset (can be repeated)
+* `--exclude <FILESET>` — Remove the files matched by this fileset (can be repeated)
 * `--add <ADD>` — Patterns to add to the working copy
 * `--remove <REMOVE>` — Patterns to remove from the working copy
-* `--clear` — Include no files in the working copy (combine with --add)
+* `--clear` — Start from no files instead of the current patterns
 
 
 

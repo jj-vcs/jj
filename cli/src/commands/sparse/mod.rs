@@ -21,7 +21,6 @@ use clap::Subcommand;
 use jj_frontend::runner::RunnerError;
 use jj_lib::fileset;
 use jj_lib::fileset::FilesetExpression;
-use jj_lib::repo_path::RepoPathBuf;
 use jj_lib::sparse::SparseRule;
 use jj_lib::sparse::SparseRuleKind;
 use tracing::instrument;
@@ -39,7 +38,6 @@ use crate::cli_util::WorkspaceCommandHelper;
 use crate::cli_util::print_checkout_stats;
 use crate::command_error::CommandError;
 use crate::command_error::internal_error_with_message;
-use crate::command_error::user_error;
 use crate::ui::Ui;
 
 /// Manage which paths from the working-copy commit are present in the working copy
@@ -112,24 +110,4 @@ fn format_sparse_rule(rule: &SparseRule) -> String {
     };
     let expression = fileset::format_workspace_relative(&rule.expression);
     format!("{marker} {expression}")
-}
-
-/// Returns the paths of the sparse patterns, which must be path prefixes.
-fn sparse_patterns_to_paths(
-    patterns: &FilesetExpression,
-) -> Result<Vec<RepoPathBuf>, CommandError> {
-    let paths = patterns
-        .to_prefix_paths()
-        .ok_or_else(|| user_error("The sparse patterns aren't a list of paths"))?;
-    Ok(paths.into_iter().map(ToOwned::to_owned).collect())
-}
-
-/// Returns sparse patterns matching the files under the given paths.
-fn sparse_patterns_from_paths(paths: impl IntoIterator<Item = RepoPathBuf>) -> FilesetExpression {
-    FilesetExpression::union_all(
-        paths
-            .into_iter()
-            .map(FilesetExpression::prefix_path)
-            .collect(),
-    )
 }

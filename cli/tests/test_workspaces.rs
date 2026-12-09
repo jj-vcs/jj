@@ -242,8 +242,8 @@ fn test_workspaces_sparse_patterns() {
     ws2_dir.run_jj(["workspace", "add", "../ws3"]).success();
     let output = ws3_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    + bar
     + foo
+    + bar
     [EOF]
     ");
     // --sparse-patterns behavior
@@ -252,8 +252,8 @@ fn test_workspaces_sparse_patterns() {
         .success();
     let output = ws4_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    + bar
     + foo
+    + bar
     [EOF]
     ");
     ws3_dir
@@ -1305,9 +1305,9 @@ fn test_workspaces_current_op_discarded_by_other(automatic: bool) {
     let output = secondary_dir.run_jj(["sparse", "list"]);
     insta::allow_duplicates! {
         insta::assert_snapshot!(output, @"
-        + added
-        + deleted
         + modified
+        + deleted
+        + added
         [EOF]
         ");
     }

@@ -237,6 +237,112 @@ fn test_sparse_manage_patterns() {
     "#);
 }
 
+#[test]
+fn test_sparse_set_filesets() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("dir/file.md", "");
+    work_dir.write_file("dir/file.rs", "");
+    work_dir.write_file("dir/sub/file.rs", "");
+    work_dir.write_file("other", "");
+    let sub_dir = work_dir.dir("dir");
+
+    // Positional arguments replace the patterns. Paths are relative to the
+    // current directory.
+    let output = sub_dir.run_jj(["sparse", "set", "sub", "glob:*.md"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 0 files, modified 0 files, removed 2 files
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + dir/sub
+    + glob:dir/*.md
+    [EOF]
+    ");
+
+    // Rules are added in the order they're given
+    let output = work_dir.run_jj(["sparse", "set", "--exclude=dir", "--include=dir/sub"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 0 files, modified 0 files, removed 1 files
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + dir/sub
+    [EOF]
+    ");
+    let output = work_dir.run_jj([
+        "sparse",
+        "set",
+        "--include=all()",
+        "--exclude=glob:**/*.rs",
+        "--include=dir/sub",
+    ]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 2 files, modified 0 files, removed 0 files
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + all()
+    - glob:**/*.rs
+    + dir/sub
+    [EOF]
+    ");
+
+    // Can start from no files
+    let output = work_dir.run_jj(["sparse", "set", "--clear", "--include=other"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 0 files, modified 0 files, removed 2 files
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + other
+    [EOF]
+    ");
+
+    // `sparse()` refers to the current patterns
+    let output = work_dir.run_jj(["sparse", "set", "sparse() | dir ~ dir/sub"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 2 files, modified 0 files, removed 0 files
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + other
+    + dir ~ dir/sub
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["file", "list", "sparse()"]);
+    insta::assert_snapshot!(output.normalize_backslash(), @"
+    dir/file.md
+    dir/file.rs
+    other
+    [EOF]
+    ");
+
+    // Positional arguments can't be combined with rules
+    let output = work_dir.run_jj(["sparse", "set", "dir", "--exclude=dir/sub"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    error: the argument '[FILESETS]...' cannot be used with '--exclude <FILESET>'
+
+    Usage: jj sparse set <FILESETS>...
+
+    For more information, try '--help'.
+    [EOF]
+    [exit status: 2]
+    ");
+}
+
 /// Sets up `script` as the editor. The path to the edited file is `$1`.
 #[cfg(unix)]
 fn set_up_shell_editor(test_env: &TestEnvironment, script: &str) {
