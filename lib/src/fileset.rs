@@ -449,6 +449,9 @@ fn format_expression(text: &mut String, expression: &FilesetExpression, min: Pre
     let precedence = match expression {
         FilesetExpression::UnionAll(expressions) if !expressions.is_empty() => Precedence::Union,
         FilesetExpression::Intersection(..) => Precedence::Intersection,
+        FilesetExpression::Pattern(pattern) if case_sensitive_glob_dir(pattern).is_some() => {
+            Precedence::Intersection
+        }
         FilesetExpression::Difference(lhs, _) if **lhs != FilesetExpression::All => {
             Precedence::Intersection
         }
@@ -461,7 +464,13 @@ fn format_expression(text: &mut String, expression: &FilesetExpression, min: Pre
     match expression {
         FilesetExpression::None => text.push_str("none()"),
         FilesetExpression::All => text.push_str("all()"),
-        FilesetExpression::Pattern(pattern) => format_pattern(text, pattern),
+        FilesetExpression::Pattern(pattern) => {
+            if let Some(dir) = case_sensitive_glob_dir(pattern) {
+                format_pattern(text, &FilePattern::PrefixPath(dir.to_owned()));
+                text.push_str(" & ");
+            }
+            format_pattern(text, pattern);
+        }
         FilesetExpression::UnionAll(expressions) if expressions.is_empty() => {
             text.push_str("none()");
         }
@@ -528,6 +537,25 @@ fn format_pattern(text: &mut String, pattern: &FilePattern) {
         text.push_str(&value);
     } else {
         text.push_str(&format_string(&value));
+    }
+}
+
+/// Returns the directory of a case-insensitive glob if it would be matched
+/// case-insensitively when the glob is parsed back.
+///
+/// The directory is always matched case-sensitively, but only the leading
+/// path components without letters are parsed as the directory.
+fn case_sensitive_glob_dir(pattern: &FilePattern) -> Option<&RepoPath> {
+    match pattern {
+        FilePattern::FileGlob { dir, pattern } | FilePattern::PrefixGlob { dir, pattern }
+            if pattern.is_case_insensitive()
+                && dir
+                    .as_internal_file_string()
+                    .contains(|c: char| c.is_ascii_alphabetic()) =>
+        {
+            Some(dir)
+        }
+        _ => None,
     }
 }
 
@@ -1214,5 +1242,44 @@ mod tests {
         assert!(matcher.matches(RepoPath::from_internal_string("a[1]/x.rs")?));
         assert!(!matcher.matches(RepoPath::from_internal_string("a1/x.rs")?));
         Ok(())
+    }
+
+    #[test]
+    fn test_format_workspace_relative_case_insensitive_glob() {
+        let parse_in = |cwd: &str, text: &str| {
+            let context = FilesetParseContext {
+                aliases_map: &FilesetAliasesMap::new(),
+                path_converter: &RepoPathUiConverter::Fs {
+                    cwd: PathBuf::from(cwd),
+                    base: PathBuf::from("/ws"),
+                },
+                working_copy: None,
+            };
+            parse(&mut FilesetDiagnostics::new(), text, &context).unwrap()
+        };
+        let matches = |expression: &FilesetExpression, path: &str| {
+            let path = RepoPath::from_internal_string(path).unwrap();
+            expression.to_matcher().matches(path)
+        };
+
+        // The directory is matched case-sensitively, even though the pattern
+        // isn't
+        let expression = parse_in("/ws/Dir", "glob-i:*.rs | ~prefix-glob-i:sub");
+        let formatted = format_workspace_relative(&expression);
+        insta::assert_snapshot!(
+            formatted,
+            @"Dir & glob-i:Dir/*.rs | ~(Dir & prefix-glob-i:Dir/sub)");
+        let reparsed = parse_in("/ws", &formatted);
+        for path in ["Dir/a.RS", "dir/a.rs", "Dir/SUB/a", "dir/sub/a", "a.rs"] {
+            assert_eq!(
+                matches(&reparsed, path),
+                matches(&expression, path),
+                "{path:?}"
+            );
+        }
+
+        // No letters in the directory
+        let expression = parse_in("/ws", r#"glob-i:"1/*.rs""#);
+        insta::assert_snapshot!(format_workspace_relative(&expression), @"glob-i:1/*.rs");
     }
 }
