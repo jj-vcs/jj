@@ -9706,7 +9706,9 @@ and this project adheres to
 <li>Several template functions now fail fast on evaluation errors. For example, in
   <code>label(labels, content)</code>, <code>content</code> is no longer labeled if evaluation fails.
   In <code>hyperlink(url, text, fallback)</code>, errors in <code>fallback</code> are now reported
-  even when the hyperlink would be displayed.</li>
+  even when the hyperlink would be displayed. In
+  <code>replace(pattern, content, replacement)</code>, evaluation errors now cause the
+  whole function to fail.</li>
 </ul>
 <h3 id="deprecations">Deprecations<a class="headerlink" href="#deprecations" title="Permanent link">&para;</a></h3>
 <ul>
