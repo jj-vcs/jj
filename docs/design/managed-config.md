@@ -1,4 +1,6 @@
-# Repo-managed jj configuration
+---
+title: Repo-managed jj configuration
+---
 
 Author: [Matt Stark](mailto:msta@google.com)
 
