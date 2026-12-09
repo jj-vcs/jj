@@ -24,6 +24,7 @@
     "rehype-slug": "^6.0.0",
     "remark-directive": "^4.0.0",
     "remark-gfm": "^4.0.1",
+    "remark-heading-id": "^1.0.1",
     "sharp": "^0.35.3",
     "unist-util-visit": "^5.2.0"
   }
