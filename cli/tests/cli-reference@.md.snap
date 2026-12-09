@@ -3329,6 +3329,21 @@ In other words, for all (A, B, C) where A has (B, C) as parents and C is an ance
 
 Manage which paths from the working-copy commit are present in the working copy
 
+The sparse patterns are a fileset expression (see `jj help -k filesets`).
+They're displayed as a list of rules, which are applied in order starting
+from no files. Each rule either adds (`+`) or removes (`-`) the files
+matched by a fileset expression. Paths in the rules are relative to the
+workspace root. For example, these rules include everything except the
+`build/` directory, but do include `build/config/`:
+
+```text
++ all()
+- build
++ build/config
+```
+
+The `sparse()` fileset function refers to the current sparse patterns.
+
 **Usage:** `jj sparse <COMMAND>`
 
 ###### **Subcommands:**
@@ -3352,7 +3367,7 @@ Start an editor to update the patterns that are present in the working copy
 
 List the patterns that are currently present in the working copy
 
-By default, a newly cloned or initialized repo will have have a pattern matching all files from the repo root. That pattern is rendered as `.` (a single period).
+The patterns are printed as a list of rules (see `jj sparse --help`). By default, a newly cloned or initialized repo has a single rule, `+ all()`.
 
 **Usage:** `jj sparse list`
 

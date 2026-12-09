@@ -19,8 +19,11 @@ mod set;
 
 use clap::Subcommand;
 use jj_frontend::runner::RunnerError;
+use jj_lib::fileset;
 use jj_lib::fileset::FilesetExpression;
 use jj_lib::repo_path::RepoPathBuf;
+use jj_lib::sparse::SparseRule;
+use jj_lib::sparse::SparseRuleKind;
 use tracing::instrument;
 
 use self::edit::SparseEditArgs;
@@ -39,9 +42,24 @@ use crate::command_error::internal_error_with_message;
 use crate::command_error::user_error;
 use crate::ui::Ui;
 
-/// Manage which paths from the working-copy commit are present in the working
-/// copy
+/// Manage which paths from the working-copy commit are present in the working copy
+///
+/// The sparse patterns are a fileset expression (see `jj help -k filesets`).
+/// They're displayed as a list of rules, which are applied in order starting
+/// from no files. Each rule either adds (`+`) or removes (`-`) the files
+/// matched by a fileset expression. Paths in the rules are relative to the
+/// workspace root. For example, these rules include everything except the
+/// `build/` directory, but do include `build/config/`:
+///
+/// ```text
+/// + all()
+/// - build
+/// + build/config
+/// ```
+///
+/// The `sparse()` fileset function refers to the current sparse patterns.
 #[derive(Subcommand, Clone, Debug)]
+#[command(verbatim_doc_comment)]
 pub(crate) enum SparseCommand {
     Edit(SparseEditArgs),
     List(SparseListArgs),
@@ -84,6 +102,16 @@ async fn update_sparse_patterns(
     locked_ws.finish(operation_id).await?;
     print_checkout_stats(ui, &stats, &wc_commit)?;
     Ok(())
+}
+
+/// Formats the rule as a line of `jj sparse list`.
+fn format_sparse_rule(rule: &SparseRule) -> String {
+    let marker = match rule.kind {
+        SparseRuleKind::Include => '+',
+        SparseRuleKind::Exclude => '-',
+    };
+    let expression = fileset::format_workspace_relative(&rule.expression);
+    format!("{marker} {expression}")
 }
 
 /// Returns the paths of the sparse patterns, which must be path prefixes.

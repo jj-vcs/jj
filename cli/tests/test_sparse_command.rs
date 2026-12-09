@@ -35,7 +35,7 @@ fn test_sparse_manage_patterns() {
     // By default, all files are tracked
     let output = work_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    .
+    + all()
     [EOF]
     ");
 
@@ -86,8 +86,8 @@ fn test_sparse_manage_patterns() {
     ");
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    file2
-    file3
+    + file2
+    + file3
     [EOF]
     ");
     assert!(!work_dir.root().join("file1").exists());
@@ -105,7 +105,7 @@ fn test_sparse_manage_patterns() {
     ");
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    file1
+    + file1
     [EOF]
     ");
     assert!(work_dir.root().join("file1").exists());
@@ -121,7 +121,7 @@ fn test_sparse_manage_patterns() {
     ");
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    file2
+    + file2
     [EOF]
     ");
     assert!(!work_dir.root().join("file1").exists());
@@ -137,7 +137,7 @@ fn test_sparse_manage_patterns() {
     ");
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    .
+    + all()
     [EOF]
     ");
     assert!(work_dir.root().join("file1").exists());
@@ -165,7 +165,7 @@ fn test_sparse_manage_patterns() {
     insta::assert_snapshot!(read_patterns(), @".");
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    file1
+    + file1
     [EOF]
     ");
 
@@ -180,8 +180,8 @@ fn test_sparse_manage_patterns() {
     insta::assert_snapshot!(read_patterns(), @"file1");
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    file2
-    file3
+    + file2
+    + file3
     [EOF]
     ");
 
@@ -235,7 +235,7 @@ fn test_sparse_edit_concurrent_change() {
     // The other command's patterns are kept
     let output = work_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    file2
+    + file2
     [EOF]
     ");
 }
