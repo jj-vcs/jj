@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use jj_lib::repo_path::RepoPathBuf;
+use jj_lib::fileset::FilesetExpression;
 use tracing::instrument;
 
 use super::update_sparse_patterns;
@@ -31,7 +31,7 @@ pub async fn cmd_sparse_reset(
     _args: &SparseResetArgs,
 ) -> Result<(), CommandError> {
     let mut workspace_command = command.workspace_helper(ui).await?;
-    let old_patterns = workspace_command.working_copy().sparse_patterns()?.to_vec();
-    let new_patterns = vec![RepoPathBuf::root()];
+    let old_patterns = workspace_command.working_copy().sparse_patterns()?.clone();
+    let new_patterns = FilesetExpression::all();
     update_sparse_patterns(ui, &mut workspace_command, &old_patterns, new_patterns).await
 }

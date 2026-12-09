@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use futures::StreamExt as _;
 use jj_lib::conflicts::ConflictMarkerStyle;
+use jj_lib::fileset::FilesetExpression;
 use jj_lib::fsmonitor::FsmonitorSettings;
 use jj_lib::gitignore::GitIgnoreFile;
 use jj_lib::local_working_copy::EolConversionMode;
@@ -149,6 +150,13 @@ pub(crate) async fn check_out_trees(
         .map(|TreeDiffEntry { path, .. }| path)
         .collect()
         .await;
+    let sparse_patterns = FilesetExpression::union_all(
+        changed_files
+            .iter()
+            .cloned()
+            .map(FilesetExpression::prefix_path)
+            .collect(),
+    );
 
     let temp_dir = tempfile::Builder::new()
         .prefix("jj-diff-")
@@ -169,7 +177,7 @@ pub(crate) async fn check_out_trees(
             fsmonitor_settings: FsmonitorSettings::None,
         };
         let mut state = TreeState::init(store.clone(), wc_path, state_dir, &tree_state_settings)?;
-        state.set_sparse_patterns(changed_files.clone()).await?;
+        state.set_sparse_patterns(sparse_patterns.clone()).await?;
         state.check_out(tree).await?;
         Ok(state)
     };

@@ -19,6 +19,8 @@ use itertools::Itertools as _;
 use jj_lib::repo_path::RepoPathBuf;
 use tracing::instrument;
 
+use super::sparse_patterns_from_paths;
+use super::sparse_patterns_to_paths;
 use super::update_sparse_patterns;
 use crate::cli_util::CommandHelper;
 use crate::command_error::CommandError;
@@ -41,13 +43,15 @@ pub async fn cmd_sparse_edit(
     let mut workspace_command = command.workspace_helper(ui).await?;
     // Fail before the user spends time editing
     workspace_command.check_working_copy_writable()?;
-    let old_patterns = workspace_command.working_copy().sparse_patterns()?.to_vec();
-    let mut new_patterns = edit_sparse(&workspace_command.text_editor()?, &old_patterns)?;
-    new_patterns.sort_unstable();
-    new_patterns.dedup();
+    let old_patterns = workspace_command.working_copy().sparse_patterns()?.clone();
+    let old_paths = sparse_patterns_to_paths(&old_patterns)?;
+    let mut new_paths = edit_sparse(&workspace_command.text_editor()?, &old_paths)?;
+    new_paths.sort_unstable();
+    new_paths.dedup();
     // Files may have been changed while the editor was open, and some of them
     // may be about to be removed
     workspace_command.maybe_snapshot(ui).await?;
+    let new_patterns = sparse_patterns_from_paths(new_paths);
     update_sparse_patterns(ui, &mut workspace_command, &old_patterns, new_patterns).await
 }
 
