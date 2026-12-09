@@ -113,7 +113,6 @@ disable = [
 [per-file-ignores]
 # These pages show jj's conflict markers as examples.
 "docs/{conflicts,tutorial}.md" = ["merge-conflict"]
-"web/docs/src/content/docs/{conflicts,tutorial}.md" = ["merge-conflict"]
 
 # Commented settings below show the disabled rules' default options, as reported
 # by rumdl config --defaults. Rules without options need only removal from disable.
