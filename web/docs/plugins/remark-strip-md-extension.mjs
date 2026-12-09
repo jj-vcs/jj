@@ -48,13 +48,13 @@ export default function remarkStripMdExtension() {
       const linkPath = url.slice(0, pathEnd);
       const suffix = url.slice(pathEnd); // hash or query string
 
-      // Only process links with .md extension in the path (not in hash/query)
-      if (!linkPath.endsWith('.md')) {
+      // Strip .md or .mdx extension
+      const pathWithoutMd = linkPath.replace(/\.(md|mdx)$/, '');
+
+      if (pathWithoutMd === linkPath) {
+        // No extension was stripped, preserve link unchanged
         return;
       }
-
-      // Strip .md extension
-      const pathWithoutMd = linkPath.slice(0, -3);
 
       let resultPath;
 
