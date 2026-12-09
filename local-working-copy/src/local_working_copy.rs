@@ -3005,6 +3005,7 @@ impl WorkingCopy for LocalWorkingCopy {
             old_operation_id,
             old_tree,
             tree_state_dirty: false,
+            sparse_patterns_changed: false,
             new_workspace_name: None,
             _lock: lock,
         }))
@@ -3014,6 +3015,12 @@ impl WorkingCopy for LocalWorkingCopy {
 impl LocalWorkingCopy {
     /// Name of this working copy implementation.
     pub const NAME: &str = "local";
+
+    /// Name of this working copy implementation when its sparse patterns
+    /// aren't path prefixes. Older versions of jj can only read path prefixes.
+    /// They don't know this name, so they refuse to load the working copy
+    /// instead of misreading it.
+    pub const FILESET_NAME: &str = "local-fileset";
 
     /// Initializes a new working copy at `working_copy_path`. The working
     /// copy's state will be stored in the `state_path` directory. The working
@@ -3082,6 +3089,33 @@ impl LocalWorkingCopy {
     /// Returns the directory where the working copy state is stored.
     pub fn state_path(&self) -> &Path {
         &self.state_path
+    }
+
+    /// Changes the working-copy type recorded in the state directory. Does
+    /// nothing if no type is recorded, or if it's the type of a working copy
+    /// that wraps this one.
+    fn update_type(&self, new_type: &str) -> Result<(), WorkingCopyStateError> {
+        let type_path = self.state_path.join("type");
+        let update = || -> io::Result<()> {
+            let old_type = match fs::read_to_string(&type_path) {
+                Ok(old_type) => old_type,
+                Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(err) => return Err(err),
+            };
+            if old_type == new_type
+                || ![Self::NAME, Self::FILESET_NAME].contains(&old_type.as_str())
+            {
+                return Ok(());
+            }
+            let mut temp_file = new_temp_file_with_default_permissions(&self.state_path)?;
+            temp_file.write_all(new_type.as_bytes())?;
+            persist_temp_file(temp_file, &type_path)?;
+            Ok(())
+        };
+        update().map_err(|err| WorkingCopyStateError {
+            message: "Failed to update working copy type".to_owned(),
+            err: err.into(),
+        })
     }
 
     #[instrument(skip_all)]
@@ -3187,6 +3221,7 @@ pub struct LockedLocalWorkingCopy {
     old_operation_id: OperationId,
     old_tree: MergedTree,
     tree_state_dirty: bool,
+    sparse_patterns_changed: bool,
     new_workspace_name: Option<WorkspaceNameBuf>,
     _lock: FileLock,
 }
@@ -3277,6 +3312,7 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
             .set_sparse_patterns(new_sparse_patterns)
             .await?;
         self.tree_state_dirty = true;
+        self.sparse_patterns_changed = true;
         Ok(stats)
     }
 
@@ -3289,6 +3325,18 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
             self.tree_state_dirty
                 || self.old_tree.tree_ids_and_labels() == self.wc.tree()?.tree_ids_and_labels()
         );
+        // The type changes before saving sparse patterns that older versions of
+        // jj can't read, and after saving patterns they can read again.
+        let new_type = if !self.sparse_patterns_changed {
+            None
+        } else if self.wc.sparse_patterns()?.to_prefix_paths().is_some() {
+            Some(LocalWorkingCopy::NAME)
+        } else {
+            Some(LocalWorkingCopy::FILESET_NAME)
+        };
+        if new_type == Some(LocalWorkingCopy::FILESET_NAME) {
+            self.wc.update_type(LocalWorkingCopy::FILESET_NAME)?;
+        }
         if self.tree_state_dirty {
             self.wc
                 .tree_state_mut()?
@@ -3297,6 +3345,9 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
                     message: "Failed to write working copy state".to_string(),
                     err: Box::new(err),
                 })?;
+        }
+        if new_type == Some(LocalWorkingCopy::NAME) {
+            self.wc.update_type(LocalWorkingCopy::NAME)?;
         }
         if self.old_operation_id != operation_id || self.new_workspace_name.is_some() {
             self.wc.checkout_state.operation_id = operation_id;

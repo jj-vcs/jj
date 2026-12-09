@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::fs;
+
 use futures::StreamExt as _;
 use itertools::Itertools as _;
 use jj_core::fileset_backend::FilePattern;
@@ -21,6 +23,7 @@ use jj_core::matchers::PathGlobPattern;
 use jj_core::repo_path::RepoPath;
 use jj_core::repo_path::RepoPathBuf;
 use jj_lib::repo::Repo as _;
+use jj_lib::workspace::Workspace;
 use jj_local_working_copy::local_working_copy::LocalWorkingCopy;
 use jj_working_copy::working_copy::CheckoutStats;
 use jj_working_copy::working_copy::WorkingCopy as _;
@@ -280,6 +283,45 @@ fn test_sparse_checkout_with_exclusion_and_glob() -> TestResult {
         vec![dir1_file_rs_path]
     );
     assert_eq!(wc.sparse_patterns()?, &sparse_patterns);
+    Ok(())
+}
+
+#[test]
+fn test_sparse_patterns_working_copy_type() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let workspace_root = test_workspace.workspace.workspace_root().to_owned();
+    let type_path = workspace_root.join(".jj").join("working_copy").join("type");
+    let set_sparse_patterns = |ws: &mut Workspace, patterns: FilesetExpression| -> TestResult {
+        let mut locked_ws = ws.start_working_copy_mutation().block_on()?;
+        locked_ws
+            .locked_wc()
+            .set_sparse_patterns(patterns)
+            .block_on()?;
+        locked_ws.finish(repo.op_id().clone()).block_on()?;
+        Ok(())
+    };
+    assert_eq!(fs::read_to_string(&type_path)?, LocalWorkingCopy::NAME);
+
+    // Older versions of jj can't read patterns that aren't path prefixes
+    let sparse_patterns = FilesetExpression::file_path(repo_path("file").to_owned());
+    set_sparse_patterns(&mut test_workspace.workspace, sparse_patterns.clone())?;
+    assert_eq!(
+        fs::read_to_string(&type_path)?,
+        LocalWorkingCopy::FILESET_NAME
+    );
+    let mut ws = test_workspace
+        .env
+        .load_workspace(repo.settings(), &workspace_root)?;
+    assert_eq!(ws.working_copy().sparse_patterns()?, &sparse_patterns);
+
+    set_sparse_patterns(&mut ws, prefix_paths(&[repo_path("dir")]))?;
+    assert_eq!(fs::read_to_string(&type_path)?, LocalWorkingCopy::NAME);
+
+    // The type of a working copy that wraps this one is left alone
+    fs::write(&type_path, "wrapper")?;
+    set_sparse_patterns(&mut ws, sparse_patterns)?;
+    assert_eq!(fs::read_to_string(&type_path)?, "wrapper");
     Ok(())
 }
 
