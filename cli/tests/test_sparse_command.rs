@@ -155,14 +155,19 @@ fn test_sparse_manage_patterns() {
     };
     let read_patterns = || std::fs::read_to_string(test_env.env_root().join("patterns0")).unwrap();
 
-    edit_patterns(&["file1"]);
+    edit_patterns(&["+ file1"]);
     let output = sub_dir.run_jj(["sparse", "edit"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Added 0 files, modified 0 files, removed 2 files
     [EOF]
     ");
-    insta::assert_snapshot!(read_patterns(), @".");
+    insta::assert_snapshot!(read_patterns(), @r#"
+    + all()
+    JJ: Each line adds (+) or removes (-) the files matched by a fileset expression,
+    JJ: starting from no files. Paths are relative to the workspace root.
+    JJ: Lines starting with "JJ:" are ignored.
+    "#);
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
     + file1
@@ -170,14 +175,19 @@ fn test_sparse_manage_patterns() {
     ");
 
     // Can edit with multiple files
-    edit_patterns(&["file3", "file2", "file3"]);
+    edit_patterns(&["+ file3", "+file2", "+ file3"]);
     let output = sub_dir.run_jj(["sparse", "edit"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Added 2 files, modified 0 files, removed 1 files
     [EOF]
     ");
-    insta::assert_snapshot!(read_patterns(), @"file1");
+    insta::assert_snapshot!(read_patterns(), @r#"
+    + file1
+    JJ: Each line adds (+) or removes (-) the files matched by a fileset expression,
+    JJ: starting from no files. Paths are relative to the workspace root.
+    JJ: Lines starting with "JJ:" are ignored.
+    "#);
     let output = sub_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
     + file2
@@ -185,13 +195,43 @@ fn test_sparse_manage_patterns() {
     [EOF]
     ");
 
-    // Invalid paths are rejected
-    edit_patterns(&["./file1"]);
+    // Invalid rules are rejected
+    edit_patterns(&["file1"]);
     let output = sub_dir.run_jj(["sparse", "edit"]);
-    insta::assert_snapshot!(output, @r#"
+    insta::assert_snapshot!(output, @"
     ------- stderr -------
-    Error: Failed to parse sparse pattern: ./file1
-    Caused by: Invalid component "." in repo-relative path "./file1"
+    Error: Sparse pattern must start with '+' or '-': file1
+    [EOF]
+    [exit status: 1]
+    ");
+    edit_patterns(&["+ file1 file2"]);
+    let output = sub_dir.run_jj(["sparse", "edit"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: Failed to parse sparse pattern: + file1 file2
+    Caused by:  --> 1:7
+      |
+    1 | file1 file2
+      |       ^---
+      |
+      = expected <EOI>, `|`, `&`, or `~`
+    [EOF]
+    [exit status: 1]
+    ");
+    edit_patterns(&["+ ../file1"]);
+    let output = sub_dir.run_jj(["sparse", "edit"]);
+    insta::assert_snapshot!(output.normalize_backslash(), @r#"
+    ------- stderr -------
+    Error: Failed to parse sparse pattern: + ../file1
+    Caused by:
+    1:  --> 1:1
+      |
+    1 | ../file1
+      | ^------^
+      |
+      = Invalid file pattern
+    2: Path "../file1" is not in the repo "."
+    3: Invalid component ".." in repo-relative path "../file1"
     [EOF]
     [exit status: 1]
     "#);
@@ -220,7 +260,7 @@ fn test_sparse_edit_concurrent_change() {
     set_up_shell_editor(
         &test_env,
         &format!(
-            "'{}' sparse set --clear --add file2\nprintf 'file1\\n' > \"$1\"\n",
+            "'{}' sparse set --clear --add file2\nprintf '+ file1\\n' > \"$1\"\n",
             jj_path.display()
         ),
     );
@@ -252,7 +292,7 @@ fn test_sparse_edit_snapshots_changes_made_while_editing() {
     // file1 is modified while the editor is open, and removed by the edit
     set_up_shell_editor(
         &test_env,
-        "printf modified > file1\nprintf 'file2\\n' > \"$1\"\n",
+        "printf modified > file1\nprintf '+ file2\\n' > \"$1\"\n",
     );
     let output = work_dir.run_jj(["sparse", "edit"]);
     insta::assert_snapshot!(output, @"
@@ -264,6 +304,73 @@ fn test_sparse_edit_snapshots_changes_made_while_editing() {
     // The modification was recorded before the file was removed
     let output = work_dir.run_jj(["file", "show", "file1"]);
     insta::assert_snapshot!(output, @"modified[EOF]");
+}
+
+#[test]
+fn test_sparse_edit_rules() {
+    let mut test_env = TestEnvironment::default();
+    let edit_script = test_env.set_up_fake_editor();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("dir/file.md", "");
+    work_dir.write_file("dir/file.rs", "");
+    work_dir.write_file("dir/sub/file.rs", "");
+    work_dir.write_file("other", "");
+    let sub_dir = work_dir.dir("dir");
+
+    // Paths are relative to the workspace root, even in a subdirectory
+    std::fs::write(
+        &edit_script,
+        "write\n+ all()\n- dir\n+ dir/sub\n+ glob:dir/*.md\n- other\n",
+    )
+    .unwrap();
+    let output = sub_dir.run_jj(["sparse", "edit"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Added 0 files, modified 0 files, removed 2 files
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["file", "list", "sparse()"]);
+    insta::assert_snapshot!(output.normalize_backslash(), @"
+    dir/file.md
+    dir/sub/file.rs
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + all()
+    - dir
+    + dir/sub
+    + glob:dir/*.md
+    - other
+    [EOF]
+    ");
+
+    // Unchanged rules aren't parsed again, so this alias doesn't change them
+    test_env.add_config("fileset-aliases.other = 'dir'");
+    std::fs::write(&edit_script, "dump rules").unwrap();
+    let output = work_dir.run_jj(["sparse", "edit"]);
+    insta::assert_snapshot!(output, @"");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("rules")).unwrap(), @r#"
+    + all()
+    - dir
+    + dir/sub
+    + glob:dir/*.md
+    - other
+    JJ: Each line adds (+) or removes (-) the files matched by a fileset expression,
+    JJ: starting from no files. Paths are relative to the workspace root.
+    JJ: Lines starting with "JJ:" are ignored.
+    "#);
+    let output = work_dir.run_jj(["sparse", "list"]);
+    insta::assert_snapshot!(output, @"
+    + all()
+    - dir
+    + dir/sub
+    + glob:dir/*.md
+    - other
+    [EOF]
+    ");
 }
 
 #[test]
