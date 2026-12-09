@@ -15,6 +15,7 @@
 //! Sparse patterns as an ordered list of rules.
 
 use std::iter;
+use std::mem;
 use std::slice;
 
 use itertools::Itertools as _;
@@ -65,6 +66,10 @@ impl SparseRule {
 ///
 /// The rules can be converted to a [`FilesetExpression`] and back, so they
 /// don't need to be stored separately.
+///
+/// Rules that don't make a difference are dropped, so for example adding
+/// `foo/bar` after `foo` has no effect, and adding `foo` after `foo/bar`
+/// replaces it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SparseRules {
     rules: Vec<SparseRule>,
@@ -117,8 +122,21 @@ impl SparseRules {
     /// Appends `rule`.
     ///
     /// A rule for a union is split into a rule per operand. So is a rule
-    /// including a difference if it's the first rule.
+    /// including a difference if it's the first rule. Earlier rules that
+    /// only match paths `rule` matches are dropped, and so is `rule` if it
+    /// doesn't change which paths are selected.
     pub fn push(&mut self, rule: SparseRule) {
+        let len = self.rules.len();
+        self.rules
+            .retain(|old_rule| !old_rule.expression.is_subset_of(&rule.expression));
+        if self.rules.len() < len {
+            // The remaining rules may have become redundant, or the first one
+            // may need to be split
+            let rules = mem::take(&mut self.rules);
+            self.extend(rules);
+            self.push(rule);
+            return;
+        }
         let SparseRule { kind, expression } = rule;
         match expression {
             FilesetExpression::None => {}
@@ -135,7 +153,32 @@ impl SparseRules {
                 self.push(SparseRule::include(*lhs));
                 self.push(SparseRule::exclude(*rhs));
             }
-            expression => self.rules.push(SparseRule { kind, expression }),
+            expression => {
+                let rule = SparseRule { kind, expression };
+                if !self.is_redundant(&rule) {
+                    self.rules.push(rule);
+                }
+            }
+        }
+    }
+
+    /// Returns true if appending `rule` wouldn't change which paths are
+    /// selected.
+    ///
+    /// This is a conservative check. It may return false even if the rule is
+    /// redundant.
+    fn is_redundant(&self, rule: &SparseRule) -> bool {
+        // If no later rule may match the paths, this one decides whether
+        // they're selected
+        let last_overlapping_rule = self
+            .rules
+            .iter()
+            .rfind(|old_rule| !old_rule.expression.is_disjoint_from(&rule.expression));
+        match last_overlapping_rule {
+            Some(old_rule) => {
+                old_rule.kind == rule.kind && rule.expression.is_subset_of(&old_rule.expression)
+            }
+            None => rule.kind == SparseRuleKind::Exclude,
         }
     }
 }
@@ -167,6 +210,8 @@ impl<'a> IntoIterator for &'a SparseRules {
 
 #[cfg(test)]
 mod tests {
+    use std::array;
+    use std::collections::HashMap;
     use std::fmt::Write as _;
     use std::path::PathBuf;
 
@@ -175,6 +220,7 @@ mod tests {
     use crate::fileset::FilesetAliasesMap;
     use crate::fileset::FilesetDiagnostics;
     use crate::fileset::FilesetParseContext;
+    use crate::repo_path::RepoPath;
     use crate::ui_path::RepoPathUiConverter;
 
     fn parse(text: &str) -> FilesetExpression {
@@ -239,6 +285,112 @@ mod tests {
         - a/c ~ a/c/d
         + f ~ f/g
         ");
+    }
+
+    #[test]
+    fn test_push_drops_rules() {
+        let push_all = |rules: &[&str]| {
+            let rules = rules.iter().map(|rule| match rule.split_at(1) {
+                ("+", text) => SparseRule::include(parse(text)),
+                ("-", text) => SparseRule::exclude(parse(text)),
+                _ => panic!("invalid rule: {rule:?}"),
+            });
+            format_rules(&SparseRules::from_iter(rules))
+        };
+
+        // Redundant rules
+        insta::assert_snapshot!(push_all(&["+a", "+a/b"]), @"+ a");
+        insta::assert_snapshot!(push_all(&["-a"]), @"");
+        insta::assert_snapshot!(push_all(&["+a", "-b"]), @"+ a");
+        insta::assert_snapshot!(push_all(&["+a", "-a/b", "-a/b/c"]), @"
+        + a
+        - a/b
+        ");
+        insta::assert_snapshot!(push_all(&["+a", "-a/b", "+a/b/c", "+a/b/c/d"]), @"
+        + a
+        - a/b
+        + a/b/c
+        ");
+        // An overlapping rule in between
+        insta::assert_snapshot!(push_all(&["+a", "-glob:a/*.rs", "+a/b"]), @"
+        + a
+        - glob:a/*.rs
+        + a/b
+        ");
+
+        // Shadowed rules
+        insta::assert_snapshot!(push_all(&["+a/b", "+a"]), @"+ a");
+        insta::assert_snapshot!(push_all(&["+a", "-a/b", "+a/b"]), @"+ a");
+        insta::assert_snapshot!(push_all(&["+a", "-b", "+c", "-all()"]), @"");
+        insta::assert_snapshot!(push_all(&["+a", "-a/b", "+c", "+all()"]), @"+ all()");
+        // The rule that is no longer the first is redundant
+        insta::assert_snapshot!(push_all(&["+a/b", "-a", "+a/b/c"]), @"+ a/b/c");
+        // The rule that is now the first is split
+        insta::assert_snapshot!(push_all(&["+c", "+a ~ a/b", "-c"]), @"
+        + a
+        - a/b
+        ");
+    }
+
+    #[test]
+    fn test_push_keeps_selected_paths() {
+        let all_rules = [
+            "all()",
+            "a",
+            "a/b",
+            "file:a/b",
+            "glob:a/*.rs",
+            "b",
+            "a ~ a/b",
+            "a & glob:**/*.rs",
+        ]
+        .iter()
+        .flat_map(|text| {
+            let expression = parse(text);
+            [
+                SparseRule::include(expression.clone()),
+                SparseRule::exclude(expression),
+            ]
+        })
+        .collect_vec();
+        let paths = ["a/b", "a/b/c", "a/x", "a/x.rs", "a/b/x.rs", "b/x", "c"]
+            .map(|path| RepoPath::from_internal_string(path).unwrap());
+        let select = |expression: &FilesetExpression| {
+            let matcher = expression.to_matcher();
+            paths.map(|path| matcher.matches(path))
+        };
+        let rule_matches = all_rules
+            .iter()
+            .map(|rule| select(&rule.expression))
+            .collect_vec();
+
+        let mut selected_by_simplified_rules = HashMap::new();
+        for len in 0..=4 {
+            for indices in iter::repeat_n(0..all_rules.len(), len).multi_cartesian_product() {
+                let rules = indices.iter().map(|&i| all_rules[i].clone()).collect_vec();
+                let simplified_rules = SparseRules::from_iter(rules.clone());
+                let selected = selected_by_simplified_rules
+                    .entry(format_rules(&simplified_rules))
+                    .or_insert_with(|| {
+                        let expression = simplified_rules.clone().into_expression();
+                        let rules_again = SparseRules::from_expression(expression.clone());
+                        assert_eq!(rules_again, simplified_rules);
+                        select(&expression)
+                    });
+                // The last rule matching a path decides whether it's selected
+                let expected = array::from_fn(|path_index| {
+                    indices
+                        .iter()
+                        .rfind(|&&i| rule_matches[i][path_index])
+                        .is_some_and(|&i| all_rules[i].kind == SparseRuleKind::Include)
+                });
+                assert_eq!(
+                    *selected, expected,
+                    "{rules:#?} were simplified to {simplified_rules:#?}, which select different \
+                     paths of {paths:?}"
+                );
+            }
+        }
     }
 
     #[test]
