@@ -301,8 +301,11 @@ impl Matcher for GlobsMatcher {
         for (sub, tail_path) in self.tree.walk_to(dir) {
             // ancestor of 'dir' has patterns
             if let Some(pat) = &sub.value() {
+                // Like in matches(), patterns are only tested against paths
+                // below the directory they are anchored at. A pattern matching
+                // the empty path, such as "{,*.rs}", doesn't match all of them.
                 let tail = tail_path.as_internal_file_string().as_bytes();
-                if self.matches_prefix_paths && pat.is_match(tail) {
+                if self.matches_prefix_paths && !tail_path.is_root() && pat.is_match(tail) {
                     // 'dir' matches prefix patterns
                     return Visit::AllRecursively;
                 } else {
@@ -980,7 +983,8 @@ mod tests {
         assert!(m.matches(repo_path("x")));
         assert!(m.matches(repo_path("x.rs")));
         assert!(m.matches(repo_path("foo/bar.rs")));
-        assert_eq!(m.visit(RepoPath::root()), Visit::AllRecursively);
+        assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
+        assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
 
         // "foo/*" shouldn't match "foo"
         let m = new_prefix_globs_matcher(&[(repo_path("foo"), glob("*"))]);
@@ -995,7 +999,8 @@ mod tests {
                 files: VisitFiles::Set(hashset! {}),
             }
         );
-        assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
+        assert_eq!(m.visit(repo_path("foo/bar")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("bar")), Visit::Nothing);
     }
 
@@ -1006,9 +1011,26 @@ mod tests {
         assert!(!m.matches(repo_path("foo")));
         assert!(m.matches(repo_path("foo/bar")));
         assert!(m.matches(repo_path("foo/bar/baz")));
-        assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
         assert_eq!(m.visit(repo_path("foo/bar")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("foo/bar/baz")), Visit::AllRecursively);
+    }
+
+    #[test]
+    fn test_prefix_globs_matcher_empty_alternative() {
+        // The empty alternative matches the empty path, but the empty path
+        // isn't a path under "foo"
+        let m = new_prefix_globs_matcher(&[(repo_path("foo"), glob("{,*.rs}"))]);
+        assert!(!m.matches(repo_path("foo")));
+        assert!(!m.matches(repo_path("foo/bar")));
+        assert!(m.matches(repo_path("foo/bar.rs")));
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
+        assert_eq!(m.visit(repo_path("foo/bar.rs")), Visit::AllRecursively);
+
+        // So the files not matching it aren't pruned from the difference
+        let m = DifferenceMatcher::new(EverythingMatcher, m);
+        assert!(m.matches(repo_path("foo/bar")));
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
     }
 
     #[test]
