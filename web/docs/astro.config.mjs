@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
+import remarkHeadingId from 'remark-heading-id';
 import remarkIncludeMarkdown from './plugins/remark-include-markdown.mjs';
 import remarkYamlTable from './plugins/remark-yaml-table.mjs';
 import starlightStripMdExtension from './plugins/starlight-strip-md-extension.mjs';
@@ -18,6 +19,7 @@ export default defineConfig({
 		remarkPlugins: [
 			remarkGfm,
 			remarkDirective,
+			remarkHeadingId,
 			[remarkIncludeMarkdown, { basePath: docsDir }],
 			[remarkYamlTable, { basePath: docsDir }],
 		],
