@@ -9,6 +9,7 @@
  *   - start: Optional marker to start including from (content after this marker)
  *   - end: Optional marker to stop including at (content before this marker)
  *   - headingOffset: Optional depth to add to headings of included file
+ *   - stripLinkPrefix: Optional string prefix to strip from links
  */
 
 import fs from 'node:fs';
@@ -69,6 +70,16 @@ export default function remarkIncludeMarkdown(options = {}) {
         extensions: [gfm()],
         mdastExtensions: [gfmFromMarkdown()],
       });
+
+      // Strip prefix from links
+      const stripLinkPrefix = node.attributes?.stripLinkPrefix;
+      if (stripLinkPrefix) {
+        visit(includedTree, ['link', 'definition'], (n) => {
+          if (n.url.startsWith(stripLinkPrefix)) {
+            n.url = n.url.slice(stripLinkPrefix.length);
+          }
+        });
+      }
 
       let nodes = includedTree.children;
 

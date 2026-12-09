@@ -9,4 +9,4 @@ title: Changelog
      an "Unreleased" section.
 -->
 
-::include{file="../../../../../CHANGELOG.md" start="# Changelog"}
+::include{file="../../../../../CHANGELOG.md" start="# Changelog" stripLinkPrefix="docs/"}
