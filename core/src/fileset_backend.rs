@@ -179,6 +179,19 @@ impl FilesetExpression {
         Self::Difference(Box::new(self), Box::new(other))
     }
 
+    /// Returns the paths if this expression is a union of path prefixes, such
+    /// as `none()` (no prefixes) or `all()` (the root prefix).
+    pub fn to_prefix_paths(&self) -> Option<Vec<&RepoPath>> {
+        self.as_union_all()
+            .iter()
+            .map(|expr| match expr {
+                Self::All => Some(RepoPath::root()),
+                Self::Pattern(FilePattern::PrefixPath(path)) => Some(path.as_ref()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Returns true if every path matched by `self` is known to be matched by
     /// `other`.
     ///
@@ -407,6 +420,36 @@ mod tests {
                 )
             )),
             ["a", "b", "c", "d", "e", "f"].map(repo_path_buf)
+        );
+    }
+
+    #[test]
+    fn test_to_prefix_paths() {
+        let prefix = |path: &str| FilesetExpression::prefix_path(repo_path_buf(path));
+        let repo_path = |path| RepoPath::from_internal_string(path).unwrap();
+
+        assert_eq!(FilesetExpression::none().to_prefix_paths(), Some(vec![]));
+        assert_eq!(
+            FilesetExpression::all().to_prefix_paths(),
+            Some(vec![RepoPath::root()])
+        );
+        assert_eq!(prefix("a").to_prefix_paths(), Some(vec![repo_path("a")]));
+        assert_eq!(
+            FilesetExpression::union_all(vec![prefix("b"), prefix("a")]).to_prefix_paths(),
+            Some(vec![repo_path("b"), repo_path("a")])
+        );
+        assert_eq!(
+            FilesetExpression::file_path(repo_path_buf("a")).to_prefix_paths(),
+            None
+        );
+        assert_eq!(
+            prefix("a").difference(prefix("a/b")).to_prefix_paths(),
+            None
+        );
+        assert_eq!(
+            FilesetExpression::union_all(vec![prefix("a"), prefix("a").intersection(prefix("b"))])
+                .to_prefix_paths(),
+            None
         );
     }
 
