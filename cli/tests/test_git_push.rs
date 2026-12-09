@@ -2048,6 +2048,7 @@ fn test_git_push_conflict() {
     ------- stderr -------
     Warning: Won't push bookmark my-bookmark: commit b96eaa9bb3d8 has conflicts
       yostqsxw b96eaa9b my-bookmark | (conflict) third
+    Hint: View conflicted files with `jj resolve -r yostqsxwqrlt --list`, or pass `--allow-conflicts` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -2200,6 +2201,7 @@ fn test_git_push_missing_author() {
     ------- stderr -------
     Error: Won't push commit 613adaba9d49 since it has no author and/or committer set
     Hint: Rejected commit: vruxwmqv 613adaba missing-name* | (empty) initial
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author vruxwmqvtpmx`.
     [EOF]
     [exit status: 1]
     ");
@@ -2210,6 +2212,7 @@ fn test_git_push_missing_author() {
     ------- stderr -------
     Error: Won't push commit bb4ea60fc9ba since it has no author and/or committer set
     Hint: Rejected commit: kpqxywon bb4ea60f missing-email* | (empty) initial
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author kpqxywonksrl`.
     [EOF]
     [exit status: 1]
     ");
@@ -2272,6 +2275,7 @@ fn test_git_push_missing_committer() {
     ------- stderr -------
     Error: Won't push commit e8a77cb24da9 since it has no author and/or committer set
     Hint: Rejected commit: yqosqzyt e8a77cb2 missing-name* | (empty) no committer name
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author yqosqzytrlsw`.
     [EOF]
     [exit status: 1]
     ");
@@ -2285,6 +2289,7 @@ fn test_git_push_missing_committer() {
     ------- stderr -------
     Error: Won't push commit 971c50fd8d1d since it has no author and/or committer set
     Hint: Rejected commit: kpqxywon 971c50fd missing-email* | (empty) no committer email
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author kpqxywonksrl`.
     [EOF]
     [exit status: 1]
     ");
@@ -2298,6 +2303,7 @@ fn test_git_push_missing_committer() {
     Error: Won't push commit 4bd3b55c7759 since it has no description and has no author and/or committer set
     Hint: Rejected commit: kpqxywon 4bd3b55c missing-email* | (empty) (no description set)
     Hint: Run `jj describe kpqxywonksrl` to set a description, or pass `--allow-empty-description` to push it anyway.
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author kpqxywonksrl`.
     [EOF]
     [exit status: 1]
     ");
@@ -2861,6 +2867,7 @@ fn test_git_push_commits_not_ready() {
     ------- stderr -------
     Warning: Won't push bookmark bookmark2: commit b63db0e60f60 has no author and/or committer set
       vruxwmqv b63db0e6 bookmark2* | (empty) commit not suitable
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author vruxwmqvtpmx`.
     Nothing changed.
     [EOF]
     ");
@@ -2871,7 +2878,9 @@ fn test_git_push_commits_not_ready() {
     ------- stderr -------
     Warning: Won't push bookmark bookmark2: commit b63db0e60f60 has no author and/or committer set and is private
       vruxwmqv b63db0e6 bookmark2* | (empty) commit not suitable
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author vruxwmqvtpmx`.
     Hint: Configured revsets.private-commits: 'all()'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -2888,6 +2897,7 @@ fn test_git_push_commits_not_ready() {
     ------- stderr -------
     Warning: Won't push bookmark bookmark2: commit b63db0e60f60 has no author and/or committer set
       vruxwmqv b63db0e6 bookmark2* | (empty) commit not suitable
+    Hint: Make sure `user.name` and `user.email` are configured, then run `jj metaedit --update-author vruxwmqvtpmx`.
     Nothing changed.
     [EOF]
     ");

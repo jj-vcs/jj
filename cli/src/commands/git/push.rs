@@ -877,9 +877,19 @@ impl<'repo> CommitsValidator<'repo> {
                 || commit.committer().email.is_empty()
             {
                 reasons.push("has no author and/or committer set");
+                hints.push(format!(
+                    "Make sure `user.name` and `user.email` are configured, then run `jj metaedit \
+                     --update-author {change_id}`.",
+                    change_id = short_change_hash(commit.change_id()),
+                ));
             }
             if commit.has_conflict() && !self.allow_conflicts {
                 reasons.push("has conflicts");
+                hints.push(format!(
+                    "View conflicted files with `jj resolve -r {change_id} --list`, or pass \
+                     `--allow-conflicts` to push it anyway.",
+                    change_id = short_change_hash(commit.change_id()),
+                ));
             }
             if let Some((revset_str, is_private)) = &self.private_commits
                 && is_private(commit.id()).await?
@@ -888,6 +898,7 @@ impl<'repo> CommitsValidator<'repo> {
                 hints.push(format!(
                     "Configured revsets.private-commits: '{revset_str}'"
                 ));
+                hints.push("Pass `--allow-private` to push it anyway.".to_owned());
             }
             if reasons.is_empty() {
                 continue;

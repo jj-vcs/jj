@@ -105,9 +105,11 @@ fn test_git_private_commits_block_pushing() {
     Warning: Won't push bookmark main: commit 469f044473ed is private
       znkkpsqq 469f0444 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Warning: Won't push tag alpha: commit 69b30fdbc569 is private
       wqnwkozp 69b30fdb (empty) private 2
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -117,9 +119,11 @@ fn test_git_private_commits_block_pushing() {
     Warning: Won't push bookmark main: commit 469f044473ed is private
       znkkpsqq 469f0444 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Warning: Won't push tag alpha: commit 69b30fdbc569 is private
       wqnwkozp 69b30fdb (empty) private 2
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -129,9 +133,11 @@ fn test_git_private_commits_block_pushing() {
     Warning: Won't push bookmark main: commit 469f044473ed is private
       znkkpsqq 469f0444 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Warning: Won't push tag alpha: commit 69b30fdbc569 is private
       wqnwkozp 69b30fdb (empty) private 2
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -142,6 +148,7 @@ fn test_git_private_commits_block_pushing() {
     Error: Won't push commit 69b30fdbc569 since it is private
     Hint: Rejected commit: wqnwkozp 69b30fdb (empty) private 2
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     [EOF]
     [exit status: 1]
     ");
@@ -151,6 +158,7 @@ fn test_git_private_commits_block_pushing() {
     Error: Won't push commit 469f044473ed since it is private
     Hint: Rejected commit: znkkpsqq 469f0444 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     [EOF]
     [exit status: 1]
     ");
@@ -160,6 +168,7 @@ fn test_git_private_commits_block_pushing() {
     Error: Won't push commit 69b30fdbc569 since it is private
     Hint: Rejected commit: wqnwkozp 69b30fdb (empty) private 2
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     [EOF]
     [exit status: 1]
     ");
@@ -195,6 +204,7 @@ fn test_git_private_commits_can_be_overridden() {
     Warning: Won't push bookmark main: commit 7f665ca27d4e is private
       yqosqzyt 7f665ca2 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -231,6 +241,7 @@ fn test_git_private_commits_are_checked_even_if_immutable() {
     Warning: Won't push bookmark main: commit 7f665ca27d4e is private
       yqosqzyt 7f665ca2 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -260,6 +271,7 @@ fn test_git_private_commits_not_directly_in_line_block_pushing() {
     Error: Won't push commit 613114f44bdd since it is private
     Hint: Rejected commit: yqosqzyt 613114f4 (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     [EOF]
     [exit status: 1]
     ");
@@ -287,9 +299,11 @@ fn test_git_private_commits_descending_from_commits_pushed_do_not_block_pushing(
     Warning: Won't push bookmark wip1: commit c3ad06b3e0ea is private
       yostqsxw c3ad06b3 wip1 wip2 | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Warning: Won't push bookmark wip2: commit c3ad06b3e0ea is private
       yostqsxw c3ad06b3 wip1 wip2 | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Changes to push to origin:
       bookmark: main [move forward from 95cc152cd086 to f0291dea729d]
     [EOF]
@@ -391,6 +405,7 @@ fn test_git_private_commits_are_evaluated_separately_for_each_remote() {
     Error: Won't push commit a714fa972186 since it is private
     Hint: Rejected commit: kpqxywon a714fa97 (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     [EOF]
     [exit status: 1]
     ");
@@ -416,6 +431,7 @@ fn test_git_private_commits_deprecated_config() {
     Warning: Won't push bookmark main: commit 7f665ca27d4e is private
       yqosqzyt 7f665ca2 main* | (empty) private 1
     Hint: Configured revsets.private-commits: 'description('private*')'
+    Hint: Pass `--allow-private` to push it anyway.
     Nothing changed.
     [EOF]
     ");
@@ -444,6 +460,7 @@ fn test_git_private_commits_with_empty_description() {
     Hint: Rejected commit: yqosqzyt a16e7900 main* | (empty) (no description set)
     Hint: Run `jj describe yqosqzytrlsw` to set a description, or pass `--allow-empty-description` to push it anyway.
     Hint: Configured revsets.private-commits: 'all()'
+    Hint: Pass `--allow-private` to push it anyway.
     [EOF]
     [exit status: 1]
     ");
