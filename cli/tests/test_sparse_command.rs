@@ -214,3 +214,57 @@ fn test_sparse_editor_avoids_unc() -> TestResult {
     assert_eq!(edited_path, dunce::simplified(&edited_path));
     Ok(())
 }
+
+#[test]
+fn test_sparse_function() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("file1", "contents");
+    work_dir.write_file("file2", "contents");
+    work_dir
+        .run_jj(["sparse", "set", "--clear", "--add", "file1"])
+        .success();
+
+    // `sparse()` matches the paths in the sparse checkout
+    let output = work_dir.run_jj(["file", "list", "sparse()"]);
+    insta::assert_snapshot!(output, @"
+    file1
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["file", "list", "~sparse()"]);
+    insta::assert_snapshot!(output, @"
+    file2
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["log", "-r", "files(~sparse())", "-T", "description"]);
+    insta::assert_snapshot!(output, @"
+    @
+    │
+    ~
+    [EOF]
+    ");
+
+    // The paths are relative to the workspace root
+    let sub_dir = work_dir.create_dir("sub");
+    let output = sub_dir.run_jj(["file", "list", "sparse()"]);
+    insta::assert_snapshot!(output.normalize_backslash(), @"
+    ../file1
+    [EOF]
+    ");
+
+    // `sparse()` isn't available in config
+    let output = work_dir.run_jj(["status", "--config=snapshot.auto-track='sparse()'"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: Failed to parse fileset: `sparse()` is not available in this context
+    Caused by:  --> 1:1
+      |
+    1 | sparse()
+      | ^----^
+      |
+      = `sparse()` is not available in this context
+    [EOF]
+    [exit status: 1]
+    ");
+}
