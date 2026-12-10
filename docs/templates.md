@@ -667,16 +667,21 @@ following methods are defined.
 * `.first_line() -> String`: Equivalent to `.lines().first()`.
 * `.lines() -> List<String>`: Split into lines excluding newline characters.
 * `.split(separator: StringPattern, [limit: Integer]) -> List<String>`: Split
-  into substrings by the given `separator` pattern. If `limit` is specified, it
-  determines the maximum number of elements in the result, with the remainder of
-  the string returned as the final element. A `limit` of 0 returns an empty
-  list.
+  into substrings by the given `separator` pattern.
+
+  If `limit` is specified, it determines the maximum number of elements in the
+  result, with the remainder of the string returned as the final element. A
+  `limit` of 0 returns an empty list.
+
+  A pattern that splits inside a UTF-8 codepoint may produce an error.
 * `.replace(pattern: StringPattern, replacement: Stringify, [limit: Integer]) ->
   String`: Replace occurrences of the given `pattern` with the `replacement`
   string.
 
   By default, all occurrences are replaced. If `limit` is specified, at most
   that many occurrences are replaced.
+
+  A pattern that matches inside a UTF-8 codepoint may produce an error.
 
   Supports capture groups in patterns using `$0` (entire match), `$1`, `$2` etc.
 * `.upper() -> String`
