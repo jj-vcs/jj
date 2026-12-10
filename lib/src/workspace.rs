@@ -610,6 +610,15 @@ pub trait WorkspaceLoader {
 
     /// Returns the type identifier of the [`WorkingCopy`] in this workspace.
     fn get_working_copy_type(&self) -> Result<String, StoreLoadError>;
+
+    /// Returns the type identifier of the commit
+    /// [`Backend`](jj_core::backend::Backend) for the repository.
+    ///
+    /// The returned value should match
+    /// [`Backend::name`](jj_core::backend::Backend::name). This method is
+    /// called eagerly during config resolution, so implementations should
+    /// be cheap and avoid loading the repo.
+    fn get_commit_backend_type(&self) -> Result<String, StoreLoadError>;
 }
 
 /// Creates loaders for workspaces stored in the default on-disk format.
@@ -699,6 +708,10 @@ impl WorkspaceLoader for DefaultWorkspaceLoader {
 
     fn get_working_copy_type(&self) -> Result<String, StoreLoadError> {
         read_store_type("working copy", self.working_copy_state_path.join("type"))
+    }
+
+    fn get_commit_backend_type(&self) -> Result<String, StoreLoadError> {
+        read_store_type("commit", self.repo_path.join("store").join("type"))
     }
 }
 

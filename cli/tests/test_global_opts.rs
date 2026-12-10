@@ -1258,6 +1258,26 @@ fn test_conditional_config_commit_backends() {
     ui.pager = 'base'
     [EOF]
     ");
+
+    // Switching via -R to a repo whose backend type cannot be read clears the
+    // cwd repo's backend name instead of reusing it.
+    let broken_repo = test_env.home_dir().join("broken-repo");
+    std::fs::create_dir_all(broken_repo.join(".jj").join("repo")).unwrap();
+    let output = test_env.run_jj_in(
+        &git_repo,
+        [
+            "-R",
+            "../broken-repo",
+            "config",
+            "list",
+            "--include-overridden",
+            "ui.pager",
+        ],
+    );
+    insta::assert_snapshot!(output, @"
+    ui.pager = 'base'
+    [EOF]
+    ");
 }
 
 #[test]
