@@ -1664,17 +1664,34 @@ where
 
 trait StringLike: AsRef<[u8]> + Sized {
     fn from_bytes(bytes: &[u8]) -> Result<Self, TemplatePropertyError>;
+
+    /// Whether a match starting at `index` can be used as a string boundary.
+    ///
+    /// Empty matches can occur between the bytes of a multi-byte character.
+    /// `String` can only be split at character boundaries, whereas
+    /// `ByteString` is a sequence of arbitrary bytes.
+    fn is_match_boundary(haystack: &[u8], index: usize) -> bool;
 }
 
 impl StringLike for BString {
     fn from_bytes(bytes: &[u8]) -> Result<Self, TemplatePropertyError> {
         Ok(bytes.into())
     }
+
+    fn is_match_boundary(_haystack: &[u8], _index: usize) -> bool {
+        true
+    }
 }
 
 impl StringLike for String {
     fn from_bytes(bytes: &[u8]) -> Result<Self, TemplatePropertyError> {
         Ok(str::from_utf8(bytes)?.to_owned())
+    }
+
+    fn is_match_boundary(haystack: &[u8], index: usize) -> bool {
+        // `haystack` is valid UTF-8 because it came from a `String`. A byte
+        // is a character boundary unless it is a continuation byte.
+        index == haystack.len() || (haystack[index] & 0b1100_0000) != 0b1000_0000
     }
 }
 
@@ -1689,13 +1706,41 @@ fn match_string_like<S: StringLike>(
     })
 }
 
+/// Splits `haystack` by matches of `regex`, into at most `limit` pieces.
+fn split_string_like_impl<S: StringLike>(
+    regex: &regex::bytes::Regex,
+    haystack: &[u8],
+    limit: Option<usize>,
+) -> Result<Vec<S>, TemplatePropertyError> {
+    if limit == Some(0) {
+        return Ok(Vec::new());
+    }
+    let mut pieces = Vec::new();
+    let mut last_end = 0;
+    let mut split_count = 0;
+    for m in regex.find_iter(haystack) {
+        // Skip empty matches inside a multi-byte character.
+        if m.is_empty() && !S::is_match_boundary(haystack, m.start()) {
+            continue;
+        }
+        if limit.is_some_and(|limit| split_count + 1 >= limit) {
+            break;
+        }
+        pieces.push(S::from_bytes(&haystack[last_end..m.start()])?);
+        last_end = m.end();
+        split_count += 1;
+    }
+    pieces.push(S::from_bytes(&haystack[last_end..])?);
+    Ok(pieces)
+}
+
 fn split_string_like<S: StringLike>(
     self_property: impl TemplateProperty<Output = S>,
     pattern: StringPattern,
 ) -> impl TemplateProperty<Output = Vec<S>> {
     let regex = pattern.to_regex();
     self_property
-        .and_then(move |haystack| regex.split(haystack.as_ref()).map(S::from_bytes).collect())
+        .and_then(move |haystack| split_string_like_impl::<S>(&regex, haystack.as_ref(), None))
 }
 
 fn splitn_string_like<S: StringLike>(
@@ -1705,11 +1750,39 @@ fn splitn_string_like<S: StringLike>(
 ) -> impl TemplateProperty<Output = Vec<S>> {
     let regex = pattern.to_regex();
     (self_property, limit_property).and_then(move |(haystack, limit)| {
-        regex
-            .splitn(haystack.as_ref(), limit)
-            .map(S::from_bytes)
-            .collect()
+        split_string_like_impl::<S>(&regex, haystack.as_ref(), Some(limit))
     })
+}
+
+/// Replaces matches of `regex` in `haystack` with `replacement`, at most
+/// `limit` times.
+fn replace_string_like_impl<S: StringLike>(
+    regex: &regex::bytes::Regex,
+    haystack: &[u8],
+    replacement: &[u8],
+    limit: Option<usize>,
+) -> Result<S, TemplatePropertyError> {
+    let mut output = Vec::new();
+    let mut last_end = 0;
+    let mut replace_count = 0;
+    if limit != Some(0) {
+        for captures in regex.captures_iter(haystack) {
+            let m = captures.get(0).unwrap();
+            // Skip empty matches inside a multi-byte character.
+            if m.is_empty() && !S::is_match_boundary(haystack, m.start()) {
+                continue;
+            }
+            if limit.is_some_and(|limit| replace_count >= limit) {
+                break;
+            }
+            output.extend_from_slice(&haystack[last_end..m.start()]);
+            captures.expand(replacement, &mut output);
+            last_end = m.end();
+            replace_count += 1;
+        }
+    }
+    output.extend_from_slice(&haystack[last_end..]);
+    S::from_bytes(&output)
 }
 
 fn replace_all_string_like<S: StringLike>(
@@ -1719,7 +1792,7 @@ fn replace_all_string_like<S: StringLike>(
 ) -> impl TemplateProperty<Output = S> {
     let regex = pattern.to_regex();
     (self_property, replacement_property).and_then(move |(haystack, replacement)| {
-        S::from_bytes(&regex.replace_all(haystack.as_ref(), replacement.as_ref()))
+        replace_string_like_impl::<S>(&regex, haystack.as_ref(), replacement.as_ref(), None)
     })
 }
 
@@ -1732,14 +1805,14 @@ fn replacen_string_like<S: StringLike>(
     let regex = pattern.to_regex();
     (self_property, replacement_property, limit_property).and_then(
         move |(haystack, replacement, limit)| {
-            if limit == 0 {
-                // We need to special-case zero because regex.replacen(_, 0, _)
-                // replaces all occurrences, and we want zero to mean no
-                // occurrences are replaced.
-                Ok(haystack)
-            } else {
-                S::from_bytes(&regex.replacen(haystack.as_ref(), limit, replacement.as_ref()))
-            }
+            // Zero means no occurrences are replaced, whereas
+            // regex.replacen(_, 0, _) replaces all occurrences.
+            replace_string_like_impl::<S>(
+                &regex,
+                haystack.as_ref(),
+                replacement.as_ref(),
+                Some(limit),
+            )
         },
     )
 }
@@ -5295,6 +5368,37 @@ mod tests {
         jumps over the [38;5;1mlazy[39m
         dog
         ");
+    }
+
+    #[test]
+    fn test_string_split_replace_empty_pattern() {
+        let mut env = TestTemplateEnv::new();
+        // Empty matches should split or replace between characters, not bytes.
+        assert_eq!(
+            env.render_ok(r#""é".split("").join("|")"#),
+            BString::from("|é|")
+        );
+        assert_eq!(
+            env.render_ok(r#""é".split(regex:"x*").join("|")"#),
+            BString::from("|é|")
+        );
+        assert_eq!(
+            env.render_ok(r#""é".replace("", "-")"#),
+            BString::from("-é-")
+        );
+        assert_eq!(
+            env.render_ok(r#""aé".replace(regex:"x*", "-")"#),
+            BString::from("-a-é-")
+        );
+        // The limit should count actual splits/replacements.
+        assert_eq!(
+            env.render_ok(r#""é".split("", 2).join("|")"#),
+            BString::from("|é")
+        );
+        assert_eq!(
+            env.render_ok(r#""é".replace("", "-", 1)"#),
+            BString::from("-é")
+        );
     }
 
     #[test]
