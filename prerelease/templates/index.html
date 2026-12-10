@@ -4044,17 +4044,21 @@ following methods are defined.</p>
   result. If <code>end</code> is not given, returns from <code>start</code> to the end of the string.</li>
 <li><code>.first_line() -&gt; String</code>: Equivalent to <code>.lines().first()</code>.</li>
 <li><code>.lines() -&gt; List&lt;String&gt;</code>: Split into lines excluding newline characters.</li>
-<li><code>.split(separator: StringPattern, [limit: Integer]) -&gt; List&lt;String&gt;</code>: Split
-  into substrings by the given <code>separator</code> pattern. If <code>limit</code> is specified, it
-  determines the maximum number of elements in the result, with the remainder of
-  the string returned as the final element. A <code>limit</code> of 0 returns an empty
-  list.</li>
+<li>
+<p><code>.split(separator: StringPattern, [limit: Integer]) -&gt; List&lt;String&gt;</code>: Split
+  into substrings by the given <code>separator</code> pattern.</p>
+<p>If <code>limit</code> is specified, it determines the maximum number of elements in the
+result, with the remainder of the string returned as the final element. A
+<code>limit</code> of 0 returns an empty list.</p>
+<p>A pattern that splits inside a UTF-8 codepoint may produce an error.</p>
+</li>
 <li>
 <p><code>.replace(pattern: StringPattern, replacement: Stringify, [limit: Integer]) -&gt;
   String</code>: Replace occurrences of the given <code>pattern</code> with the <code>replacement</code>
   string.</p>
 <p>By default, all occurrences are replaced. If <code>limit</code> is specified, at most
 that many occurrences are replaced.</p>
+<p>A pattern that matches inside a UTF-8 codepoint may produce an error.</p>
 <p>Supports capture groups in patterns using <code>$0</code> (entire match), <code>$1</code>, <code>$2</code> etc.</p>
 </li>
 <li>
