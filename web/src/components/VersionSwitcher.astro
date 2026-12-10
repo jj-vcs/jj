@@ -1,13 +1,9 @@
----
-const selectId = crypto.randomUUID();
----
-
-<div class="version-switcher" style="display: none;">
-  <label for={selectId} class="sl-hidden">Select documentation version</label>
-  <select id={selectId} class="version-select">
+<label class="version-switcher" style="display: none;">
+  <span class="sr-only">Select documentation version</span>
+  <select class="version-select">
     <option>Loading versions...</option>
   </select>
-</div>
+</label>
 
 <script>
   interface VersionEntry {
@@ -124,17 +120,5 @@ const selectId = crypto.randomUUID();
   .version-select:focus {
     outline: 2px solid var(--sl-color-accent);
     outline-offset: 2px;
-  }
-
-  .sl-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border-width: 0;
   }
 </style>
