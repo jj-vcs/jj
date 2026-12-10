@@ -32,7 +32,7 @@ from pathlib import Path
 import mdformat
 
 # uv installs the project in editable mode, so this is the source checkout:
-# <repo>/changelog/changelog.py.
+# <repo>/tools/changelog.py.
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTES_DIR = REPO_ROOT / "changelog"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
