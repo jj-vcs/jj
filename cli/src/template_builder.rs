@@ -55,6 +55,7 @@ use crate::formatter::FormatRecorder;
 use crate::formatter::Formatter;
 use crate::template_value::AnyTemplateTypeOps;
 use crate::template_value::OpaqueTemplateValue;
+use crate::template_value::OpaqueTemplateValueList;
 use crate::template_value::TemplateTypeRegistry;
 use crate::template_value::TemplateValue;
 use crate::template_value::TemplateValueExtractionError;
@@ -527,6 +528,12 @@ fn value_type_spec_name(
         TemplateValueTypeSpec::Type(ty) => value_type_name(ty, registry),
         TemplateValueTypeSpec::Any(_) => "Any".into(),
     }
+}
+
+fn cast_list_property(
+    property: BoxedTemplateProperty<'_, TemplateValueRepr>,
+) -> impl TemplateProperty<Output = Rc<dyn OpaqueTemplateValueList>> {
+    property.map(|repr| repr.try_into_opaque_list().expect("list type"))
 }
 
 /// Converts a type-erased property back to the concrete type.
@@ -2188,11 +2195,11 @@ where
                     let actual = value_type_spec_name(item_ty_spec, registry);
                     TemplateParseError::expected_type("Template", &actual, function.name_span)
                 })?;
-            let out_property = (self_property, separator).map(move |(repr, separator)| {
-                let list = repr.try_into_opaque_list().expect("list type");
-                let contents = list.into_repr_iter().map(&format_item).collect();
-                JoinTemplate::new(separator, contents)
-            });
+            let out_property =
+                (cast_list_property(self_property), separator).map(move |(list, separator)| {
+                    let contents = list.into_repr_iter().map(&format_item).collect();
+                    JoinTemplate::new(separator, contents)
+                });
             Ok(out_property.into_value_template().into_dyn_wrapped())
         },
     );
