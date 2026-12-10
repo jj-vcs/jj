@@ -1227,7 +1227,7 @@ fn get_jj_command() -> Result<(JjBuilder, UserSettings), CommandError> {
     config_env.reload_system_config(&mut raw_config).ok();
     config_env.reload_user_config(&mut raw_config).ok();
     if let Ok(loader) = &maybe_cwd_workspace_loader {
-        config_env.reset_repo_path(loader.repo_path());
+        config_env.reset_repo_path(loader.repo_path(), loader.get_commit_backend_type().ok());
         config_env.reload_repo_config(&ui, &mut raw_config).ok();
         config_env.reset_workspace_path(loader.workspace_root());
         config_env
@@ -1249,7 +1249,7 @@ fn get_jj_command() -> Result<(JjBuilder, UserSettings), CommandError> {
     if let Some(repository) = args.repository {
         // Try to update repo-specific config on a best-effort basis.
         if let Ok(loader) = default_workspace_loader_factory().create(&cwd.join(&repository)) {
-            config_env.reset_repo_path(loader.repo_path());
+            config_env.reset_repo_path(loader.repo_path(), loader.get_commit_backend_type().ok());
             config_env.reload_repo_config(&ui, &mut raw_config).ok();
             config_env.reset_workspace_path(loader.workspace_root());
             config_env

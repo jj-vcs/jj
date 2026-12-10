@@ -18,7 +18,10 @@ use std::thread;
 use jj_core::ref_name::WorkspaceName;
 use jj_core::ref_name::WorkspaceNameBuf;
 use jj_lib::default_backend_factories::default_working_copy_factory;
+use jj_lib::default_backend_factories::default_workspace_loader_factory;
 use jj_lib::repo::Repo as _;
+use jj_lib::simple_backend::SimpleBackend;
+use jj_lib::store_factories::StoreLoadError;
 use jj_lib::workspace::Workspace;
 use jj_lib::workspace::WorkspaceLoadError;
 use pollster::FutureExt as _;
@@ -190,4 +193,44 @@ fn test_sendable() {
     })
     .join()
     .unwrap();
+}
+
+#[test]
+fn test_workspace_loader_commit_backend_type() -> TestResult {
+    let settings = testutils::user_settings();
+    let test_env = TestEnvironment::init();
+
+    // Primary workspace returns its commit backend type.
+    let ws1_root = test_env.root().join("ws1");
+    std::fs::create_dir(&ws1_root)?;
+    let (ws1, repo) =
+        Workspace::init_simple(&settings, &ws1_root, WorkspaceName::DEFAULT).block_on()?;
+    let loader = default_workspace_loader_factory().create(&ws1_root)?;
+    assert_eq!(loader.get_commit_backend_type()?, SimpleBackend::NAME);
+
+    // Secondary workspace resolves the shared repo's commit backend type.
+    let ws2_root = test_env.root().join("ws2");
+    std::fs::create_dir(&ws2_root)?;
+    Workspace::init_workspace_with_existing_repo(
+        &ws2_root,
+        ws1.repo_path(),
+        &repo,
+        &*default_working_copy_factory(),
+        WorkspaceNameBuf::from("ws2"),
+        None,
+    )
+    .block_on()?;
+    let ws2_loader = default_workspace_loader_factory().create(&ws2_root)?;
+    assert_eq!(ws2_loader.get_commit_backend_type()?, SimpleBackend::NAME);
+
+    // Missing store/type file returns a read error.
+    std::fs::remove_file(ws1.repo_path().join("store").join("type"))?;
+    assert_matches!(
+        loader.get_commit_backend_type(),
+        Err(StoreLoadError::ReadError {
+            store: "commit",
+            ..
+        })
+    );
+    Ok(())
 }

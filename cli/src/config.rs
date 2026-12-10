@@ -43,7 +43,6 @@ use jj_lib::dsl_util::AliasDeclarationParser;
 use jj_lib::dsl_util::AliasesMap;
 use jj_lib::secure_config::LoadedSecureConfig;
 use jj_lib::secure_config::SecureConfig;
-use jj_lib::store_factories::read_commit_backend_type;
 use rand::SeedableRng as _;
 use rand_chacha::ChaCha20Rng;
 use regex::Regex;
@@ -536,15 +535,18 @@ impl ConfigEnv {
         Ok(())
     }
 
-    /// Sets the repository path, used for loading the repo-specific config and
-    /// matching `--when.repositories`. The path is usually
+    /// Sets the repository path and the commit backend name, used for loading
+    /// the repo-specific config and matching `--when.repositories` and
+    /// `--when.commit-backends`. The path is usually
     /// `<main_workspace_root>/.jj/repo`.
-    pub fn reset_repo_path(&mut self, path: &Path) {
+    ///
+    /// The config has to be resolved before the repository is loaded, so the
+    /// commit backend name must be provided rather than automatically
+    /// determined.
+    pub fn reset_repo_path(&mut self, path: &Path, commit_backend_name: Option<String>) {
         self.repo_config = Some(SecureConfig::new_repo(path.to_path_buf()));
         self.repo_path = Some(path.to_owned());
-        // The config has to be resolved before the repository is loaded, so
-        // read the commit backend type directly from the file system.
-        self.commit_backend_name = read_commit_backend_type(path).ok();
+        self.commit_backend_name = commit_backend_name;
     }
 
     /// Returns a path to the existing repo-specific config file.
