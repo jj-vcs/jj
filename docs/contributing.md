@@ -27,7 +27,8 @@ author and every person listed in a `Co-authored-by` trailer.
 ### Paid contributors
 
 If your employer pays anyone (not necessarily you) to contribute to Jujutsu,
-please make sure your GitHub username is [recorded](paid_contributors.md).
+please make sure your GitHub username is
+[recorded in `paid_contributors.md`](paid_contributors.md).
 To avoid conflicts of interest, please don't merge a PR that has only been
 approved by someone from the same organization. Similarly, as a reviewer, there
 is no need to approve your coworkers' PRs, since the author should await an
