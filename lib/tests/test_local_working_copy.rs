@@ -51,6 +51,7 @@ use jj_lib::git::get_git_backend;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo as _;
 use jj_lib::rewrite::merge_commit_trees;
+use jj_lib::workspace::Workspace;
 use jj_local_util::file_util;
 use jj_local_util::file_util::check_symlink_support;
 use jj_local_util::file_util::symlink_dir;
@@ -111,13 +112,25 @@ fn check_hfs_plus(dir: &Path) -> bool {
 }
 
 /// Returns true if the directory appears to support Windows short file names.
-fn check_vfat(dir: &Path) -> bool {
+fn check_short_name_fs(dir: &Path) -> bool {
     let _test_file = tempfile::Builder::new()
         .prefix("vfattest-")
         .tempfile_in(dir)
         .unwrap();
     let short_name = "VFATTE~1";
     dir.join(short_name).try_exists().unwrap()
+}
+
+/// Returns true if the directory appears to strip trailing dots from file
+/// names, as on Windows.
+fn check_trailing_dots_stripped(dir: &Path) -> bool {
+    let test_file = tempfile::Builder::new()
+        .prefix("trailing-dots-")
+        .tempfile_in(dir)
+        .unwrap();
+    let orig_name = test_file.path().file_name().unwrap().to_str().unwrap();
+    let dotted_name = format!("{orig_name}.");
+    dir.join(dotted_name).try_exists().unwrap()
 }
 
 fn to_owned_path_vec(paths: &[&RepoPath]) -> Vec<RepoPathBuf> {
@@ -2605,26 +2618,17 @@ fn test_check_out_reserved_file_path_hfs_plus(file_path_str: &str) -> TestResult
     Ok(())
 }
 
-#[test_case(".git/pwned", &["GIT~1/pwned", "GI2837~1/pwned"]; "root .git dir short name")]
-#[test_case(".jj/pwned", &["JJ~1/pwned", "JJ2E09~1/pwned"]; "root .jj dir short name")]
-#[test_case(".git/pwned", &[".GIT./pwned"]; "root .git dir trailing dots")]
-#[test_case(".jj/pwned", &[".JJ../pwned"]; "root .jj dir trailing dots")]
-#[test_case("sub/.git", &["sub/.GIT.."]; "sub .git file trailing dots")]
-#[test_case("sub/.jj", &["sub/.JJ."]; "sub .jj file trailing dots")]
-// TODO: Add more weird patterns?
-// - https://en.wikipedia.org/wiki/8.3_filename
-// - See is_ntfs_dotgit() of Git and pathauditor of Mercurial
-fn test_check_out_reserved_file_path_vfat(
-    vfat_path_str: &str,
+fn check_out_reserved_file_path_aliased(
+    ws: &mut Workspace,
+    repo: &Arc<ReadonlyRepo>,
+    is_reserved: bool,
+    target_path_str: &str,
     file_path_strs: &[&str],
 ) -> TestResult {
-    let mut test_workspace = TestWorkspace::init();
-    let repo = &test_workspace.repo;
-    let workspace_root = test_workspace.workspace.workspace_root().to_owned();
+    let workspace_root = ws.workspace_root().to_owned();
     std::fs::create_dir(workspace_root.join(".git"))?;
-    let is_vfat = check_vfat(&workspace_root);
 
-    let vfat_disk_path = workspace_root.join(vfat_path_str);
+    let target_path = workspace_root.join(target_path_str);
     let file_paths = file_path_strs.iter().map(|&s| repo_path(s)).collect_vec();
     let tree1 = create_tree_with(repo, |builder| {
         for path in file_paths {
@@ -2635,20 +2639,19 @@ fn test_check_out_reserved_file_path_vfat(
     let commit1 = commit_with_tree(repo.store(), tree1);
     let commit2 = commit_with_tree(repo.store(), tree2);
 
-    // Checkout should fail on VFAT-like fs.
-    let ws = &mut test_workspace.workspace;
+    // Checkout should fail on reserved-path-aliasing fs.
     let result = ws
         .check_out(repo.op_id().clone(), None, &commit1)
         .block_on();
-    if is_vfat {
+    if is_reserved {
         assert_matches!(result, Err(CheckoutError::ReservedPathComponent { .. }));
     } else {
         assert_matches!(result, Ok(_));
     }
 
     // Therefore, "pwned" file shouldn't be created.
-    if is_vfat {
-        assert!(!vfat_disk_path.exists());
+    if is_reserved {
+        assert!(!target_path.exists());
     }
     assert!(!workspace_root.join(".git").join("pwned").exists());
     assert!(!workspace_root.join(".jj").join("pwned").exists());
@@ -2659,26 +2662,90 @@ fn test_check_out_reserved_file_path_vfat(
     let mut locked_ws = ws.start_working_copy_mutation().block_on()?;
     locked_ws.locked_wc().reset(&commit1).block_on()?;
     locked_ws.finish(repo.op_id().clone()).block_on()?;
-    if is_vfat {
-        std::fs::create_dir_all(vfat_disk_path.parent().unwrap())?;
-        std::fs::write(&vfat_disk_path, "")?;
+    if is_reserved {
+        std::fs::create_dir_all(target_path.parent().unwrap())?;
+        std::fs::write(&target_path, "")?;
     }
 
     // Check out empty tree, which tries to remove the file.
     let result = ws
         .check_out(repo.op_id().clone(), None, &commit2)
         .block_on();
-    if is_vfat {
+    if is_reserved {
         assert_matches!(result, Err(CheckoutError::ReservedPathComponent { .. }));
     } else {
         assert_matches!(result, Ok(_));
     }
 
-    // The existing file shouldn't be removed on VFAT-like fs.
-    if is_vfat {
-        assert!(vfat_disk_path.exists());
+    // The existing file shouldn't be removed on reserved-path-aliasing fs.
+    if is_reserved {
+        assert!(target_path.exists());
     }
     Ok(())
+}
+
+#[test_case(".git/pwned", &["GIT~1/pwned", "GI2837~1/pwned"]; "root .git dir")]
+#[test_case(".jj/pwned", &["JJ~1/pwned", "JJ2E09~1/pwned"]; "root .jj dir")]
+// TODO: Add more weird patterns?
+// - https://en.wikipedia.org/wiki/8.3_filename
+// - See is_ntfs_dotgit() of Git and pathauditor of Mercurial
+fn test_check_out_reserved_file_path_short_name(
+    target_path_str: &str,
+    file_path_strs: &[&str],
+) -> TestResult {
+    let short_name_temp_dir =
+        std::env::var_os("JJ_TEST_SHORT_NAME_TEMP_DIR").filter(|value| !value.is_empty());
+    let temp_dir = match &short_name_temp_dir {
+        Some(dir) => tempfile::Builder::new()
+            .prefix("jj-test-")
+            .tempdir_in(dir)
+            .map_err(|err| {
+                eyre::eyre!(
+                    "failed to create temp dir in JJ_TEST_SHORT_NAME_TEMP_DIR ({}): {err}",
+                    Path::new(dir).display()
+                )
+            })?,
+        None => tempfile::Builder::new().prefix("jj-test-").tempdir()?,
+    };
+    let settings = testutils::user_settings();
+    let (mut workspace, repo) =
+        Workspace::init_simple(&settings, temp_dir.path(), WorkspaceName::DEFAULT).block_on()?;
+    let is_short_name_fs = check_short_name_fs(workspace.workspace_root());
+    if let Some(dir) = &short_name_temp_dir {
+        assert!(
+            is_short_name_fs,
+            "JJ_TEST_SHORT_NAME_TEMP_DIR ({}) does not support Windows short file names",
+            Path::new(dir).display()
+        );
+    }
+    check_out_reserved_file_path_aliased(
+        &mut workspace,
+        &repo,
+        is_short_name_fs,
+        target_path_str,
+        file_path_strs,
+    )
+}
+
+#[test_case(".git/pwned", ".GIT./pwned"; "root .git dir")]
+#[test_case(".jj/pwned", ".JJ../pwned"; "root .jj dir")]
+#[test_case("sub/.git", "sub/.GIT.."; "sub .git file")]
+#[test_case("sub/.jj", "sub/.JJ."; "sub .jj file")]
+fn test_check_out_reserved_file_path_trailing_dots(
+    target_path_str: &str,
+    file_path_str: &str,
+) -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let workspace_root = test_workspace.workspace.workspace_root();
+    let is_reserved =
+        check_icase_fs(workspace_root) && check_trailing_dots_stripped(workspace_root);
+    check_out_reserved_file_path_aliased(
+        &mut test_workspace.workspace,
+        &test_workspace.repo,
+        is_reserved,
+        target_path_str,
+        &[file_path_str],
+    )
 }
 
 #[test_case(".git"; "root .git file")]
