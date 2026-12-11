@@ -19,9 +19,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 
-export default function remarkIncludeMarkdown(options = {}) {
-  const { basePath = process.cwd() } = options;
-
+export default function remarkIncludeMarkdown() {
   return (tree, file) => {
     const includes = [];
 
@@ -35,8 +33,8 @@ export default function remarkIncludeMarkdown(options = {}) {
         return;
       }
 
-      // Resolve the file path relative to the docs directory
-      const resolvedPath = path.resolve(basePath, filePath);
+      // Resolve the file path relative to the file containing the directive
+      const resolvedPath = path.resolve(file.dirname, filePath);
 
       if (!fs.existsSync(resolvedPath)) {
         console.warn(`Include file not found: ${resolvedPath}`);
