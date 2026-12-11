@@ -9,9 +9,6 @@ import remarkIncludeMarkdown from './plugins/remark-include-markdown.mjs';
 import remarkStableHeadingId from './plugins/remark-stable-heading-id.mjs';
 import remarkYamlTable from './plugins/remark-yaml-table.mjs';
 import starlightStripMdExtension from './plugins/starlight-strip-md-extension.mjs';
-import { fileURLToPath } from 'node:url';
-
-const docsDir = fileURLToPath(new URL('../docs', import.meta.url));
 
 // https://astro.build/config
 export default defineConfig({
@@ -21,8 +18,8 @@ export default defineConfig({
 			remarkGfm,
 			remarkDirective,
 			remarkHeadingId,
-			[remarkIncludeMarkdown, { basePath: docsDir }],
-			[remarkYamlTable, { basePath: docsDir }],
+			remarkIncludeMarkdown,
+			remarkYamlTable,
 			remarkStableHeadingId,
 		],
 	},

@@ -16,9 +16,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 
-export default function remarkYamlTable(options = {}) {
-  const { basePath = process.cwd() } = options;
-
+export default function remarkYamlTable() {
   return (tree, file) => {
     const replacements = [];
 
@@ -32,8 +30,8 @@ export default function remarkYamlTable(options = {}) {
         return;
       }
 
-      // Resolve the file path relative to the docs directory
-      const resolvedPath = path.resolve(basePath, filePath);
+      // Resolve the file path relative to the file containing the directive
+      const resolvedPath = path.resolve(file.dirname, filePath);
 
       if (!fs.existsSync(resolvedPath)) {
         console.warn(`YAML file not found: ${resolvedPath}`);
