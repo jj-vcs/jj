@@ -536,8 +536,9 @@ impl ConfigEnv {
         Ok(())
     }
 
-    /// Sets the directory where the repo-specific config file is stored. The
-    /// path is usually `$REPO/.jj/repo`.
+    /// Sets the repository path, used for loading the repo-specific config and
+    /// matching `--when.repositories`. The path is usually
+    /// `<main_workspace_root>/.jj/repo`.
     pub fn reset_repo_path(&mut self, path: &Path) {
         self.repo_config = Some(SecureConfig::new_repo(path.to_path_buf()));
         self.repo_path = Some(path.to_owned());
@@ -606,7 +607,8 @@ impl ConfigEnv {
         Ok(())
     }
 
-    /// Sets the directory where the workspace-specific config file is stored.
+    /// Sets the workspace root path, used for loading the workspace-specific
+    /// config and matching `--when.workspaces`.
     pub fn reset_workspace_path(&mut self, path: &Path) {
         self.workspace_config = Some(SecureConfig::new_workspace(path.join(".jj")));
         self.workspace_path = Some(path.to_owned());
