@@ -1336,6 +1336,14 @@ impl Backend for GitBackend {
     ) -> BackendResult<(CommitId, Commit)> {
         assert!(contents.secure_sig.is_none(), "commit.secure_sig was set");
 
+        // Git trims whitespace around the name and email when it writes a
+        // signature, so normalize here to keep the returned commit consistent
+        // with what read_commit() would return.
+        contents.author.name = contents.author.name.trim().to_owned();
+        contents.author.email = contents.author.email.trim().to_owned();
+        contents.committer.name = contents.committer.name.trim().to_owned();
+        contents.committer.email = contents.committer.email.trim().to_owned();
+
         let locked_repo = self.lock_git_repo();
         let tree_ids = &contents.root_tree;
         let git_tree_id = match tree_ids.as_resolved() {
@@ -1472,8 +1480,15 @@ impl Backend for GitBackend {
             .edit_reference(to_no_gc_ref_update(&id))
             .map_err(|err| BackendError::Other(Box::new(err)))?;
 
-        // Update the signature to match the one that was actually written to the object
-        // store
+        // Update the signatures to match the ones that were actually written to
+        // the object store. Git timestamps have second precision.
+        contents.author.timestamp.timestamp = MillisSinceEpoch(
+            author
+                .time
+                .seconds
+                .checked_mul(1000)
+                .ok_or_else(|| BackendError::Other("Commit timestamp out of range".into()))?,
+        );
         contents.committer.timestamp.timestamp = MillisSinceEpoch(
             committer
                 .time
@@ -2640,6 +2655,75 @@ mod tests {
         // The rest of the commit should be the same
         actual_commit2.committer.timestamp.timestamp = commit2.committer.timestamp.timestamp;
         assert_eq!(actual_commit2, commit2);
+        Ok(())
+    }
+
+    #[test_case(gix::hash::Kind::Sha1 ; "sha1")]
+    #[test_case(gix::hash::Kind::Sha256; "sha256")]
+    fn write_commit_returns_commit_with_second_precision(
+        object_hash: gix::hash::Kind,
+    ) -> TestResult {
+        let settings = backend_settings();
+        let temp_dir = new_temp_dir();
+        let backend = GitBackend::init_internal(&settings, temp_dir.path(), object_hash)?;
+        // Git stores timestamps in whole seconds, so the commit returned by
+        // write_commit() should match the one read back from the store.
+        let signature = Signature {
+            name: GIT_USER.to_string(),
+            email: GIT_EMAIL.to_string(),
+            timestamp: Timestamp {
+                timestamp: MillisSinceEpoch(1_700_000_000_123),
+                tz_offset: 60,
+            },
+        };
+        let commit = Commit {
+            parents: vec![backend.root_commit_id().clone()],
+            predecessors: vec![],
+            root_tree: Merge::resolved(backend.empty_tree_id().clone()),
+            conflict_labels: Merge::resolved(String::new()),
+            change_id: ChangeId::from_hex("7f0a7ce70354b22efcccf7bf144017c4"),
+            description: "commit with sub-second timestamp".to_string(),
+            author: signature.clone(),
+            committer: signature,
+            secure_sig: None,
+        };
+
+        let (commit_id, written_commit) = backend.write_commit(commit, None).block_on()?;
+        let read_commit = backend.read_commit(&commit_id).block_on()?;
+        assert_eq!(read_commit, written_commit);
+        Ok(())
+    }
+
+    #[test]
+    fn write_commit_returns_trimmed_signature() -> TestResult {
+        let settings = backend_settings();
+        let temp_dir = new_temp_dir();
+        let backend = GitBackend::init_internal(&settings, temp_dir.path(), gix::hash::Kind::Sha1)?;
+        // Git trims whitespace around the name and email, so the commit returned
+        // by write_commit() should match the one read back from the store.
+        let signature = Signature {
+            name: " Someone ".to_string(),
+            email: " someone@example.com ".to_string(),
+            timestamp: Timestamp {
+                timestamp: MillisSinceEpoch(1_700_000_000_000),
+                tz_offset: 0,
+            },
+        };
+        let commit = Commit {
+            parents: vec![backend.root_commit_id().clone()],
+            predecessors: vec![],
+            root_tree: Merge::resolved(backend.empty_tree_id().clone()),
+            conflict_labels: Merge::resolved(String::new()),
+            change_id: ChangeId::from_hex("7f0a7ce70354b22efcccf7bf144017c4"),
+            description: "commit with padded signature".to_string(),
+            author: signature.clone(),
+            committer: signature,
+            secure_sig: None,
+        };
+
+        let (commit_id, written_commit) = backend.write_commit(commit, None).block_on()?;
+        let read_commit = backend.read_commit(&commit_id).block_on()?;
+        assert_eq!(read_commit, written_commit);
         Ok(())
     }
 
