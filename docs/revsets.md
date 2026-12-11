@@ -80,27 +80,158 @@ y) | z` or `x & (y | z)`.
 2. * `x-`: Parents of `x`, can be empty.
    * `x+`: Children of `x`, can be empty.
 
+    ??? note "Example (`x-`, `x+`)"
+
+        ```
+          A-         B-        D-        root()-   none()-    (A|D)-     (B|C)-
+
+          D          D         D          D         D          D          D
+          |\         |\        | \        |\        |\         | \        |\
+          B C        B C      [B] [C]     B C       B C       [B] [C]     B C
+          |/         |/        | /        |/        |/         | /        |/
+          A         [A]        A          A         A          A         [A]
+          |          |         |          |         |          |          |
+        [root()]    root()    root()     root()    root()    [root()]    root()
+
+        {root()}     {A}      {B,C}       {}        {}     {root(),B,C}   {A}
+        ```
+
+        ```
+         A+         B+        D+       root()+   none()+   (A|D)+    (B|C)+
+
+         D         [D]        D         D         D         D        [D]
+         | \        |\        |\        |\        |\        | \       |\
+        [B] [C]     B C       B C       B C       B C      [B] [C]    B C
+         | /        |/        |/        |/        |/        | /       |/
+         A          A         A        [A]        A         A         A
+         |          |         |         |         |         |         |
+        root()     root()    root()    root()    root()    root()    root()
+
+        {B,C}       {D}       {}        {A}       {}       {B,C}      {D}
+        ```
+
 3. * `p:x`: String/date pattern or pattern alias named `p`.
 
 4. * `x::`: Descendants of `x`, including the commits in `x` itself. Equivalent to
      `x::visible_heads()` if no hidden revisions are mentioned.
-   * `x..`: Revisions that are not ancestors of `x`. Equivalent to `~::x`, and
-     `x..visible_heads()` if no hidden revisions are mentioned.
    * `::x`: Ancestors of `x`, including the commits in `x` itself. Shorthand for
      `root()::x`.
+
+    ??? note "Example (`x::`, `::x`)"
+
+        ```
+          A::        B::       D::       root()::   none()::  (A|D)::    (B|C)::
+
+         [D]        [D]       [D]        [D]         D        [D]        [D]
+          | \        | \       |\         | \        |\        | \        | \
+         [B] [C]    [B] C      B C       [B] [C]     B C      [B] [C]    [B] [C]
+          | /        | /       |/         | /        |/        | /        | /
+         [A]         A         A         [A]         A        [A]         A
+          |          |         |          |          |         |          |
+         root()     root()    root()    [root()]    root()    root()     root()
+
+        {A,B,C,D}   {B,D}      {D}      {root(),     {}      {A,B,C,D}   {B,C,D}
+                                         A,B,C,D}
+        ```
+
+        ```
+          ::A         ::B         ::D       ::root()   ::none()   ::(A|D)     ::(B|C)
+
+          D           D          [D]          D          D         [D]          D
+          |\          | \         | \         |\         |\         | \         | \
+          B C        [B] C       [B] [C]      B C        B C       [B] [C]     [B] [C]
+          |/          | /         | /         |/         |/         | /         | /
+         [A]         [A]         [A]          A          A         [A]         [A]
+          |           |           |           |          |          |           |
+        [root()]    [root()]    [root()]    [root()]    root()    [root()]    [root()]
+
+        {root(),    {root(),    {root(),    {root()}     {}       {root(),    {root(),
+         A}          A,B}        A,B,C,D}                          A,B,C,D}    A,B,C}
+        ```
+
+   * `x..`: Revisions that are not ancestors of `x`. Equivalent to `~::x`, and
+     `x..visible_heads()` if no hidden revisions are mentioned.
    * `..x`: Ancestors of `x`, including the commits in `x` itself, but excluding
      the root commit. Shorthand for `root()..x`. Equivalent to `::x ~ root()`.
+
+    ??? note "Example (`x..`, `..x`)"
+
+        ```
+         A..        B..       D..      root()..    none()..   (A|D)..   (B|C)..
+
+        [D]        [D]        D        [D]         [D]         D        [D]
+         | \        | \       |\        | \         | \        |\        |\
+        [B] [C]     B [C]     B C      [B] [C]     [B] [C]     B C       B C
+         | /        | /       |/        | /         | /        |/        |/
+         A          A         A        [A]         [A]         A         A
+         |          |         |         |           |          |         |
+        root()     root()    root()    root()     [root()]    root()    root()
+
+        {B,C,D}    {C,D}      {}      {A,B,C,D}   {root(),     {}        {D}
+                                                   A,B,C,D}
+        ```
+
+        ```
+         ..A       ..B       ..D     ..root()  ..none()    ..(A|D)    ..(B|C)
+
+         D         D        [D]         D         D        [D]         D
+         |\        | \       | \        |\        |\        | \        | \
+         B C      [B] C     [B] [C]     B C       B C      [B] [C]    [B] [C]
+         |/        | /       | /        |/        |/        | /        | /
+        [A]       [A]       [A]         A         A        [A]        [A]
+         |         |         |          |         |         |          |
+        root()    root()    root()     root()    root()    root()     root()
+
+         {A}      {A,B}    {A,B,C,D}    {}        {}      {A,B,C,D}   {A,B,C}
+        ```
+
    * `x::y`: Descendants of `x` that are also ancestors of `y`. Equivalent
      to `x:: & ::y`. For single commits `x` and `y`, this is similar to
      `git log --ancestry-path x..y`, except that Git excludes `x` itself.
 
      This is called the DAG (directed acyclic graph) range operator.
+
+    ??? note "Example (`x::y`)"
+
+        ```
+         A::D       B::C      B::D      D::B      D::D    root()::D   none()::D  (B|C)::(B|C)
+
+         [D]         D        [D]        D        [D]        [D]         D         D
+          | \        |\        | \       |\        |\         | \        |\        | \
+         [B] [C]     B C      [B] C      B C       B C       [B] [C]     B C      [B] [C]
+          | /        |/        | /       |/        |/         | /        |/        | /
+         [A]         A         A         A         A         [A]         A         A
+          |          |         |         |         |          |          |         |
+         root()     root()    root()    root()    root()    [root()]    root()    root()
+
+        {A,B,C,D}    {}       {B,D}      {}        {D}      {root(),     {}       {B,C}
+                                                             A,B,C,D}
+        ```
+
    * `x..y`: Ancestors of `y` that are not also ancestors of `x`. Equivalent to
      `::y ~ ::x`. This is what `git log` calls `x..y` (i.e. the same as we call it).
      Note that this is *not* a "path" between `x` and `y` in the commit graph -- `x`
      and `y` do not need to be related by ancestry.
 
      This is called the range operator.
+
+    ??? note "Example (`x..y`)"
+
+        ```
+        A..D       B..C      B..D      D..B      D..D    root()..D   none()..D   (B|C)..(B|C)
+
+        [D]         D        [D]        D         D        [D]         [D]         D
+         | \        | \       | \       |\        |\        | \         | \        |\
+        [B] [C]     B [C]     B [C]     B C       B C      [B] [C]     [B] [C]     B C
+         | /        | /       | /       |/        |/        | /         | /        |/
+         A          A         A         A         A        [A]         [A]         A
+         |          |         |         |         |         |           |          |
+        root()     root()    root()    root()    root()    root()     [root()]    root()
+
+        {B,C,D}     {C}      {C,D}      {}        {}      {A,B,C,D}   {root(),     {}
+                                                                       A,B,C,D}
+        ```
+
    * `::`: All visible commits in the repo. Equivalent to `all()`, and
      `root()::visible_heads()` if no hidden revisions are mentioned.
    * `..`: All visible commits in the repo, but excluding the root commit.
@@ -118,113 +249,24 @@ y) | z` or `x & (y | z)`.
 side. For example, `(A | B)..` is **not** equivalent to `A.. | B..`. The
 expression `(A | B)..` means "commits that are not ancestors of A *and* not
 ancestors of B", while `A.. | B..` means "commits that are not ancestors of A
-*or* not ancestors of B". In fact, `(A | B).. = A.. & B..`. See the examples
+*or* not ancestors of B". In fact, `(A | B).. = A.. & B..`. See the example
 below for concrete illustrations.
 
-<!-- The following format will be understood by the web site generator, and will
- generate a folded section that can be unfolded at will. -->
+??? note "Example"
 
-??? examples
-
-    Given this history:
     ```
-    D
-    |\
-    B C
-    |/
-    A
-    |
-    root()
+     B..         C..       B.. | C..   B.. & C..    (B|C)..
+
+    [D]         [D]         [D]          [D]         [D]
+     | \         | \         | \          |\          |\
+     B [C]      [B] C       [B] [C]       B C         B C
+     | /         | /         | /          |/          |/
+     A           A           A            A           A
+     |           |           |            |           |
+    root()      root()      root()       root()      root()
+
+    {C,D}       {B,D}       {B,C,D}       {D}         {D}
     ```
-
-    **Operator** `x-`
-
-    * `D-` ⇒ `{C,B}`
-    * `B-` ⇒ `{A}`
-    * `A-` ⇒ `{root()}`
-    * `root()-` ⇒ `{}` (empty set)
-    * `none()-` ⇒ `{}` (empty set)
-    * `(D|A)-` ⇒ `{C,B,root()}`
-    * `(C|B)-` ⇒ `{A}`
-
-    **Operator** `x+`
-
-    * `D+` ⇒ `{}` (empty set)
-    * `B+` ⇒ `{D}`
-    * `A+` ⇒ `{B,C}`
-    * `root()+` ⇒ `{A}`
-    * `none()+` ⇒ `{}` (empty set)
-    * `(C|B)+` ⇒ `{D}`
-    * `(B|root())+` ⇒ `{D,A}`
-
-    **Operator** `x::`
-
-    * `D::` ⇒ `{D}`
-    * `B::` ⇒ `{D,B}`
-    * `A::` ⇒ `{D,C,B,A}`
-    * `root()::` ⇒ `{D,C,B,A,root()}`
-    * `none()::` ⇒ `{}` (empty set)
-    * `(C|B)::` ⇒ `{D,C,B}`
-
-    **Operator** `x..`
-
-    * `D..` ⇒ `{}` (empty set)
-    * `B..` ⇒ `{D,C}` (note that, unlike `B::`, this includes `C`)
-    * `A..` ⇒ `{D,C,B}`
-    * `root()..` ⇒ `{D,C,B,A}`
-    * `none()..` ⇒ `{D,C,B,A,root()}`
-    * `(C|B)..` ⇒ `{D}`
-
-    **Operator** `::x`
-
-    * `::D` ⇒ `{D,C,B,A,root()}`
-    * `::B` ⇒ `{B,A,root()}`
-    * `::A` ⇒ `{A,root()}`
-    * `::root()` ⇒ `{root()}`
-    * `::none()` ⇒ `{}` (empty set)
-    * `::(C|B)` ⇒ `{C,B,A,root()}`
-
-    **Operator** `..x`
-
-    * `..D` ⇒ `{D,C,B,A}`
-    * `..B` ⇒ `{B,A}`
-    * `..A` ⇒ `{A}`
-    * `..root()` ⇒ `{}` (empty set)
-    * `..none()` ⇒ `{}` (empty set)
-    * `..(C|B)` ⇒ `{C,B,A}`
-
-    **Operator** `x::y`
-
-    * `D::D` ⇒ `{D}`
-    * `B::D` ⇒ `{D,B}` (note that, unlike `B..D`, this includes `B` and excludes `C`)
-    * `B::C` ⇒ `{}` (empty set) (note that, unlike `B..C`, this excludes `C`)
-    * `A::D` ⇒ `{D,C,B,A}`
-    * `root()::D` ⇒ `{D,C,B,A,root()}`
-    * `none()::D` ⇒ `{}` (empty set)
-    * `D::B` ⇒ `{}` (empty set)
-    * `(C|B)::(C|B)` ⇒ `{C,B}`
-
-    **Operator** `x..y`
-
-    * `D..D` ⇒ `{}` (empty set)
-    * `B..D` ⇒ `{D,C}` (note that, unlike `B::D`, this includes `C` and excludes `B`)
-    * `B..C` ⇒ `{C}` (note that, unlike `B::C`, this includes `C`)
-    * `A..D` ⇒ `{D,C,B}`
-    * `root()..D` ⇒ `{D,C,B,A}`
-    * `none()..D` ⇒ `{D,C,B,A,root()}`
-    * `D..B` ⇒ `{}` (empty set)
-    * `(C|B)..(C|B)` ⇒ `{}` (empty set)
-
-    **Non-distributivity of `..` over union (left side)**
-
-    Using the same graph, observe that `(C|B)..` ⇒ `{D}`, but:
-    * `C..` ⇒ `{D,B}`
-    * `B..` ⇒ `{D,C}`
-    * `C.. | B..` ⇒ `{D,C,B}`
-    * `C.. & B..` ⇒ `{D}`
-
-    So `(C|B)..` ≠ `C.. | B..`, but `(C|B).. = C.. & B..`. The `..` operator
-    converts union to intersection on its left side.
 
 ## Functions
 
@@ -262,6 +304,38 @@ revsets (expressions) as arguments.
   `descendants(x, depth)` returns the descendants of `x` limited to the given
   `depth`.
 
+??? note "Example (`parents`, `children`, `ancestors`, `descendants`)"
+
+    ```
+    parents(D,1)  parents(D,2)    children(A,1)  children(A,2)
+
+       E             E                E             [E]
+       |   D         |  D             |   D          | [D]
+       | / |         | /|             | / |          | /|
+      [B] [C]        B  C            [B] [C]         B  C
+       | /           | /              | /            | /
+       A            [A]               A              A
+       |             |                |              |
+      root()        root()           root()         root()
+
+      {B,C}          {A}             {B,C}          {D,E}
+    ```
+
+    ```
+    ancestors(D,1)  ancestors(D,2)    descendants(A,1)  descendants(A,2)
+
+        E               E                   E                 E
+        | [D]           |  [D]              |  D              |   D
+        | /|            | / |               | /|              | / |
+        B  C           [B] [C]              B  C             [B] [C]
+        | /             | /                 | /               | /
+        A               A                  [A]               [A]
+        |               |                   |                 |
+       root()          root()              root()            root()
+
+        {D}            {B,C,D}              {A}              {A,B,C}
+    ```
+
 * `first_parent(x, [depth])`: `first_parent(x)` is similar to `parents(x)`, but
   for merges, it only returns the first parent instead of returning all parents.
   The `depth` argument also works similarly, so `first_parent(x, 2)` is
@@ -272,13 +346,65 @@ revsets (expressions) as arguments.
   commit is conventionally the branch into which changes are being merged, so
   `first_ancestors()` can be used to exclude changes made on other branches.
 
+??? note "Example (`first_parent`, `first_ancestors`)"
+
+    ```
+    first_parent(D)  first_parent(D,2)    first_ancestors(D)  first_ancestors(D,2)
+
+          E                E                    E                   E
+          |  D             |  D                 | [D]               | [D]
+          | /|             | /|                 | /|                | /|
+         [B] C             B  C                [B] C               [B] C
+          | /              | /                  | /                 | /
+          A               [A]                  [A]                  A
+          |                |                    |                   |
+         root()           root()              [root()]             root()
+
+          {B}              {A}             {root(),A,B,D}          {B,D}
+    ```
+
 * `reachable(srcs, domain)`: All commits reachable from `srcs`, traversing all
   parent and child edges, such that the entire path is within `domain`. This is
   useful for finding all related commits in a branch or feature without
   traversing outside a defined scope. For example, `reachable(@, mutable())`
   returns the stack of commits you are working on.
 
+??? note "Example (`reachable`)"
+
+    ```
+    reachable(B,A..)    reachable(A,A..)    reachable(C,B..)    reachable(C|E,B..)
+     A.. = {B,C,D,E}     A.. = {B,C,D,E}      B.. = {C,D,E}        B.. = {C,D,E}
+
+        [E]                  E                    E                   [E]
+         |  [D]              |  D                 | [D]                | [D]
+         | / |               | /|                 | /|                 | /|
+        [B] [C]              B  C                 B [C]                B [C]
+         | /                 | /                  | /                  | /
+         A                   A                    A                    A
+         |                   |                    |                    |
+        root()              root()               root()               root()
+
+       {B,C,D,E}             {}                  {C,D}                {C,D,E}
+    ```
+
 * `connected(x)`: Same as `x::x`. Useful when `x` includes several commits.
+
+??? note "Example (`connected`)"
+
+    ```
+    connected(A)  connected(A|D)  connected(A|E)
+
+        E             E              [E]
+        |  D          |  [D]          |  D
+        | /|          | / |           | /|
+        B  C         [B] [C]         [B] C
+        | /           | /             | /
+       [A]           [A]             [A]
+        |             |               |
+       root()        root()          root()
+
+        {A}         {A,B,C,D}        {A,B,E}
+    ```
 
 * `all()`: All visible commits and ancestors of commits explicitly mentioned.
 
@@ -353,6 +479,38 @@ revsets (expressions) as arguments.
   [Mercurial's](https://repo.mercurial-scm.org/hg/help/revsets) `roots(x)`
   function, which is equivalent to `x ~ x+`.
 
+??? note "Example (`heads`, `roots`)"
+
+    ```
+    heads(A)  heads(A|E)  heads(B|E)  heads(C|E)  heads(D|E)
+
+      E         [E]         [E]         [E]         [E]
+      |  D       |  D        |  D        |  D        | [D]
+      | /|       | /|        | /|        | /|        | /|
+      B  C       B  C        B  C        B [C]       B  C
+      | /        | /         | /         | /         | /
+     [A]         A           A           A           A
+      |          |           |           |           |
+     root()     root()      root()      root()      root()
+
+      {A}        {E}         {E}        {C,E}       {D,E}
+    ```
+
+    ```
+    roots(A)  roots(A|E)  roots(B|E)  roots(C|E)  roots(D|E)
+
+      E          E           E          [E]         [E]
+      |  D       |  D        |  D        |  D        | [D]
+      | /|       | /|        | /|        | /|        | /|
+      B  C       B  C       [B] C        B [C]       B  C
+      | /        | /         | /         | /         | /
+     [A]        [A]          A           A           A
+      |          |           |           |           |
+     root()     root()      root()      root()      root()
+
+      {A}        {A}         {B}        {C,E}       {D,E}
+    ```
+
 * `latest(x, [count])`: Latest `count` commits in `x`, based on committer
   timestamp. The default `count` is 1.
 
@@ -373,9 +531,61 @@ revsets (expressions) as arguments.
   where `x_{1..N}` are commits in `x`. If `x` resolves to a single commit,
   `merge_point(x)` resolves to `x`.
 
+??? note "Example (`fork_point`, `merge_point`)"
+
+    ```
+    fork_point(A)  fork_point(A|E)  fork_point(B|C)  fork_point(C|D)  fork_point(D|E)
+
+         E              E                E                E                E
+         |  D           |  D             |  D             |  D             |  D
+         | /|           | /|             | /|             | /|             | /|
+         B  C           B  C             B  C             B [C]           [B] C
+         | /            | /              | /              | /              | /
+        [A]            [A]              [A]               A                A
+         |              |                |                |                |
+        root()         root()           root()           root()           root()
+
+         {A}            {A}              {A}              {C}              {B}
+    ```
+
+    ```
+    merge_point(A)  merge_point(A|E)  merge_point(B|C)  merge_point(C|D)  merge_point(D|E)
+
+          E              [E]                E                 E                 E
+          |  D            |  D              | [D]             | [D]             |  D
+          | /|            | /|              | /|              | /|              | /|
+          B  C            B  C              B  C              B  C              B  C
+          | /             | /               | /               | /               | /
+         [A]              A                 A                 A                 A
+          |               |                 |                 |                 |
+         root()          root()            root()            root()            root()
+
+          {A}             {E}               {D}               {D}               {}
+    ```
+
 * `bisect(x)`: Finds commits in the input set for which about half of the input
   set are descendants. The current implementation deals somewhat poorly with
   non-linear history.
+
+??? note "Example (`bisect`)"
+
+    ```
+      ..E      bisect(..E)            ..D       bisect(..D)
+
+      [E]          E
+       |           |
+      [D]          D                  E             E
+       |           |                  |  [D]        |  D
+      [C]   -->   [C]                 | / |         | /|
+       |           |                 [B] [C]  -->  [B] C
+      [B]          B                  | /           | /
+       |           |                 [A]            A
+      [A]          A                  |             |
+       |           |                 root()        root()
+      root()      root()
+
+    {A,B,C,D,E}    {C}              {A,B,C,D}       {B}
+    ```
 
 * `exactly(x, count)`: Evaluates `x`, and errors if it is not of exactly size
   `count`. Otherwise, returns `x`. This is useful in particular with `count=1`
@@ -384,6 +594,23 @@ revsets (expressions) as arguments.
 * `merges()`: Merge commits.
 
 * `forks()`: Fork commits, i.e. those with more than 1 child.
+
+??? note "Example (`merges`, `forks`)"
+
+    ```
+    merges()        forks()
+
+      E               E
+      | [D]           |  D
+      | /|            | /|
+      B  C           [B] C
+      | /             | /
+      A              [A]
+      |               |
+     root()          root()
+
+      {D}            {A,B}
+    ```
 
 * `description(pattern)`: Commits that have a description matching the given
   [string pattern](#string-patterns).
@@ -482,65 +709,6 @@ revsets (expressions) as arguments.
   visible_heads())`.
 
 [operation]: glossary.md#operation
-
-??? examples
-
-    Given this history:
-    ```
-    E
-    | D
-    |/|
-    B C
-    |/
-    A
-    |
-    root()
-    ```
-
-    **function** `reachable()`
-
-    `reachable(srcs, domain)` finds all commits reachable from `srcs` by
-    following parent or child edges, but limited to commits within `domain`.
-
-    * `reachable(E, A..)` ⇒ `{E,D,C,B}` — All commits after A are reachable
-    * `reachable(E, B..)` ⇒ `{E}` — E is isolated: its only edge (to B) leaves the domain
-    * `reachable(C, B..)` ⇒ `{D,C}` — C and D are connected; the C→A edge leaves the domain
-    * `reachable(D, B..)` ⇒ `{D,C}` — Same result: D reaches C, but D→B leaves the domain
-    * `reachable(A, A..)` ⇒ `{}` (empty set) — A is not in domain `A..`, so it's ignored
-
-    **function** `connected()`
-
-    * `connected(E|A)` ⇒ `{E,B,A}`
-    * `connected(D|A)` ⇒ `{D,C,B,A}`
-    * `connected(A)` ⇒ `{A}`
-
-    **function** `heads()`
-
-    * `heads(E|D)` ⇒ `{E,D}`
-    * `heads(E|C)` ⇒ `{E,C}`
-    * `heads(E|B)` ⇒ `{E}`
-    * `heads(E|A)` ⇒ `{E}`
-    * `heads(A)` ⇒ `{A}`
-
-    **function** `roots()`
-
-    * `roots(E|D)` ⇒ `{E,D}`
-    * `roots(E|C)` ⇒ `{E,C}`
-    * `roots(E|B)` ⇒ `{B}`
-    * `roots(E|A)` ⇒ `{A}`
-    * `roots(A)` ⇒ `{A}`
-
-    **function** `fork_point()`
-
-    * `fork_point(E|D)` ⇒ `{B}`
-    * `fork_point(E|C)` ⇒ `{A}`
-    * `fork_point(E|B)` ⇒ `{B}`
-    * `fork_point(E|A)` ⇒ `{A}`
-    * `fork_point(D|C)` ⇒ `{C}`
-    * `fork_point(D|B)` ⇒ `{B}`
-    * `fork_point(B|C)` ⇒ `{A}`
-    * `fork_point(A)` ⇒ `{A}`
-    * `fork_point(none())` ⇒ `{}`
 
 ## String patterns
 
