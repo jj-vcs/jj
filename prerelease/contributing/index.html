@@ -3461,20 +3461,18 @@ installer options are fine), clone the repository, and use <code>cargo build</co
 recommended steps.</p>
 <h3 id="summary">Summary<a class="headerlink" href="#summary" title="Permanent link">&para;</a></h3>
 <p>One-time setup:</p>
-<div class="codehilite"><pre><span></span><code>rustup toolchain add nightly  # wanted for &#39;rustfmt&#39;
-rustup toolchain add 1.97.1   # also specified in Cargo.toml
-cargo install --locked bacon
-cargo install --locked cargo-insta
-cargo install --locked cargo-nextest
+<div class="highlight"><pre><span></span><code>rustup<span class="w"> </span>toolchain<span class="w"> </span>add<span class="w"> </span>nightly<span class="w">  </span><span class="c1"># wanted for &#39;rustfmt&#39;</span>
+rustup<span class="w"> </span>toolchain<span class="w"> </span>add<span class="w"> </span><span class="m">1</span>.97.1<span class="w">   </span><span class="c1"># also specified in Cargo.toml</span>
+cargo<span class="w"> </span>install<span class="w"> </span>--locked<span class="w"> </span>bacon
+cargo<span class="w"> </span>install<span class="w"> </span>--locked<span class="w"> </span>cargo-insta
+cargo<span class="w"> </span>install<span class="w"> </span>--locked<span class="w"> </span>cargo-nextest
 </code></pre></div>
-
 <p>During development (adapt according to your preference):</p>
-<div class="codehilite"><pre><span></span><code>bacon clippy-all
-cargo +nightly fmt # Occasionally
-cargo nextest run --workspace # Occasionally
-cargo insta test --workspace --test-runner nextest # Occasionally
+<div class="highlight"><pre><span></span><code>bacon<span class="w"> </span>clippy-all
+cargo<span class="w"> </span>+nightly<span class="w"> </span>fmt<span class="w"> </span><span class="c1"># Occasionally</span>
+cargo<span class="w"> </span>nextest<span class="w"> </span>run<span class="w"> </span>--workspace<span class="w"> </span><span class="c1"># Occasionally</span>
+cargo<span class="w"> </span>insta<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--workspace<span class="w"> </span>--test-runner<span class="w"> </span>nextest<span class="w"> </span><span class="c1"># Occasionally</span>
 </code></pre></div>
-
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Build artifacts from debug builds and especially from repeated
