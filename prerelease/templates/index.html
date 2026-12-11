@@ -3568,11 +3568,8 @@ including capture group 0 for the full match.</p>
   errors (such as type errors) pass through. If all arguments share the same
   type, the expression evaluates to that type. Otherwise, the returned type is
   <code>Any</code>.</li>
-<li><code>with(values..., |names...| body)</code>: Binds each value expression to its
-  respective lambda parameter, returning the lambda evaluated with the new name
-  bindings. The expressions are re-evaluated at every use of bound names, so
-  this is effectively the same as defining temporary template aliases with local
-  scoping rules.</li>
+<li><code>with(values..., |names...| body)</code>: Evaluates the value expressions and binds
+  them to the corresponding lambda parameters, then evaluates the body.</li>
 <li><code>coalesce(content: Template...) -&gt; Template</code>: Returns the first <strong>non-empty</strong>
   content.</li>
 <li><code>concat(content: Template...) -&gt; Template</code>:

@@ -9717,8 +9717,14 @@ and this project adheres to
 </ul>
 <h3 id="new-features">New features<a class="headerlink" href="#new-features" title="Permanent link">&para;</a></h3>
 <ul>
-<li><code>jj split --no-editor</code> keeps the selected commit's description and leaves the
-  other split commit empty without opening an editor.</li>
+<li>
+<p><code>jj split --no-editor</code> keeps the selected commit's description and leaves the
+  other split commit empty without opening an editor.</p>
+</li>
+<li>
+<p>In templates, <code>with(value..., |name...| body)</code> no longer evaluates the <code>value</code>
+  bindings more than once, making <code>body</code> evaluation more efficient.</p>
+</li>
 </ul>
 <h3 id="fixed-bugs">Fixed bugs<a class="headerlink" href="#fixed-bugs" title="Permanent link">&para;</a></h3>
 <ul>
