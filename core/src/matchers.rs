@@ -301,8 +301,11 @@ impl Matcher for GlobsMatcher {
         for (sub, tail_path) in self.tree.walk_to(dir) {
             // ancestor of 'dir' has patterns
             if let Some(pat) = &sub.value() {
+                // Like in matches(), patterns are only tested against paths
+                // below the directory they are anchored at. A pattern matching
+                // the empty path, such as "{,*.rs}", doesn't match all of them.
                 let tail = tail_path.as_internal_file_string().as_bytes();
-                if self.matches_prefix_paths && pat.is_match(tail) {
+                if self.matches_prefix_paths && !tail_path.is_root() && pat.is_match(tail) {
                     // 'dir' matches prefix patterns
                     return Visit::AllRecursively;
                 } else {
@@ -384,14 +387,18 @@ impl<'a> GlobsMatcherBuilder<'a> {
 }
 
 /// Wrapper for a [`Glob`] parsed with `literal_separator = true`.
-#[derive(Clone)]
-pub struct PathGlobPattern(Glob);
+#[derive(Clone, Eq, PartialEq)]
+pub struct PathGlobPattern {
+    glob: Glob,
+    // `Glob` compares its options, but doesn't expose them.
+    case_insensitive: bool,
+}
 
 impl Debug for PathGlobPattern {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PathGlobPattern")
-            .field("glob", &self.0.glob())
-            .field("re", &self.0.regex())
+            .field("glob", &self.glob.glob())
+            .field("re", &self.glob.regex())
             // Omit opts and tokens
             .finish_non_exhaustive()
     }
@@ -413,17 +420,25 @@ impl PathGlobPattern {
             .literal_separator(true)
             .case_insensitive(icase)
             .build()?;
-        Ok(Self(glob))
+        Ok(Self {
+            glob,
+            case_insensitive: icase,
+        })
     }
 
     /// Returns the original glob pattern.
     pub fn as_str(&self) -> &str {
-        self.0.glob()
+        self.glob.glob()
+    }
+
+    /// Returns true if the pattern was parsed as case-insensitive.
+    pub fn is_case_insensitive(&self) -> bool {
+        self.case_insensitive
     }
 
     /// Returns the regular expression string for this glob.
     pub fn as_regex(&self) -> &str {
-        self.0.regex()
+        self.glob.regex()
     }
 
     fn to_prefix_regex(&self) -> String {
@@ -431,7 +446,7 @@ impl PathGlobPattern {
         // Alternatively, we can construct an anchored regex automaton and test
         // prefix matching by feeding characters one by one.
         let prefix = self
-            .0
+            .glob
             .regex()
             .strip_suffix('$')
             .expect("glob regex should be anchored");
@@ -627,6 +642,16 @@ mod tests {
             builder.add(dir, pattern);
         }
         builder.build()
+    }
+
+    #[test]
+    fn test_path_glob_pattern_eq() {
+        let glob_i = |s| PathGlobPattern::parse_i(s).unwrap();
+        assert_eq!(glob("*.rs"), glob("*.rs"));
+        assert_ne!(glob("*.rs"), glob("*.md"));
+        assert_ne!(glob("*.rs"), glob_i("*.rs"));
+        assert!(!glob("*.rs").is_case_insensitive());
+        assert!(glob_i("*.rs").is_case_insensitive());
     }
 
     #[test]
@@ -980,7 +1005,8 @@ mod tests {
         assert!(m.matches(repo_path("x")));
         assert!(m.matches(repo_path("x.rs")));
         assert!(m.matches(repo_path("foo/bar.rs")));
-        assert_eq!(m.visit(RepoPath::root()), Visit::AllRecursively);
+        assert_eq!(m.visit(RepoPath::root()), Visit::SOME);
+        assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
 
         // "foo/*" shouldn't match "foo"
         let m = new_prefix_globs_matcher(&[(repo_path("foo"), glob("*"))]);
@@ -995,7 +1021,8 @@ mod tests {
                 files: VisitFiles::Set(hashset! {}),
             }
         );
-        assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
+        assert_eq!(m.visit(repo_path("foo/bar")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("bar")), Visit::Nothing);
     }
 
@@ -1006,9 +1033,26 @@ mod tests {
         assert!(!m.matches(repo_path("foo")));
         assert!(m.matches(repo_path("foo/bar")));
         assert!(m.matches(repo_path("foo/bar/baz")));
-        assert_eq!(m.visit(repo_path("foo")), Visit::AllRecursively);
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
         assert_eq!(m.visit(repo_path("foo/bar")), Visit::AllRecursively);
         assert_eq!(m.visit(repo_path("foo/bar/baz")), Visit::AllRecursively);
+    }
+
+    #[test]
+    fn test_prefix_globs_matcher_empty_alternative() {
+        // The empty alternative matches the empty path, but the empty path
+        // isn't a path under "foo"
+        let m = new_prefix_globs_matcher(&[(repo_path("foo"), glob("{,*.rs}"))]);
+        assert!(!m.matches(repo_path("foo")));
+        assert!(!m.matches(repo_path("foo/bar")));
+        assert!(m.matches(repo_path("foo/bar.rs")));
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
+        assert_eq!(m.visit(repo_path("foo/bar.rs")), Visit::AllRecursively);
+
+        // So the files not matching it aren't pruned from the difference
+        let m = DifferenceMatcher::new(EverythingMatcher, m);
+        assert!(m.matches(repo_path("foo/bar")));
+        assert_eq!(m.visit(repo_path("foo")), Visit::SOME);
     }
 
     #[test]

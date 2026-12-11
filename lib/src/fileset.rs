@@ -23,7 +23,9 @@ pub use jj_core::fileset_backend::FilePattern;
 pub use jj_core::fileset_backend::FilesetExpression;
 use jj_core::matchers::PathGlobPattern;
 use jj_core::repo_path::RelativePathParseError;
+use jj_core::repo_path::RepoPath;
 use jj_core::repo_path::RepoPathBuf;
+use jj_core::symbol_util::format_string;
 use jj_dsl::dsl_util::collect_similar;
 use thiserror::Error;
 
@@ -40,6 +42,7 @@ use crate::fileset_parser::FunctionCallNode;
 use crate::fileset_parser::UnaryOp;
 use crate::ui_path::RepoPathUiConverter;
 use crate::ui_path::UiPathParseError;
+use crate::working_copy::WorkingCopy;
 
 /// Error occurred during file pattern parsing.
 #[derive(Debug, Error)]
@@ -277,7 +280,7 @@ fn split_glob_path_i(input: &str) -> (&str, &str) {
 
 type FilesetFunction = fn(
     &mut FilesetDiagnostics,
-    &RepoPathUiConverter,
+    &FilesetParseContext,
     &FunctionCallNode,
 ) -> FilesetParseResult<FilesetExpression>;
 
@@ -285,24 +288,38 @@ static BUILTIN_FUNCTION_MAP: LazyLock<HashMap<&str, FilesetFunction>> = LazyLock
     // Not using maplit::hashmap!{} or custom declarative macro here because
     // code completion inside macro is quite restricted.
     let mut map: HashMap<&str, FilesetFunction> = HashMap::new();
-    map.insert("none", |_diagnostics, _path_converter, function| {
+    map.insert("none", |_diagnostics, _context, function| {
         function.expect_no_arguments()?;
         Ok(FilesetExpression::none())
     });
-    map.insert("all", |_diagnostics, _path_converter, function| {
+    map.insert("all", |_diagnostics, _context, function| {
         function.expect_no_arguments()?;
         Ok(FilesetExpression::all())
+    });
+    map.insert("sparse", |_diagnostics, context, function| {
+        function.expect_no_arguments()?;
+        let working_copy = context.working_copy.ok_or_else(|| {
+            FilesetParseError::expression(
+                "`sparse()` is not available in this context",
+                function.name_span,
+            )
+        })?;
+        let sparse_patterns = working_copy.sparse_patterns().map_err(|err| {
+            FilesetParseError::expression("Failed to read sparse patterns", function.name_span)
+                .with_source(err)
+        })?;
+        Ok(sparse_patterns.clone())
     });
     map
 });
 
 fn resolve_function(
     diagnostics: &mut FilesetDiagnostics,
-    path_converter: &RepoPathUiConverter,
+    context: &FilesetParseContext,
     function: &FunctionCallNode,
 ) -> FilesetParseResult<FilesetExpression> {
     if let Some(func) = BUILTIN_FUNCTION_MAP.get(function.name) {
-        func(diagnostics, path_converter, function)
+        func(diagnostics, context, function)
     } else {
         Err(FilesetParseError::new(
             FilesetParseErrorKind::NoSuchFunction {
@@ -316,9 +333,10 @@ fn resolve_function(
 
 fn resolve_expression(
     diagnostics: &mut FilesetDiagnostics,
-    path_converter: &RepoPathUiConverter,
+    context: &FilesetParseContext,
     node: &ExpressionNode,
 ) -> FilesetParseResult<FilesetExpression> {
+    let path_converter = context.path_converter;
     fileset_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
         let wrap_pattern_error =
             |err| FilesetParseError::expression("Invalid file pattern", node.span).with_source(err);
@@ -340,14 +358,14 @@ fn resolve_expression(
                 Ok(FilesetExpression::pattern(pattern))
             }
             ExpressionKind::Unary(op, arg_node) => {
-                let arg = resolve_expression(diagnostics, path_converter, arg_node)?;
+                let arg = resolve_expression(diagnostics, context, arg_node)?;
                 match op {
                     UnaryOp::Negate => Ok(FilesetExpression::all().difference(arg)),
                 }
             }
             ExpressionKind::Binary(op, lhs_node, rhs_node) => {
-                let lhs = resolve_expression(diagnostics, path_converter, lhs_node)?;
-                let rhs = resolve_expression(diagnostics, path_converter, rhs_node)?;
+                let lhs = resolve_expression(diagnostics, context, lhs_node)?;
+                let rhs = resolve_expression(diagnostics, context, rhs_node)?;
                 match op {
                     BinaryOp::Intersection => Ok(lhs.intersection(rhs)),
                     BinaryOp::Difference => Ok(lhs.difference(rhs)),
@@ -356,12 +374,12 @@ fn resolve_expression(
             ExpressionKind::UnionAll(nodes) => {
                 let expressions = nodes
                     .iter()
-                    .map(|node| resolve_expression(diagnostics, path_converter, node))
+                    .map(|node| resolve_expression(diagnostics, context, node))
                     .try_collect()?;
                 Ok(FilesetExpression::union_all(expressions))
             }
             ExpressionKind::FunctionCall(function) => {
-                resolve_function(diagnostics, path_converter, function)
+                resolve_function(diagnostics, context, function)
             }
             ExpressionKind::AliasExpanded(..) => unreachable!(),
         }
@@ -369,12 +387,14 @@ fn resolve_expression(
 }
 
 /// Information needed to parse fileset expression.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct FilesetParseContext<'a> {
     /// Aliases to be expanded.
     pub aliases_map: &'a FilesetAliasesMap,
     /// Context to resolve cwd-relative paths.
     pub path_converter: &'a RepoPathUiConverter,
+    /// Working copy whose sparse patterns `sparse()` resolves to.
+    pub working_copy: Option<&'a dyn WorkingCopy>,
 }
 
 /// Parses text into `FilesetExpression` without bare string fallback.
@@ -386,7 +406,7 @@ pub fn parse(
     let node = fileset_parser::parse_program(text)?;
     let node = fileset_parser::expand_aliases(node, context.aliases_map)?;
     // TODO: add basic tree substitution pass to eliminate redundant expressions
-    resolve_expression(diagnostics, context.path_converter, &node)
+    resolve_expression(diagnostics, context, &node)
 }
 
 /// Parses text into `FilesetExpression` with bare string fallback.
@@ -401,7 +421,164 @@ pub fn parse_maybe_bare(
     let node = fileset_parser::parse_program_or_bare_string(text)?;
     let node = fileset_parser::expand_aliases(node, context.aliases_map)?;
     // TODO: add basic tree substitution pass to eliminate redundant expressions
-    resolve_expression(diagnostics, context.path_converter, &node)
+    resolve_expression(diagnostics, context, &node)
+}
+
+/// Formats the expression as fileset text.
+///
+/// Paths are formatted relative to the workspace root, so the text should be
+/// parsed with the current directory set to the workspace root. Like the
+/// paths typed by users, they're formatted as bare identifiers if possible,
+/// which may be substituted by user aliases when parsed.
+pub fn format_workspace_relative(expression: &FilesetExpression) -> String {
+    let mut text = String::new();
+    format_expression(&mut text, expression, Precedence::Union);
+    text
+}
+
+/// How tightly an operand must bind in order to be formatted without
+/// parentheses.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Precedence {
+    Union,
+    Intersection,
+    Primary,
+}
+
+fn format_expression(text: &mut String, expression: &FilesetExpression, min: Precedence) {
+    let precedence = match expression {
+        FilesetExpression::UnionAll(expressions) if !expressions.is_empty() => Precedence::Union,
+        FilesetExpression::Intersection(..) => Precedence::Intersection,
+        FilesetExpression::Pattern(pattern) if case_sensitive_glob_dir(pattern).is_some() => {
+            Precedence::Intersection
+        }
+        FilesetExpression::Difference(lhs, _) if **lhs != FilesetExpression::All => {
+            Precedence::Intersection
+        }
+        _ => Precedence::Primary,
+    };
+    let needs_parens = precedence < min;
+    if needs_parens {
+        text.push('(');
+    }
+    match expression {
+        FilesetExpression::None => text.push_str("none()"),
+        FilesetExpression::All => text.push_str("all()"),
+        FilesetExpression::Pattern(pattern) => {
+            if let Some(dir) = case_sensitive_glob_dir(pattern) {
+                format_pattern(text, &FilePattern::PrefixPath(dir.to_owned()));
+                text.push_str(" & ");
+            }
+            format_pattern(text, pattern);
+        }
+        FilesetExpression::UnionAll(expressions) if expressions.is_empty() => {
+            text.push_str("none()");
+        }
+        FilesetExpression::UnionAll(expressions) => {
+            for (i, expression) in expressions.iter().enumerate() {
+                if i > 0 {
+                    text.push_str(" | ");
+                }
+                format_expression(text, expression, Precedence::Union);
+            }
+        }
+        FilesetExpression::Intersection(lhs, rhs) => {
+            format_expression(text, lhs, Precedence::Intersection);
+            text.push_str(" & ");
+            format_expression(text, rhs, Precedence::Primary);
+        }
+        FilesetExpression::Difference(lhs, rhs) if **lhs == FilesetExpression::All => {
+            text.push('~');
+            format_expression(text, rhs, Precedence::Primary);
+        }
+        FilesetExpression::Difference(lhs, rhs) => {
+            format_expression(text, lhs, Precedence::Intersection);
+            text.push_str(" ~ ");
+            format_expression(text, rhs, Precedence::Primary);
+        }
+    }
+    if needs_parens {
+        text.push(')');
+    }
+}
+
+fn format_pattern(text: &mut String, pattern: &FilePattern) {
+    let (kind, value) = match pattern {
+        FilePattern::FilePath(path) => ("file:", path_to_text(path)),
+        FilePattern::PrefixPath(path) => {
+            // Bare strings with glob characters are parsed as globs
+            let path = path_to_text(path);
+            let kind = if path.contains(is_glob_char) {
+                "cwd:"
+            } else {
+                ""
+            };
+            (kind, path)
+        }
+        FilePattern::FileGlob { dir, pattern } => {
+            let kind = if pattern.is_case_insensitive() {
+                "glob-i:"
+            } else {
+                "glob:"
+            };
+            (kind, glob_to_text(dir, pattern))
+        }
+        FilePattern::PrefixGlob { dir, pattern } => {
+            let kind = if pattern.is_case_insensitive() {
+                "prefix-glob-i:"
+            } else {
+                "prefix-glob:"
+            };
+            (kind, glob_to_text(dir, pattern))
+        }
+    };
+    text.push_str(kind);
+    if fileset_parser::is_identifier(&value) {
+        text.push_str(&value);
+    } else {
+        text.push_str(&format_string(&value));
+    }
+}
+
+/// Returns the directory of a case-insensitive glob if it would be matched
+/// case-insensitively when the glob is parsed back.
+///
+/// The directory is always matched case-sensitively, but only the leading
+/// path components without letters are parsed as the directory.
+fn case_sensitive_glob_dir(pattern: &FilePattern) -> Option<&RepoPath> {
+    match pattern {
+        FilePattern::FileGlob { dir, pattern } | FilePattern::PrefixGlob { dir, pattern }
+            if pattern.is_case_insensitive()
+                && dir
+                    .as_internal_file_string()
+                    .contains(|c: char| c.is_ascii_alphabetic()) =>
+        {
+            Some(dir)
+        }
+        _ => None,
+    }
+}
+
+fn path_to_text(path: &RepoPath) -> String {
+    if path.is_root() {
+        ".".to_owned()
+    } else {
+        path.as_internal_file_string().to_owned()
+    }
+}
+
+fn glob_to_text(dir: &RepoPath, pattern: &PathGlobPattern) -> String {
+    if dir.is_root() {
+        return pattern.as_str().to_owned();
+    }
+    let dir = dir.as_internal_file_string();
+    // Backslash is an escape character in globs on Unix
+    let dir = if cfg!(windows) {
+        globset::escape(dir)
+    } else {
+        globset::escape(&dir.replace('\\', r"\\"))
+    };
+    format!("{dir}/{}", pattern.as_str())
 }
 
 #[cfg(test)]
@@ -437,6 +614,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -504,6 +682,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur*"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -715,6 +894,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -836,6 +1016,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur*"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -933,11 +1114,16 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
         insta::assert_debug_snapshot!(parse("all()")?, @"All");
         insta::assert_debug_snapshot!(parse("none()")?, @"None");
+        // There's no working copy to read the sparse patterns from
+        insta::assert_debug_snapshot!(
+            parse("sparse()").unwrap_err().kind(),
+            @r#"Expression("`sparse()` is not available in this context")"#);
         insta::assert_debug_snapshot!(parse("all(x)").unwrap_err().kind(), @r#"
         InvalidArguments {
             name: "all",
@@ -965,6 +1151,7 @@ mod tests {
                 cwd: PathBuf::from("/ws/cur"),
                 base: PathBuf::from("/ws"),
             },
+            working_copy: None,
         };
         let parse = |text| parse_maybe_bare(&mut FilesetDiagnostics::new(), text, &context);
 
@@ -995,5 +1182,104 @@ mod tests {
         )
         "#);
         Ok(())
+    }
+
+    #[test]
+    fn test_format_workspace_relative() -> TestResult {
+        let context = FilesetParseContext {
+            aliases_map: &FilesetAliasesMap::new(),
+            path_converter: &RepoPathUiConverter::Fs {
+                cwd: PathBuf::from("/ws"),
+                base: PathBuf::from("/ws"),
+            },
+            working_copy: None,
+        };
+        let parse = |text: &str| parse(&mut FilesetDiagnostics::new(), text, &context).unwrap();
+        let format = |text: &str| {
+            let expression = parse(text);
+            let formatted = format_workspace_relative(&expression);
+            assert_eq!(
+                parse(&formatted),
+                expression,
+                "{text:?} was formatted as {formatted:?}"
+            );
+            formatted
+        };
+
+        insta::assert_snapshot!(format("none()"), @"none()");
+        insta::assert_snapshot!(format("all()"), @"all()");
+        insta::assert_snapshot!(format("."), @".");
+        insta::assert_snapshot!(format("file:."), @"file:.");
+        insta::assert_snapshot!(format("dir/file"), @"dir/file");
+        insta::assert_snapshot!(format(r#""dir/foo bar""#), @r#""dir/foo bar""#);
+        insta::assert_snapshot!(format(r#"root:"dir/foo[1]""#), @"cwd:dir/foo[1]");
+        insta::assert_snapshot!(format("file:dir/file"), @"file:dir/file");
+        insta::assert_snapshot!(format(r#"glob:"*.rs""#), @"glob:*.rs");
+        insta::assert_snapshot!(format(r#"glob:"dir/sub/*.rs""#), @"glob:dir/sub/*.rs");
+        insta::assert_snapshot!(format(r#"glob-i:"*.RS""#), @"glob-i:*.RS");
+        insta::assert_snapshot!(format(r#"prefix-glob:"dir/*""#), @"prefix-glob:dir/*");
+        insta::assert_snapshot!(format(r#"prefix-glob-i:"1/*""#), @"prefix-glob-i:1/*");
+        insta::assert_snapshot!(format("a | b | c"), @"a | b | c");
+        insta::assert_snapshot!(format("a & b ~ c"), @"a & b ~ c");
+        insta::assert_snapshot!(format("a & (b ~ c)"), @"a & (b ~ c)");
+        insta::assert_snapshot!(format("(a | b) & c"), @"(a | b) & c");
+        insta::assert_snapshot!(format("a | b & c"), @"a | b & c");
+        insta::assert_snapshot!(format("~a"), @"~a");
+        insta::assert_snapshot!(format("~(a | b) & ~c"), @"~(a | b) & ~c");
+        insta::assert_snapshot!(format("a ~ (b | c)"), @"a ~ (b | c)");
+        insta::assert_snapshot!(
+            format_workspace_relative(&FilesetExpression::UnionAll(vec![])),
+            @"none()");
+
+        // Glob characters in the directory are escaped
+        let expression = FilesetExpression::pattern(FilePattern::FileGlob {
+            dir: RepoPathBuf::from_internal_string("a[1]")?,
+            pattern: Box::new(PathGlobPattern::parse("*.rs")?),
+        });
+        let formatted = format_workspace_relative(&expression);
+        insta::assert_snapshot!(formatted, @"glob:a[[]1[]]/*.rs");
+        let matcher = parse(&formatted).to_matcher();
+        assert!(matcher.matches(RepoPath::from_internal_string("a[1]/x.rs")?));
+        assert!(!matcher.matches(RepoPath::from_internal_string("a1/x.rs")?));
+        Ok(())
+    }
+
+    #[test]
+    fn test_format_workspace_relative_case_insensitive_glob() {
+        let parse_in = |cwd: &str, text: &str| {
+            let context = FilesetParseContext {
+                aliases_map: &FilesetAliasesMap::new(),
+                path_converter: &RepoPathUiConverter::Fs {
+                    cwd: PathBuf::from(cwd),
+                    base: PathBuf::from("/ws"),
+                },
+                working_copy: None,
+            };
+            parse(&mut FilesetDiagnostics::new(), text, &context).unwrap()
+        };
+        let matches = |expression: &FilesetExpression, path: &str| {
+            let path = RepoPath::from_internal_string(path).unwrap();
+            expression.to_matcher().matches(path)
+        };
+
+        // The directory is matched case-sensitively, even though the pattern
+        // isn't
+        let expression = parse_in("/ws/Dir", "glob-i:*.rs | ~prefix-glob-i:sub");
+        let formatted = format_workspace_relative(&expression);
+        insta::assert_snapshot!(
+            formatted,
+            @"Dir & glob-i:Dir/*.rs | ~(Dir & prefix-glob-i:Dir/sub)");
+        let reparsed = parse_in("/ws", &formatted);
+        for path in ["Dir/a.RS", "dir/a.rs", "Dir/SUB/a", "dir/sub/a", "a.rs"] {
+            assert_eq!(
+                matches(&reparsed, path),
+                matches(&expression, path),
+                "{path:?}"
+            );
+        }
+
+        // No letters in the directory
+        let expression = parse_in("/ws", r#"glob-i:"1/*.rs""#);
+        insta::assert_snapshot!(format_workspace_relative(&expression), @"glob-i:1/*.rs");
     }
 }

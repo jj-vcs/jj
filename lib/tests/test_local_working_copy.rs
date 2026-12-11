@@ -37,6 +37,7 @@ use jj_core::conflict_labels::ConflictLabels;
 use jj_core::conflicts::ConflictMaterializeOptions;
 use jj_core::files::FileMergeHunkLevel;
 use jj_core::files::MergeOptions;
+use jj_core::fileset_backend::FilesetExpression;
 use jj_core::matchers::FilesMatcher;
 use jj_core::merge::Merge;
 use jj_core::merge::SameChange;
@@ -130,7 +131,7 @@ fn test_root() -> TestResult {
     let mut test_workspace = TestWorkspace::init();
 
     let wc = test_workspace.workspace.working_copy();
-    assert_eq!(wc.sparse_patterns()?, vec![RepoPathBuf::root()]);
+    assert_eq!(wc.sparse_patterns()?, &FilesetExpression::all());
     let new_tree = test_workspace.snapshot()?;
     let repo = &test_workspace.repo;
     let wc_commit_id = repo
