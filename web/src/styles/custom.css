@@ -16,3 +16,13 @@
 .sl-markdown-content details[open] > summary:not(:where(.not-content *)) {
   margin-bottom: var(--sl-content-gap-y);
 }
+
+/* Top bar color, dark theme (Starlight's default theme selector) */
+:root {
+  --sl-color-bg-nav: hsl(260, 18%, 30%);
+}
+
+/* Top bar color, light theme */
+:root[data-theme='light'] {
+  --sl-color-bg-nav: hsl(260, 18%, 70%);
+}
