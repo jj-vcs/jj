@@ -10,6 +10,8 @@ import remarkStableHeadingId from './plugins/remark-stable-heading-id.mjs';
 import remarkYamlTable from './plugins/remark-yaml-table.mjs';
 import starlightStripMdExtension from './plugins/starlight-strip-md-extension.mjs';
 
+const isPrerelease = process.env.JJ_DOCS_PRERELEASE === 'true';
+
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://docs.jj-vcs.dev',
@@ -28,9 +30,12 @@ export default defineConfig({
 		starlight({
 			plugins: [starlightStripMdExtension()],
 			routeMiddleware: './src/routeData.ts',
-			title: process.env.JJ_DOCS_TITLE ?? 'Jujutsu docs',
+			title: isPrerelease ? 'Jujutsu docs (prerelease)' : 'Jujutsu docs',
 			favicon: "/images/jj-logo.svg",
-			customCss: ['./src/styles/custom.css'],
+			customCss: [
+				'./src/styles/custom.css',
+				...(isPrerelease ? ['./src/styles/prerelease.css'] : []),
+			],
 			logo: {
 				src: "./public/images/jj-logo.svg",
 			},

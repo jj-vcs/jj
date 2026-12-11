@@ -1,0 +1,9 @@
+/* Custom styles for prerelease site, e.g. top bar color */
+
+/* Top bar color */
+:root {
+  --sl-color-bg-nav: hsl(280, 15%, 22%);
+}
+:root[data-theme='light'] {
+  --sl-color-bg-nav: hsl(280, 30%, 90%);
+}
