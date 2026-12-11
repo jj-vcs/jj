@@ -114,16 +114,27 @@ impl ReadonlyTable {
         let index_size = num_local_entries * ReadonlyTableIndexEntry::size(key_size);
         let mut data = vec![];
         file.read_to_end(&mut data).map_err(to_load_err)?;
+        if data.len() < index_size {
+            return Err(to_load_err(io::ErrorKind::UnexpectedEof.into()));
+        }
         let values = data.split_off(index_size);
         let index = data;
-        Ok(Arc::new(Self {
+        let table = Self {
             key_size,
             parent_file: maybe_parent_file,
-            name,
+            name: name.clone(),
             num_local_entries,
             index,
             values,
-        }))
+        };
+        // Value offsets increase, so a file cut off before its last value
+        // shows up as a last offset past the end of the values.
+        if num_local_entries > 0
+            && table.segment_value_offset_by_pos(num_local_entries - 1) > table.values.len()
+        {
+            return Err(to_load_err(io::ErrorKind::UnexpectedEof.into()));
+        }
+        Ok(Arc::new(table))
     }
 
     pub fn name(&self) -> &str {
@@ -921,6 +932,33 @@ mod tests {
         // Table head shouldn't be removed on empty save
         let table = store.get_head()?;
         assert_eq!(table.get_value(b"abc"), Some(b"value".as_slice()));
+        Ok(())
+    }
+
+    #[test]
+    fn stacked_table_load_truncated_segment() -> TestResult {
+        let temp_dir = new_temp_dir();
+        let store = TableStore::init(temp_dir.path().to_path_buf(), 3);
+        let mut mut_table = store.get_head()?.start_mutation();
+        mut_table.add_entry(b"abc".to_vec(), b"value1".to_vec());
+        mut_table.add_entry(b"zzz".to_vec(), b"val3".to_vec());
+        let table = store.save_table(mut_table)?;
+        let segment_path = temp_dir.path().join(table.name());
+        let content = fs::read(&segment_path)?;
+        // 8-byte header, then 2 index entries, then the values "value1val3"
+        let index_end = 8 + 2 * ReadonlyTableIndexEntry::size(3);
+        assert_eq!(content.len(), index_end + 10);
+
+        // Cut inside the index, at its end, and inside the values before the
+        // last value's offset. Loading must fail instead of panicking.
+        for len in [8, index_end - 1, index_end, index_end + 5] {
+            fs::write(&segment_path, &content[..len])?;
+            let store = TableStore::load(temp_dir.path().to_path_buf(), 3);
+            assert!(
+                matches!(store.get_head(), Err(TableStoreError::LoadSegment { .. })),
+                "truncated to {len} bytes"
+            );
+        }
         Ok(())
     }
 }
