@@ -36,7 +36,12 @@ export default function remarkIncludeMarkdown(options = {}) {
       }
 
       // Resolve the file path relative to the docs directory
-      const resolvedPath = path.resolve(basePath, filePath);
+      const resolvedPath = path.resolve(file.history[0], filePath);
+      console.log(
+        file.history[0],
+        filePath,
+        resolvedPath,
+      );
 
       if (!fs.existsSync(resolvedPath)) {
         console.warn(`Include file not found: ${resolvedPath}`);
