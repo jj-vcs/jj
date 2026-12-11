@@ -6,6 +6,7 @@ import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import remarkHeadingId from 'remark-heading-id';
 import remarkIncludeMarkdown from './plugins/remark-include-markdown.mjs';
+import remarkStableHeadingId from './plugins/remark-stable-heading-id.mjs';
 import remarkYamlTable from './plugins/remark-yaml-table.mjs';
 import starlightStripMdExtension from './plugins/starlight-strip-md-extension.mjs';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ export default defineConfig({
 			remarkHeadingId,
 			[remarkIncludeMarkdown, { basePath: docsDir }],
 			[remarkYamlTable, { basePath: docsDir }],
+			remarkStableHeadingId,
 		],
 	},
 	integrations: [
