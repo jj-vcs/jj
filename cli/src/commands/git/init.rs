@@ -27,6 +27,7 @@ use jj_lib::git::GitImportOptions;
 use jj_lib::git::GitRefKind;
 use jj_lib::git::GitSettings;
 use jj_lib::git::parse_git_ref;
+use jj_lib::git_backend::GitBackend;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo as _;
@@ -242,7 +243,8 @@ async fn do_init(
         GitInitMode::Internal
     };
 
-    let (settings, config_env) = command.settings_for_new_workspace(ui, workspace_root)?;
+    let (settings, config_env) =
+        command.settings_for_new_workspace(ui, workspace_root, GitBackend::NAME)?;
     match &init_mode {
         GitInitMode::Colocate => {
             let (workspace, repo) = Workspace::init_colocated_git(
