@@ -1167,7 +1167,7 @@ fn test_git_fetch_some_of_many_bookmarks() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`
+    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`, and a glob may contain at most one `*`
     [EOF]
     [exit status: 1]
     ");
@@ -1175,7 +1175,7 @@ fn test_git_fetch_some_of_many_bookmarks() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`
+    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`, and a glob may contain at most one `*`
     [EOF]
     [exit status: 1]
     ");
@@ -1512,7 +1512,27 @@ fn test_git_fetch_unsupported_branch_patterns() {
     insta::assert_snapshot!(output, @"
     ------- stderr -------
     Fetching from Git remotes: origin
-    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`
+    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`, and a glob may contain at most one `*`
+    [EOF]
+    [exit status: 1]
+    ");
+
+    // Substring pattern expands to a glob with two `*`s
+    let output = work_dir.run_jj(["git", "fetch", "--branch=substring:main"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`, and a glob may contain at most one `*`
+    [EOF]
+    [exit status: 1]
+    ");
+
+    // Glob with more than one `*` is not supported
+    let output = work_dir.run_jj(["git", "fetch", "--branch=glob:*ai*"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    Error: Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `:`, `^`, `?`, `[`, `]`, and a glob may contain at most one `*`
     [EOF]
     [exit status: 1]
     ");

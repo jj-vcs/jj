@@ -3162,7 +3162,7 @@ pub enum GitRefExpansionError {
     Expression(#[from] GitRefExpressionError),
     /// A pattern cannot be represented as a Git refspec glob.
     #[error(
-        "Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `{chars}`",
+        "Invalid branch pattern provided. When fetching, branch names and globs may not contain the characters `{chars}`, and a glob may contain at most one `*`",
         chars = INVALID_REFSPEC_CHARS.iter().join("`, `")
     )]
     InvalidBranchPattern(StringPattern),
@@ -3226,6 +3226,9 @@ fn pattern_to_refspec_glob(pattern: &StringPattern) -> Result<Cow<'_, str>, GitR
         // This triggered by non-glob `*`s in addition to INVALID_REFSPEC_CHARS
         // because `to_glob()` escapes such `*`s as `[*]`.
         .filter(|glob| !glob.contains(INVALID_REFSPEC_CHARS))
+        // `*`s escaped by `to_glob()` as `[*]` have already been rejected above,
+        // so count the remaining `*`s; git refspecs allow at most one.
+        .filter(|glob| glob.matches('*').count() <= 1)
         .ok_or_else(|| GitRefExpansionError::InvalidBranchPattern(pattern.clone()))
 }
 
@@ -3948,5 +3951,32 @@ mod tests {
         insta::assert_compact_debug_snapshot!(
             split("~(a|*)"),
             @r#"([Substring("")], [Exact("a"), Glob(GlobPattern("*"))])"#);
+    }
+
+    #[test]
+    fn test_pattern_to_refspec_glob() {
+        fn refspec_glob(pattern: &StringPattern) -> Result<String, GitRefExpansionError> {
+            pattern_to_refspec_glob(pattern).map(|glob| glob.into_owned())
+        }
+
+        assert_eq!(refspec_glob(&StringPattern::exact("main")).unwrap(), "main");
+        assert_eq!(
+            refspec_glob(&StringPattern::glob("ma*").unwrap()).unwrap(),
+            "ma*"
+        );
+        // Git refspecs allow at most one `*`.
+        assert_matches!(
+            refspec_glob(&StringPattern::substring("main")),
+            Err(GitRefExpansionError::InvalidBranchPattern(_))
+        );
+        assert_matches!(
+            refspec_glob(&StringPattern::glob("*ai*").unwrap()),
+            Err(GitRefExpansionError::InvalidBranchPattern(_))
+        );
+        // Literal `*` is escaped as `[*]`, which is rejected.
+        assert_matches!(
+            refspec_glob(&StringPattern::exact("a*")),
+            Err(GitRefExpansionError::InvalidBranchPattern(_))
+        );
     }
 }
