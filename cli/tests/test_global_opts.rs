@@ -1281,6 +1281,85 @@ fn test_conditional_config_commit_backends() {
 }
 
 #[test]
+fn test_conditional_config_commit_backends_init() {
+    let test_env = TestEnvironment::default();
+    let root_dir = test_env.work_dir("");
+    let git_dir = test_env.work_dir("git-repo");
+    let simple_dir = test_env.work_dir("simple-repo");
+    let git_from_simple_dir = test_env.work_dir("git-from-simple");
+
+    let run_jj = |work_dir: &TestWorkDir, args: &[&str]| {
+        work_dir.run_jj_with(|cmd| {
+            cmd.args(args)
+                .env_remove("JJ_EMAIL")
+                .env_remove("JJ_OP_HOSTNAME")
+                .env_remove("JJ_OP_USERNAME")
+        })
+    };
+    let log_template = r#"separate(' ', author.email(), description.first_line()) ++ "\n""#;
+    let op_log_template = r#"separate(' ', user, description.first_line()) ++ "\n""#;
+
+    test_env.add_config(indoc! {"
+        user.email = 'base@example.org'
+        operation.hostname = 'base'
+        operation.username = 'base'
+        [[--scope]]
+        --when.commit-backends = ['git']
+        user.email = 'git@example.org'
+        operation.username = 'git-user'
+        [[--scope]]
+        --when.commit-backends = ['Simple']
+        user.email = 'simple@example.org'
+        operation.username = 'simple-user'
+    "});
+
+    // Initializing a Git repo outside of any repo resolves the Git backend.
+    run_jj(&root_dir, &["git", "init", "git-repo"]).success();
+    let output = run_jj(&git_dir, &["log", "-T", log_template]);
+    insta::assert_snapshot!(output, @"
+    @  git@example.org
+    ◆
+    [EOF]
+    ");
+    let output = run_jj(&git_dir, &["op", "log", "-T", op_log_template]);
+    insta::assert_snapshot!(output, @"
+    @  git-user@base add workspace 'default'
+    ○  @
+    [EOF]
+    ");
+
+    // Initializing a Simple repo from inside a Git repo uses the Simple backend.
+    run_jj(&git_dir, &["debug", "init-simple", "../simple-repo"]).success();
+    let output = run_jj(&simple_dir, &["log", "-T", log_template]);
+    insta::assert_snapshot!(output, @"
+    @  simple@example.org
+    ◆
+    [EOF]
+    ");
+    let output = run_jj(&simple_dir, &["op", "log", "-T", op_log_template]);
+    insta::assert_snapshot!(output, @"
+    @  simple-user@base add workspace 'default'
+    ○  @
+    [EOF]
+    ");
+
+    // Initializing a Git repo from inside a Simple repo uses the Git backend.
+    run_jj(&simple_dir, &["git", "init", "../git-from-simple"]).success();
+    let output = run_jj(&git_from_simple_dir, &["log", "-T", log_template]);
+    insta::assert_snapshot!(output, @"
+    @  git@example.org
+    ◆
+    [EOF]
+    ");
+    let output = run_jj(&git_from_simple_dir, &["op", "log", "-T", op_log_template]);
+    insta::assert_snapshot!(output, @"
+    @  git-user@base add workspace 'default'
+    ○  @
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_conditional_config_environments() {
     let mut test_env = TestEnvironment::default();
     test_env

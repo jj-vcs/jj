@@ -26,6 +26,7 @@ use jj_lib::git::GitFetchError;
 use jj_lib::git::GitFetchRefExpression;
 use jj_lib::git::GitImportOptions;
 use jj_lib::git::GitSettings;
+use jj_lib::git_backend::GitBackend;
 use jj_lib::ref_name::RefName;
 use jj_lib::ref_name::RefNameBuf;
 use jj_lib::ref_name::RemoteName;
@@ -368,7 +369,8 @@ async fn init_workspace(
     colocate: bool,
     object_hash: gix::hash::Kind,
 ) -> Result<(WorkspaceCommandHelper, ConfigEnv), CommandError> {
-    let (settings, config_env) = command.settings_for_new_workspace(ui, wc_path)?;
+    let (settings, config_env) =
+        command.settings_for_new_workspace(ui, wc_path, GitBackend::NAME)?;
     let (workspace, repo) = if colocate {
         Workspace::init_colocated_git(&settings, wc_path, workspace_name, object_hash).await?
     } else {

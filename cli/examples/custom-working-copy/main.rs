@@ -65,7 +65,9 @@ async fn run_custom_command(
     match command {
         CustomCommand::InitConflicts => {
             let wc_path = command_helper.cwd();
-            let settings = command_helper.settings_for_new_workspace(ui, wc_path)?.0;
+            let settings = command_helper
+                .settings_for_new_workspace(ui, wc_path, GitBackend::NAME)?
+                .0;
             let backend_initializer = git_backend_initializer(|git_settings, store_path| {
                 GitBackend::init_internal(git_settings, store_path, gix::hash::Kind::default())
             });

@@ -382,16 +382,18 @@ impl CommandHelper {
         &self.data.settings
     }
 
-    /// Resolves configuration for new workspace located at the specified path.
+    /// Resolves configuration for a new workspace located at the specified path
+    /// and using the given commit backend.
     pub fn settings_for_new_workspace(
         &self,
         ui: &Ui,
         workspace_root: &Path,
+        commit_backend_name: &str,
     ) -> Result<(UserSettings, ConfigEnv), CommandError> {
         let mut config_env = self.data.config_env.clone();
         let mut raw_config = self.data.raw_config.clone();
         let repo_path = workspace_root.join(".jj").join("repo");
-        config_env.reset_repo_path(&repo_path, None);
+        config_env.reset_repo_path(&repo_path, Some(commit_backend_name.to_owned()));
         config_env.reload_repo_config(ui, &mut raw_config)?;
         config_env.reset_workspace_path(workspace_root);
         config_env.reload_workspace_config(ui, &mut raw_config)?;
