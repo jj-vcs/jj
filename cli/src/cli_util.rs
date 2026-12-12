@@ -65,6 +65,7 @@ use jj_lib::backend::BackendResult;
 use jj_lib::backend::ChangeId;
 use jj_lib::backend::CommitId;
 use jj_lib::backend::MergedTreeValue;
+use jj_lib::backend::MergedTreeValueExt as _;
 use jj_lib::backend::TreeValue;
 use jj_lib::commit::Commit;
 use jj_lib::config::ConfigGetError;
@@ -74,6 +75,7 @@ use jj_lib::config::ConfigNamePathBuf;
 use jj_lib::config::ConfigSource;
 use jj_lib::config::StackedConfig;
 use jj_lib::conflicts::ConflictMarkerStyle;
+use jj_lib::conflicts::resolve_file_executable;
 use jj_lib::default_backend_factories::default_backend_factories;
 use jj_lib::default_backend_factories::default_working_copy_factories;
 use jj_lib::default_backend_factories::default_workspace_loader_factory;
@@ -3542,14 +3544,24 @@ pub fn print_conflicted_paths(
     for ((_, conflict), formatted_path) in std::iter::zip(conflicts, formatted_paths) {
         // TODO: Display the error for the path instead of failing the whole command if
         // `conflict` is an error?
-        let conflict = conflict?.simplify();
+        let conflict = conflict?;
+        // Match the resolver, which checks the bit before simplifying the file terms.
+        let executable_bit_conflict = conflict
+            .to_executable_merge()
+            .is_some_and(|bits| resolve_file_executable(&bits).is_none());
+        let conflict = conflict.simplify();
         let sides = conflict.num_sides();
         let n_adds = conflict.adds().flatten().count();
         let deletions = sides - n_adds;
+        let only_executable_bit_conflict = executable_bit_conflict
+            && deletions == 0
+            && conflict
+                .to_file_id_merge()
+                .is_some_and(|ids| ids.iter().flatten().all_equal());
 
-        let mut seen_objects = BTreeMap::new(); // Sort for consistency and easier testing
+        let mut conflict_details = BTreeMap::new(); // Sort for consistency and easier testing
         if deletions > 0 {
-            seen_objects.insert(
+            conflict_details.insert(
                 format!(
                     // Starting with a number sorts this first
                     "{deletions} deletion{}",
@@ -3558,18 +3570,16 @@ pub fn print_conflicted_paths(
                 "normal", // Deletions don't interfere with `jj resolve` or diff display
             );
         }
+        if executable_bit_conflict {
+            conflict_details.insert("the executable bit".to_owned(), "difficult");
+        }
         // TODO: We might decide it's OK for `jj resolve` to ignore special files in the
         // `removes` of a conflict (see e.g. https://github.com/jj-vcs/jj/pull/978). In
         // that case, `conflict.removes` should be removed below.
         for term in itertools::chain(conflict.removes(), conflict.adds()).flatten() {
-            seen_objects.insert(
+            conflict_details.insert(
                 match term {
-                    TreeValue::File {
-                        executable: false, ..
-                    } => continue,
-                    TreeValue::File {
-                        executable: true, ..
-                    } => "an executable",
+                    TreeValue::File { .. } => continue,
                     TreeValue::Symlink(_) => "a symlink",
                     TreeValue::Tree(_) => "a directory",
                     TreeValue::GitSubmodule(_) => "a git submodule",
@@ -3594,10 +3604,12 @@ pub fn print_conflicted_paths(
             )?;
             write!(formatter, " conflict")?;
 
-            if !seen_objects.is_empty() {
+            if only_executable_bit_conflict {
+                write!(formatter.labeled("difficult"), " in the executable bit")?;
+            } else if !conflict_details.is_empty() {
                 write!(formatter, " including ")?;
-                let seen_objects = seen_objects.into_iter().collect_vec();
-                match &seen_objects[..] {
+                let conflict_details = conflict_details.into_iter().collect_vec();
+                match &conflict_details[..] {
                     [] => unreachable!(),
                     [only] => print_pair(*formatter, only)?,
                     [first, middle @ .., last] => {
