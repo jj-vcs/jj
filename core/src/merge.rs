@@ -185,6 +185,31 @@ impl<T> IntoIterator for Diff<T> {
     }
 }
 
+impl<T, Collection> Extend<(DiffType, T)> for Diff<Collection>
+where
+    Collection: Extend<T>,
+{
+    fn extend<I: IntoIterator<Item = (DiffType, T)>>(&mut self, iter: I) {
+        for (diff_type, item) in iter {
+            self[diff_type].extend(Some(item));
+        }
+    }
+}
+
+impl<T, Collection> FromIterator<(DiffType, T)> for Diff<Collection>
+where
+    Collection: Default + Extend<T> + FromIterator<T>,
+{
+    fn from_iter<I: IntoIterator<Item = (DiffType, T)>>(iter: I) -> Self {
+        let (before, after) =
+            itertools::Itertools::partition_map(iter.into_iter(), |(side, item)| match side {
+                DiffType::Before => itertools::Either::Left(item),
+                DiffType::After => itertools::Either::Right(item),
+            });
+        Self::new(before, after)
+    }
+}
+
 /// Whether to resolve conflict that makes the same change at all sides.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -921,6 +946,19 @@ mod tests {
             Merge::from_diffs(1, [Diff::new(2, 3), Diff::new(4, 5)]),
             Merge::from_vec(vec![1, 2, 3, 4, 5])
         );
+    }
+
+    #[test]
+    fn test_diff_fromiter() {
+        let diff = [
+            (DiffType::Before, 1),
+            (DiffType::After, 6),
+            (DiffType::After, 5),
+            (DiffType::Before, 0),
+        ]
+        .into_iter()
+        .collect::<Diff<Vec<_>>>();
+        assert_eq!(diff, Diff::new(vec![1, 0], vec![6, 5]));
     }
 
     fn c<T: Clone>(terms: &[T]) -> Merge<T> {
