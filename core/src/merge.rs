@@ -45,6 +45,12 @@ pub struct Diff<T> {
     pub after: T,
 }
 
+impl<T: Default> Default for Diff<T> {
+    fn default() -> Self {
+        Self::new(Default::default(), Default::default())
+    }
+}
+
 impl<T> Diff<T> {
     /// Create a new diff
     pub fn new(before: T, after: T) -> Self {
@@ -85,6 +91,11 @@ impl<T> Diff<T> {
         }
     }
 
+    /// Converts a `&mut Diff<T>` into a `Diff<&mut T>`.
+    pub fn as_mut(&mut self) -> Diff<&mut T> {
+        Diff::new(&mut self.before, &mut self.after)
+    }
+
     /// Converts a `Diff<T>` or `&Diff<T>` to `Diff<&T::Target>`. (e.g.
     /// `Diff<String>` to `Diff<&str>`)
     pub fn as_deref(&self) -> Diff<&T::Target>
@@ -105,6 +116,14 @@ impl<T: Eq> Diff<T> {
     /// not equal
     pub fn is_changed(&self) -> bool {
         self.before != self.after
+    }
+}
+
+impl<T> IntoIterator for Diff<T> {
+    type Item = T;
+    type IntoIter = std::array::IntoIter<T, 2>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.into_array().into_iter()
     }
 }
 
@@ -741,6 +760,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_diff_default() {
+        let diff = Diff::<usize>::default();
+        assert_eq!(diff.before, usize::default());
+        assert_eq!(diff.after, usize::default());
+    }
+
+    #[test]
     fn test_diff_map() {
         let diff = Diff::new(1, 2);
         assert_eq!(diff.map(|x| x + 2), Diff::new(3, 4));
@@ -766,9 +792,23 @@ mod tests {
     }
 
     #[test]
+    fn test_diff_as_mut() {
+        let mut diff = Diff::new(1, 2);
+        assert_eq!(diff.as_mut(), Diff::new(&mut 1, &mut 2));
+    }
+
+    #[test]
     fn test_diff_into_array() {
         let diff = Diff::new(1, 2);
         assert_eq!(diff.into_array(), [1, 2]);
+    }
+
+    #[test]
+    fn test_diff_into_iter() {
+        let mut iter = Diff::new(1, 2).into_iter();
+        assert_eq!(iter.next(), Some(1));
+        assert_eq!(iter.next(), Some(2));
+        assert_eq!(iter.next(), None);
     }
 
     #[test]
