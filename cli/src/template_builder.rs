@@ -256,23 +256,11 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .equatable()
         .comparable();
     registry
-        .register_scalar::<Option<i64>>("Option<Integer>")
-        .formattable()
-        .serializable();
-    registry
         .register::<ConfigValueWrapper>("ConfigValue")
         .formattable()
         .serializable();
     registry
-        .register_scalar::<Option<ConfigValueWrapper>>("Option<ConfigValue>")
-        .formattable()
-        .serializable();
-    registry
         .register::<PathBuf>("FsPath")
-        .formattable()
-        .serializable();
-    registry
-        .register_scalar::<Option<PathBuf>>("Option<FsPath>")
         .formattable()
         .serializable();
     registry
@@ -285,10 +273,6 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .serializable()
         .equatable()
         .equatable_with::<String>();
-    registry
-        .register_scalar::<Option<Email>>("Option<Email>")
-        .formattable()
-        .serializable();
     registry.register::<SizeHint>("SizeHint").serializable();
     registry.register::<RegexCaptures>("RegexCaptures");
     registry
@@ -588,9 +572,7 @@ fn try_make_value_serialize_fn(
             let registry = registry.clone();
             Some(Box::new(move |repr| {
                 let ty = repr.actual_value_type();
-                if let Some(cast) =
-                    try_this_or_scalar_ty(&ty, |ty| registry.get_to_serialize_fn(ty))
-                {
+                if let Some(cast) = registry.get_to_serialize_fn(&ty) {
                     cast(repr).expect("valid type")
                 } else if let TemplateValueType::List(item_ty_spec) = &ty {
                     let serialize_item = try_make_value_serialize_fn(item_ty_spec, &registry)
@@ -659,8 +641,7 @@ fn try_make_value_template_fn(
                 let ty = labeled.repr.actual_value_type();
                 let template = match &ty {
                     TemplateValueType::Scalar(_) | TemplateValueType::Option(_) => {
-                        let cast = try_this_or_scalar_ty(&ty, |ty| registry.get_to_template_fn(ty))
-                            .expect("supported type");
+                        let cast = registry.get_to_template_fn(&ty).expect("supported type");
                         cast(labeled.repr).expect("valid type")
                     }
                     TemplateValueType::List(item_ty_spec) => {
@@ -675,21 +656,6 @@ fn try_make_value_template_fn(
         }
         TemplateValueTypeSpec::Any(_) => None,
     }
-}
-
-/// Looks up an operation for the runtime type, falling back to the scalar type.
-///
-/// See [`TemplateValueRepr::actual_value_type()`] for why a scalar value can
-/// have an optional runtime type.
-fn try_this_or_scalar_ty<T>(
-    ty: &TemplateValueType,
-    f: impl Fn(&TemplateValueType) -> Option<T>,
-) -> Option<T> {
-    f(ty).or_else(|| match ty {
-        TemplateValueType::Scalar(_) => None,
-        TemplateValueType::Option(id) => f(&TemplateValueType::Scalar(*id)),
-        TemplateValueType::List(_) => None,
-    })
 }
 
 impl<L: ?Sized> TemplateSymbolTable<'_, L> {
@@ -6366,24 +6332,8 @@ mod tests {
 
         // Dynamically extracted Option<T> supports T's operations.
         insta::assert_snapshot!(env.render_ok("if(timestamps.first(), true, false)"), @"true");
-        // TODO: Generic formatting for Option<T>
-        insta::assert_snapshot!(env.parse_err("timestamps.first()"), @"
-         --> 1:1
-          |
-        1 | timestamps.first()
-          | ^----------------^
-          |
-          = Expected expression of type `Template`, but actual type is `Option<Timestamp>`
-        ");
-        // TODO: Generic serialization for Option<T>
-        insta::assert_snapshot!(env.parse_err("json(timestamps.first())"), @"
-         --> 1:6
-          |
-        1 | json(timestamps.first())
-          |      ^----------------^
-          |
-          = Expected expression of type `Serialize`, but actual type is `Option<Timestamp>`
-        ");
+        insta::assert_snapshot!(env.render_ok("timestamps.first()"), @"1970-01-01 00:00:00.000 +00:00");
+        insta::assert_snapshot!(env.render_ok("json(timestamps.first())"), @r#""1970-01-01T00:00:00+00:00""#);
 
         // If one of the cases does not support Template/Serialize, fail even if
         // that case isn't selected.
