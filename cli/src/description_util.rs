@@ -461,14 +461,26 @@ pub fn add_trailers_with_template(
     template: &TemplateRenderer<'_, Commit>,
     commit: &Commit,
 ) -> Result<String, CommandError> {
-    let trailers = parse_description_trailers(commit.description());
     let trailer_lines = template
         .format_plain_text(commit)
         .into_string()
         .map_err(|_| user_error("Trailers should be valid utf-8"))?;
-    let new_trailers = parse_trailers(&trailer_lines)?;
-    let mut description = commit.description().to_owned();
-    if trailers.is_empty() && !new_trailers.is_empty() {
+    add_trailers_to_description(commit.description(), &trailer_lines)
+}
+
+fn add_trailers_to_description(
+    description: &str,
+    trailer_lines: &str,
+) -> Result<String, CommandError> {
+    let trailers = parse_description_trailers(description);
+    let mut new_trailers = parse_trailers(trailer_lines)?;
+    new_trailers.retain(|trailer| !trailers.contains(trailer));
+    if new_trailers.is_empty() {
+        return Ok(description.to_owned());
+    }
+
+    let mut description = text_util::complete_newline(description);
+    if trailers.is_empty() {
         if description.is_empty() {
             // a first empty line where the user will edit the commit summary
             description.push('\n');
@@ -477,9 +489,7 @@ pub fn add_trailers_with_template(
         description.push('\n');
     }
     for new_trailer in new_trailers {
-        if !trailers.contains(&new_trailer) {
-            writeln!(description, "{}: {}", new_trailer.key, new_trailer.value).unwrap();
-        }
+        writeln!(description, "{}: {}", new_trailer.key, new_trailer.value).unwrap();
     }
     Ok(description)
 }
@@ -529,9 +539,23 @@ mod tests {
     use indexmap::indexmap;
     use indoc::indoc;
     use maplit::hashmap;
+    use test_case::test_case;
 
+    use super::add_trailers_to_description;
     use super::parse_bulk_edit_message;
     use crate::description_util::ParseBulkEditMessageError;
+
+    #[test_case("subject", "Bar: 2", "subject\n\nBar: 2\n"; "first trailer")]
+    #[test_case("subject\n\nFoo: 1", "Bar: 2", "subject\n\nFoo: 1\nBar: 2\n"; "existing trailer")]
+    #[test_case("subject\n\nFoo: 1", "Foo: 1\nBar: 2", "subject\n\nFoo: 1\nBar: 2\n"; "partial overlap")]
+    #[test_case("subject\n\nFoo: 1", "Foo: 1", "subject\n\nFoo: 1"; "duplicate trailer")]
+    #[test_case("subject", "", "subject"; "empty template output")]
+    fn test_add_trailers_without_final_newline(description: &str, trailers: &str, expected: &str) {
+        assert_eq!(
+            add_trailers_to_description(description, trailers).unwrap(),
+            expected
+        );
+    }
 
     #[test]
     fn test_parse_complete_bulk_edit_message() {
