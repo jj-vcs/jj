@@ -1,95 +1,94 @@
----
-// Determine the base URL - no base path for docs.jj-vcs.dev
-const siteBase = '/';
-const selectId = crypto.randomUUID();
----
-
-<div class="version-switcher" style="display: none;">
-  <label for={selectId} class="sl-hidden">Select documentation version</label>
-  <select id={selectId} class="version-select">
+<label class="version-switcher" style="display: none;">
+  <select class="version-select" aria-label="Select documentation version">
     <option>Loading versions...</option>
   </select>
-</div>
+</label>
 
-<script define:vars={{ siteBase }}>
-    // Fetch versions client-side and populate the dropdown
-    async function loadVersions() {
-      try {
-        const response = await fetch(`${siteBase}versions.json`);
-        if (!response.ok) {
-          // No versions.json available (e.g., in development)
-          return;
-        }
+<script>
+  interface VersionEntry {
+    version: string;
+    title: string;
+    aliases?: string[];
+  }
 
-        const versions = await response.json();
-        if (!versions || versions.length === 0) return;
+  // Determine the base URL (no base path for docs.jj-vcs.dev).
+  const siteBase = '/';
 
-        // Determine current version from URL path
-        const pathMatch = window.location.pathname.slice(siteBase.length - 1).match(/^\/([^\/]+)/);
-        let currentVersion = 'unknown';
+  // Fetch versions client-side and populate all version dropdowns.
+  async function loadVersions() {
+    try {
+      const response = await fetch(`${siteBase}versions.json`);
+      if (!response.ok) {
+        // No versions.json available (e.g., in development).
+        return;
+      }
 
-        if (pathMatch) {
-          const pathVersion = pathMatch[1];
-          // Check if this is a direct version match
-          let versionObj = versions.find(v => v.version === pathVersion);
-          // Check if this matches an alias
-          if (!versionObj) {
-            versionObj = versions.find(v => v.aliases && v.aliases.includes(pathVersion));
-          }
-          currentVersion = versionObj?.version || pathVersion;
-        }
+      const versions: VersionEntry[] = await response.json();
+      if (!versions || versions.length === 0) return;
 
-        for (const select of document.querySelectorAll(".version-switcher > select.version-select")) {
-          // Clear and populate the select
-          select.innerHTML = '';
-          versions.forEach(v => {
-            const option = document.createElement('option');
-            option.value = v.version;
+      // Determine current version from URL path.
+      let currentVersion = 'unknown';
+      const pathMatch =
+        window.location.pathname.slice(siteBase.length - 1).match(/^\/([^\/]+)/);
+      if (pathMatch) {
+        const pathVersion = pathMatch[1];
+        // Check if this matches a version directly or via an alias.
+        const versionObj =
+          versions.find((v) => v.version === pathVersion) ??
+          versions.find((v) => v.aliases?.includes(pathVersion));
+        currentVersion = versionObj?.version || pathVersion;
+      }
 
-            // Display title with alias if it has one
-            const displayTitle = v.aliases && v.aliases.length > 0
+      // The VersionSwitcher component exists twice in the DOM: once for the
+      // desktop header bar and once for the mobile hamburger menu. Only one is
+      // visible at a time, but both exist, so make sure to update both with the
+      // loaded versions.
+      for (const select of document.querySelectorAll<HTMLSelectElement>(
+        '.version-switcher > select.version-select',
+      )) {
+        // Clear and populate the select.
+        select.innerHTML = '';
+        for (const v of versions) {
+          const option = document.createElement('option');
+          option.value = v.version;
+
+          // Display title with alias if it has one.
+          const displayTitle =
+            v.aliases && v.aliases.length > 0
               ? `${v.title} (${v.aliases.join(', ')})`
               : v.title;
-            option.textContent = displayTitle;
+          option.textContent = displayTitle;
 
-            if (v.version === currentVersion) {
-              option.selected = true;
-            }
+          if (v.version === currentVersion) {
+            option.selected = true;
+          }
 
-            select.appendChild(option);
-          });
-
-          // Show the container
-          select.parentElement.style.display = 'flex';
-
-          // Add change handler
-          select.addEventListener('change', (e) => {
-            const selectedVersion = e.target.value;
-            const currentPath = window.location.pathname.slice(siteBase.length - 1);
-            const versionRegex = /^\/[^\/]+/;
-            const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
-            window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
-          });
+          select.appendChild(option);
         }
-      } catch (error) {
-        console.debug('Could not load versions.json:', error);
-      }
-    }
 
-    // The VersionSwitcher component exists twice in the DOM. Once for the
-    // desktop header bar and once for the mobile hamburger menu. Only one is
-    // visible at a time, but both exist. Because of that, we use this guard to
-    // avoid loading the versions.json file twice.
-    if (!globalThis.jjLoadVersionsStarted) {
-      globalThis.jjLoadVersionsStarted = true;
-      // Load versions when DOM is ready
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', loadVersions);
-      } else {
-        loadVersions();
+        // Show the container.
+        if (select.parentElement) {
+          select.parentElement.style.display = 'flex';
+        }
+
+        // Add change handler.
+        select.addEventListener('change', (e) => {
+          const target = e.currentTarget;
+          if (!(target instanceof HTMLSelectElement)) return;
+          const selectedVersion = target.value;
+          const currentPath = window.location.pathname.slice(siteBase.length - 1);
+          const versionRegex = /^\/[^\/]+/;
+          const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
+          window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
+        });
       }
+    } catch (error) {
+      console.debug('Could not load versions.json:', error);
     }
-  </script>
+  }
+
+  loadVersions();
+</script>
 
   <style>
     .version-switcher {
