@@ -2,7 +2,8 @@
  * Remark plugin that assigns more stable heading ids.
  *
  * This preserves old links containing anchors. It's not completely identical
- * with MkDocs, but close enough for our purpose.
+ * with MkDocs, but close enough for our purpose. It also handles duplicate
+ * heading ids better than stock Starlight for our use case.
  *
  * In the changelog, a section for a release (e.g. v0.48.0) gets these ids:
  * - MkDocs:    0480-2026-12-03
@@ -12,14 +13,15 @@
  * of the changelog. Therefore, replace chains of dashes with just one.
  *
  * Another thing we have to handle: If the same heading exists multiple times
- * in a document (e.g. changelog and cli-reference), the heading ids are
- * disambiguated by appending a count:
- * - MkDocs:    ambiguous-heading_1
- * - Starlight: ambiguous-heading-1
+ * in a document (often the case in changelog and cli-reference), the heading
+ * ids need to be disambiguated. MkDocs appends a count (ambiguous-id_3), which
+ * breaks whenever a new release or CLI command is added. Instead, we try to
+ * prefix duplicate ids with the id of their parent heading:
+ * - changelog:     new-features_123 => 0480-2026-12-03-new-features
+ * - cli-reference: options_123      => jj-commit-options
  *
- * New releases or new CLI commands always break a lot of links using these
- * ids anyway, so preserving them doesn't matter. But since we are setting ids
- * ourselves, we also need to do the disambiguation ourselves anyway.
+ * If that doesn't make an id unique (or there is no parent heading), we fall
+ * back to appending a count.
  */
 import { visit } from 'unist-util-visit';
 
@@ -28,23 +30,60 @@ function toText(node) {
   return node.value ?? (node.children ?? []).map(toText).join('');
 }
 
+function slugify(text) {
+  return text
+    .replace(/[^\w\s-]/g, '') // keep only word characters, spaces, dashes
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, '-'); // consecutive spaces and dashes -> one dash
+}
+
 export default function remarkStableHeadingId() {
   return (tree) => {
-    const idToCount = new Map(); // track duplicate headings to disambiguate
+    // first pass: generate ids and count them
+    const headings = [];
+    const ancestors = [];
+    const idToCount = new Map();
     visit(tree, 'heading', (node) => {
       node.data ??= {};
       node.data.hProperties ??= {};
-      if (node.data.hProperties.id) {
-        return; // already has id set, e.g. via `{#custom-id}` syntax
+      // keep ids that are already set, e.g. via `{#custom-id}` syntax
+      const custom = node.data.hProperties.id;
+      const id = custom ?? slugify(toText(node));
+      const depth = node.depth;
+
+      // update ancestor stack to determine parent
+      while (ancestors.at(-1)?.depth >= depth) {
+        ancestors.pop();
       }
-      const id = toText(node)
-        .replace(/[^\w\s-]/g, '') // keep only word characters, spaces, dashes
-        .trim()
-        .toLowerCase()
-        .replace(/[-\s]+/g, '-'); // consecutive spaces and dashes -> one dash
-      const n = idToCount.get(id) ?? 0;
-      idToCount.set(id, n + 1);
-      node.data.hProperties.id = n ? `${id}_${n}` : id;
+      const parent = ancestors.at(-1);
+      ancestors.push({ depth, id });
+
+      headings.push({ node, id, custom, parent });
+      idToCount.set(id, (idToCount.get(id) ?? 0) + 1);
     });
+
+    // second pass: disambiguate duplicates
+    const idToSeen = new Map();
+    for (let { node, id, custom, parent } of headings) {
+      if (custom) {
+        idToSeen.set(id, (idToSeen.get(id) ?? 0) + 1);
+        continue;
+      }
+
+      // if heading is ambiguous, try to disambiguate via parent
+      if (parent && idToCount.get(id) > 1) {
+        id = `${parent.id}-${id}`;
+      }
+
+      const seen = idToSeen.get(id) ?? 0;
+      idToSeen.set(id, seen + 1);
+
+      // If id was seen previously, parent disambiguation didn't work.
+      // Fall back to numbered disambiguation.
+      id = seen ? `${id}-${seen}` : id;
+
+      node.data.hProperties.id = id;
+    }
   };
 }
