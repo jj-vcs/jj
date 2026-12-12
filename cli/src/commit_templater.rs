@@ -279,9 +279,6 @@ impl OpaqueTemplateValue for Trailer {}
 fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Commit>("Commit").serializable();
     registry
-        .register_scalar::<Option<Commit>>("Option<Commit>")
-        .serializable();
-    registry
         .register_scalar::<Vec<Commit>>("List<Commit>")
         .serializable();
     registry
@@ -295,18 +292,10 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .formattable()
         .serializable();
     registry
-        .register_scalar::<Option<Rc<CommitRef>>>("Option<CommitRef>")
-        .formattable()
-        .serializable();
-    registry
         .register_scalar::<Vec<Rc<CommitRef>>>("List<CommitRef>")
         .serializable();
     registry
         .register::<WorkspaceRef>("WorkspaceRef")
-        .formattable()
-        .serializable();
-    registry
-        .register_scalar::<Option<WorkspaceRef>>("Option<WorkspaceRef>")
         .formattable()
         .serializable();
     registry
@@ -320,15 +309,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .equatable()
         .equatable_with::<String>();
     registry
-        .register_scalar::<Option<RefSymbolBuf>>("Option<RefSymbol>")
-        .formattable()
-        .serializable();
-    registry
         .register::<RepoPathBuf>("RepoPath")
-        .formattable()
-        .serializable();
-    registry
-        .register_scalar::<Option<RepoPathBuf>>("Option<RepoPath>")
         .formattable()
         .serializable();
     registry
@@ -348,9 +329,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<TreeEntry>("TreeEntry");
     registry.register::<TreeValue>("TreeValue").formattable();
     registry
-        .register_scalar::<Option<TreeValue>>("Option<TreeValue>")
-        .formattable();
-    registry
         .register::<DiffStatsFormatted>("DiffStats")
         .formattable();
     registry.register::<DiffStatEntry>("DiffStatEntry");
@@ -360,9 +338,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .register::<Trailer>("Trailer")
         .formattable()
         .separated_with("\n");
-    registry
-        .register_scalar::<Option<Trailer>>("Option<Trailer>")
-        .formattable();
 }
 
 fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
@@ -3016,6 +2991,7 @@ mod tests {
             value: "value2".to_owned(),
         };
         let trailers = vec![trailer1.clone(), trailer2.clone()];
+        let option_trailers = vec![Some(trailer1.clone()), None, Some(trailer2.clone())];
 
         // Default list formatting
         insta::assert_snapshot!(env.render_ok("self", &trailers), @"
@@ -3024,6 +3000,11 @@ mod tests {
         ");
         insta::assert_snapshot!(env.render_ok("self.map(|x| x)", &trailers), @"
         key1: value1
+        key2: value2
+        ");
+        insta::assert_snapshot!(env.render_ok("self", &option_trailers), @"
+        key1: value1
+
         key2: value2
         ");
         // Mapped to a different type

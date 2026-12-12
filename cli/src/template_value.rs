@@ -648,6 +648,10 @@ impl TemplateTypeRegistry {
         &mut self,
         type_name: &'static str,
     ) -> TemplateTypeRegistration<'_, T, T> {
+        assert_matches!(
+            T::value_type(),
+            TemplateValueType::Scalar(_) | TemplateValueType::List(_)
+        );
         let old_type_name = self.type_names.insert(T::value_type(), type_name);
         assert_eq!(old_type_name, None, "type already registered: {type_name}");
         TemplateTypeRegistration {
@@ -730,6 +734,11 @@ where
     T: TemplateValue,
     OptT: TemplateValue,
 {
+    // While TypeId::of() is const fn, PartialEq isn't yet.
+    fn has_option_type(&self) -> bool {
+        TypeId::of::<T>() != TypeId::of::<OptT>()
+    }
+
     /// Registers this type as a newtype of `U`.
     ///
     /// A newtype value can be coerced to its underlying type when the expected
@@ -753,21 +762,27 @@ where
     pub fn formattable(self) -> Self
     where
         T: Template,
+        OptT: Template,
     {
-        assert_matches!(
-            T::value_type(),
-            TemplateValueType::Scalar(_) | TemplateValueType::Option(_)
-        );
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_formattable::<T>();
+        if self.has_option_type() {
+            self.registry.insert_formattable::<OptT>();
+        }
         self
     }
 
     /// Registers list separator for this type.
     pub fn separated_with(self, sep: &'static str) -> Self
     where
-        T: Template, // matters only for formattable types
+        // matters only for formattable types
+        T: Template,
+        OptT: Template,
     {
         self.registry.insert_separator::<T>(sep);
+        if self.has_option_type() {
+            self.registry.insert_separator::<OptT>(sep);
+        }
         self
     }
 
@@ -775,8 +790,12 @@ where
     pub fn serializable(self) -> Self
     where
         T: serde::Serialize,
+        OptT: serde::Serialize,
     {
         self.registry.insert_serializable::<T>();
+        if self.has_option_type() {
+            self.registry.insert_serializable::<OptT>();
+        }
         self
     }
 
