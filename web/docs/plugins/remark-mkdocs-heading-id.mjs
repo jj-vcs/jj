@@ -12,14 +12,14 @@
  * of the changelog. Therefore, replace chains of dashes with just one.
  *
  * Another thing we have to handle: If the same heading exists multiple times
- * in a document (e.g. changelog and cli-reference), the heading ids are
- * disambiguated by appending a count:
- * - MkDocs:    ambiguous-heading_1
- * - Starlight: ambiguous-heading-1
- *
- * New releases or new CLI commands pretty much break all links using these ids
- * anyway, so it doesn't really matter. But since we are setting ids ourselves,
- * we also need to do that disambiguation ourselves.
+ * in a document (e.g. changelog and cli-reference), the heading ids need to be
+ * disambiguated. MkDocs appends a count (#new-features_3), which breaks
+ * whenever a new release or CLI command is added. Instead, we prefix
+ * duplicate ids with the id of their parent heading:
+ * - changelog:     new-features_123 => 0480-2026-12-03-new-features
+ * - cli-reference: options_123      => jj-commit-options
+ * If that doesn't make an id unique (or there is no parent heading), we fall
+ * back to appending a count like MkDocs does.
  */
 import { visit } from 'unist-util-visit';
 
@@ -28,23 +28,48 @@ function toText(node) {
   return node.value ?? (node.children ?? []).map(toText).join('');
 }
 
+function slugify(text) {
+  return text
+    .replace(/[^\w\s-]/g, '') // keep only word characters, spaces, dashes
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, '-'); // consecutive spaces and dashes -> one dash
+}
+
 export default function remarkMkdocsHeadingId() {
   return (tree) => {
-    const counts = new Map(); // track duplicate headings for disambiguation
+    // first pass: generate ids and count them
+    const headings = [];
+    const counts = new Map(); // TODO: rename to id_counts in both commits
     visit(tree, 'heading', (node) => {
       node.data ??= {};
       node.data.hProperties ??= {};
-      if (node.data.hProperties.id) {
-        return; // already has id set, e.g. via `{#custom-id}` syntax
-      }
-      const id = toText(node)
-        .replace(/[^\w\s-]/g, '') // keep only word characters, spaces, dashes
-        .trim()
-        .toLowerCase()
-        .replace(/[-\s]+/g, '-'); // consecutive spaces and dashes -> one dash
-      const n = counts.get(id) ?? 0;
-      counts.set(id, n + 1);
-      node.data.hProperties.id = n ? `${id}_${n}` : id;
+      // keep ids that are already set, e.g. via `{#custom-id}` syntax
+      const custom = node.data.hProperties.id;
+      const id = custom ?? slugify(toText(node));
+      headings.push({ node, id, custom });
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     });
+
+    // second pass: disambiguate duplicates
+    const ancestors = []; // TODO: track ancestor stack in first pass, store parent in `headings` directly ?
+    const seen = new Map(); // TODO: remove this, use counts instead
+    for (const heading of headings) {
+      while (ancestors.at(-1)?.node.depth >= heading.node.depth) {
+        ancestors.pop();
+      }
+      const parent = ancestors.at(-1);
+      if (!heading.custom) {
+        let id = heading.id;
+        if (parent && counts.get(id) > 1) {
+          id = `${parent.id}-${id}`;
+        }
+        const n = seen.get(id) ?? 0;
+        heading.id = n ? `${id}_${n}` : id;
+        heading.node.data.hProperties.id = heading.id;
+      }
+      seen.set(heading.id, (seen.get(heading.id) ?? 0) + 1);
+      ancestors.push(heading);
+    }
   };
 }
