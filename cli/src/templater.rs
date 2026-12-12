@@ -275,18 +275,6 @@ impl Template for TimestampRange {
     }
 }
 
-impl Template for Vec<BString> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        format_joined(formatter, self, " ")
-    }
-}
-
-impl Template for Vec<String> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        format_joined(formatter, self, " ")
-    }
-}
-
 impl Template for bool {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         let repr = if *self { "true" } else { "false" };

@@ -2676,6 +2676,7 @@ dependencies = [
  "ctrlc",
  "datatest-stable",
  "dunce",
+ "either",
  "erased-serde",
  "etcetera",
  "futures 0.3.34",
@@ -2822,6 +2823,7 @@ dependencies = [
 name = "jj-dsl"
 version = "0.48.0"
 dependencies = [
+ "either",
  "eyre",
  "insta",
  "itertools 0.15.0",

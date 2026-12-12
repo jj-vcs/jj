@@ -106,12 +106,10 @@ use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
 use crate::template_builder::TemplateSymbolTable;
 use crate::template_builder::expect_stringify_expression;
-use crate::template_builder::register_formattable_list_methods;
 use crate::template_builder::register_unformattable_list_methods;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
 use crate::template_value::TemplateValue;
-use crate::templater;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::Literal;
 use crate::templater::NoTemplateBooleanCast;
@@ -328,7 +326,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry
         .register::<Vec<Rc<CommitRef>>>("List<CommitRef>")
         .conditionable()
-        .formattable()
         .serializable();
     registry
         .register::<WorkspaceRef>("WorkspaceRef")
@@ -342,7 +339,6 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry
         .register::<Vec<WorkspaceRef>>("List<WorkspaceRef>")
         .conditionable()
-        .formattable()
         .serializable();
     registry
         .register::<RefSymbolBuf>("RefSymbol")
@@ -416,15 +412,17 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .register::<Option<CryptographicSignature>>("Option<CryptographicSignature>")
         .conditionable();
     registry.register::<AnnotationLine>("AnnotationLine");
-    registry.register::<Trailer>("Trailer").formattable();
+    registry
+        .register::<Trailer>("Trailer")
+        .formattable()
+        .separated_with("\n");
     registry
         .register::<Option<Trailer>>("Option<Trailer>")
         .conditionable()
         .formattable();
     registry
         .register::<Vec<Trailer>>("List<Trailer>")
-        .conditionable()
-        .formattable();
+        .conditionable();
 }
 
 fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
@@ -434,9 +432,9 @@ fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
     register_unformattable_list_methods::<_, Option<Commit>>(table);
     register_commit_evolution_entry_methods(table);
     register_commit_ref_methods(table);
-    register_formattable_list_methods::<_, Rc<CommitRef>>(table);
+    register_unformattable_list_methods::<_, Rc<CommitRef>>(table);
     register_workspace_ref_methods(table);
-    register_formattable_list_methods::<_, WorkspaceRef>(table);
+    register_unformattable_list_methods::<_, WorkspaceRef>(table);
     register_repo_path_methods(table);
     register_change_id_methods(table);
     register_commit_id_methods(table);
@@ -447,7 +445,7 @@ fn register_symbols(table: &mut CommitTemplateSymbolTable<'_>) {
     register_tree_entry_methods(table);
     register_unformattable_list_methods::<_, TreeEntry>(table);
     register_tree_value_methods(table);
-    register_formattable_list_methods::<_, Option<TreeValue>>(table);
+    register_unformattable_list_methods::<_, Option<TreeValue>>(table);
     register_diff_stats_methods(table);
     register_diff_stat_entry_methods(table);
     register_unformattable_list_methods::<_, DiffStatEntry>(table);
@@ -1268,7 +1266,7 @@ impl CommitRef {
     }
 }
 
-impl Template for Rc<CommitRef> {
+impl Template for CommitRef {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         write!(formatter.labeled("name"), "{}", self.name)?;
         if let Some(remote) = &self.remote {
@@ -1283,12 +1281,6 @@ impl Template for Rc<CommitRef> {
             write!(formatter, "*")?;
         }
         Ok(())
-    }
-}
-
-impl Template for Vec<Rc<CommitRef>> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        templater::format_joined(formatter, self, " ")
     }
 }
 
@@ -1321,12 +1313,6 @@ impl WorkspaceRef {
 impl Template for WorkspaceRef {
     fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
         write!(formatter, "{}@", self.name.as_symbol())
-    }
-}
-
-impl Template for Vec<WorkspaceRef> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        templater::format_joined(formatter, self, " ")
     }
 }
 
@@ -2609,12 +2595,6 @@ impl Template for Trailer {
     }
 }
 
-impl Template for Vec<Trailer> {
-    fn format(&self, formatter: &mut TemplateFormatter) -> io::Result<()> {
-        templater::format_joined(formatter, self, "\n")
-    }
-}
-
 fn register_trailer_methods(table: &mut CommitTemplateSymbolTable<'_>) {
     let mut methods = table.register_methods::<Trailer>();
     methods.insert(
@@ -2636,7 +2616,7 @@ fn register_trailer_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 }
 
 fn register_trailer_list_methods(table: &mut CommitTemplateSymbolTable<'_>) {
-    register_formattable_list_methods::<_, Trailer>(table);
+    register_unformattable_list_methods::<_, Trailer>(table);
     let mut methods = table.register_methods::<Vec<Trailer>>();
     methods.insert(
         "contains_key",
@@ -3090,5 +3070,32 @@ mod tests {
         // JSON
         insta::assert_snapshot!(
             env.render_ok("json(self)", &id), @r#"{"prefix":"012","rest":"3abcdef"}"#);
+    }
+
+    #[test]
+    fn test_trailer_type() {
+        let env = CommitTemplateTestEnv::init();
+
+        let trailer1 = Trailer {
+            key: "key1".to_owned(),
+            value: "value1".to_owned(),
+        };
+        let trailer2 = Trailer {
+            key: "key2".to_owned(),
+            value: "value2".to_owned(),
+        };
+        let trailers = vec![trailer1.clone(), trailer2.clone()];
+
+        // Default list formatting
+        insta::assert_snapshot!(env.render_ok("self", &trailers), @"
+        key1: value1
+        key2: value2
+        ");
+        insta::assert_snapshot!(env.render_ok("self.map(|x| x)", &trailers), @"
+        key1: value1
+        key2: value2
+        ");
+        // Mapped to a different type
+        insta::assert_snapshot!(env.render_ok("self.map(|x| x.key())", &trailers), @"key1 key2");
     }
 }
