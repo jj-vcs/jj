@@ -457,7 +457,19 @@ fn byte_offset_from(outer: &[u8], inner: &[u8]) -> usize {
 fn split_byte_line_to_words(line: &[u8]) -> Vec<ByteFragment<'_>> {
     let mut words = Vec::new();
     let mut tail = line;
-    while let Some(word_end) = tail.iter().position(|&c| c == b' ') {
+    // `textwrap` treats a leading empty word with trailing spaces as a
+    // breakable line, which drops leading indentation when the first word
+    // exceeds width. Intentionally bypass that behavior by attaching leading
+    // spaces to the first word (while ignoring whitespace-only lines).
+    while let Some(non_ws_start) = tail.iter().position(|&c| c != b' ') {
+        let Some(word_end) = tail[non_ws_start..]
+            .iter()
+            .position(|&c| c == b' ')
+            .map(|p| p + non_ws_start)
+        else {
+            words.push(ByteFragment::new(tail, 0));
+            break;
+        };
         let word = &tail[..word_end];
         let ws_end = tail[word_end + 1..]
             .iter()
@@ -466,9 +478,6 @@ fn split_byte_line_to_words(line: &[u8]) -> Vec<ByteFragment<'_>> {
             .unwrap_or(tail.len());
         words.push(ByteFragment::new(word, ws_end - word_end));
         tail = &tail[ws_end..];
-    }
-    if !tail.is_empty() {
-        words.push(ByteFragment::new(tail, 0));
     }
     words
 }
@@ -1632,6 +1641,7 @@ mod tests {
     #[test]
     fn test_split_byte_line_to_words() {
         assert_eq!(split_byte_line_to_words(b""), vec![]);
+        assert_eq!(split_byte_line_to_words(b"   "), vec![]);
         assert_eq!(
             split_byte_line_to_words(b"foo"),
             vec![ByteFragment {
@@ -1642,16 +1652,24 @@ mod tests {
         );
         assert_eq!(
             split_byte_line_to_words(b"  foo"),
+            vec![ByteFragment {
+                word: b"  foo",
+                whitespace_len: 0,
+                word_width: 5,
+            }],
+        );
+        assert_eq!(
+            split_byte_line_to_words(b"  foo  bar "),
             vec![
                 ByteFragment {
-                    word: b"",
+                    word: b"  foo",
                     whitespace_len: 2,
-                    word_width: 0
+                    word_width: 5,
                 },
                 ByteFragment {
-                    word: b"foo",
-                    whitespace_len: 0,
-                    word_width: 3
+                    word: b"bar",
+                    whitespace_len: 1,
+                    word_width: 3,
                 },
             ],
         );
@@ -1811,6 +1829,32 @@ mod tests {
             [b"foo".as_ref(), b"x".as_ref()]
         );
         assert_eq!(wrap_bytes(b"x y", 0, false), [b"x".as_ref(), b"y".as_ref()]);
+
+        // Leading indentation on over-width lines should be preserved
+        assert_eq!(
+            wrap_bytes(b"    verylongword", 10, false),
+            [b"    verylongword".as_ref()]
+        );
+        assert_eq!(
+            wrap_bytes(b"    verylongword", 10, true),
+            [b"    verylo".as_ref(), b"ngword".as_ref()]
+        );
+        assert_eq!(wrap_bytes(b"     x", 2, false), [b"     x".as_ref()]);
+        assert_eq!(
+            wrap_bytes(b"     x", 2, true),
+            [b"  ".as_ref(), b"  ".as_ref(), b" x".as_ref()]
+        );
+        assert_eq!(
+            wrap_bytes(b"  foo bar", 4, false),
+            [b"  foo".as_ref(), b"bar".as_ref()]
+        );
+        assert_eq!(wrap_bytes(b"  foo bar", 10, false), [b"  foo bar".as_ref()]);
+        assert_eq!(wrap_bytes(b"   ", 2, false), [b"".as_ref()]);
+        assert_eq!(wrap_bytes(b"   ", 2, true), [b"".as_ref()]);
+        assert_eq!(
+            wrap_bytes(b"    verylongword\n  anotherlongword", 10, false),
+            [b"    verylongword".as_ref(), b"  anotherlongword".as_ref(),]
+        );
 
         // Word breaking
         assert_eq!(
@@ -2003,6 +2047,24 @@ mod tests {
         insta::assert_snapshot!(
             format_colored(|formatter| write_wrapped(formatter, &recorder, 10, false)),
             @"[38;5;1m [39mfoo"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_write_wrapped_leading_labeled_whitespace_over_width() -> TestResult {
+        let mut recorder = FormatRecorder::new(false);
+        recorder.push_label("red");
+        write!(recorder, "    ")?;
+        recorder.pop_label();
+        write!(recorder, "verylongword")?;
+        assert_eq!(
+            format_plain_text(|formatter| write_wrapped(formatter, &recorder, 10, false)),
+            "    verylongword",
+        );
+        insta::assert_snapshot!(
+            format_colored(|formatter| write_wrapped(formatter, &recorder, 10, false)),
+            @"[38;5;1m    [39mverylongword"
         );
         Ok(())
     }
