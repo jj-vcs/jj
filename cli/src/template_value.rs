@@ -635,6 +635,41 @@ impl TemplateTypeRegistry {
         }
     }
 
+    fn insert_newtype_of<T: TemplateValue + Into<U>, U: TemplateValue>(&mut self) {
+        self.newtypes.insert(
+            T::value_type(),
+            (U::value_type(), try_newtype_into_inner::<T, U>),
+        );
+    }
+
+    fn insert_formattable<T: TemplateValue + Template>(&mut self) {
+        self.to_template_fns
+            .insert(T::value_type(), try_into_template::<T>);
+    }
+
+    fn insert_separator<T: TemplateValue>(&mut self, sep: &'static str) {
+        self.separators.insert(T::value_type(), sep);
+    }
+
+    fn insert_serializable<T: TemplateValue + serde::Serialize>(&mut self) {
+        self.to_serialize_fns
+            .insert(T::value_type(), try_into_serialize::<T>);
+    }
+
+    fn insert_equatable_with<T: TemplateValue + PartialEq<U>, U: TemplateValue>(&mut self) {
+        self.eq_fns
+            .entry(T::value_type())
+            .or_default()
+            .insert(U::value_type(), try_eq::<T, U>);
+    }
+
+    fn insert_comparable_with<T: TemplateValue + PartialOrd<U>, U: TemplateValue>(&mut self) {
+        self.cmp_fns
+            .entry(T::value_type())
+            .or_default()
+            .insert(U::value_type(), try_cmp::<T, U>);
+    }
+
     pub fn get_type_name(&self, ty: &TemplateValueType) -> Option<&'static str> {
         self.type_names.get(ty).copied()
     }
@@ -682,13 +717,9 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
         T: Into<U>,
         U: TemplateValue,
     {
-        let outer_ty = T::value_type();
-        let inner_ty = U::value_type();
-        assert_matches!(outer_ty, TemplateValueType::Scalar(_));
-        assert_matches!(inner_ty, TemplateValueType::Scalar(_));
-        self.registry
-            .newtypes
-            .insert(outer_ty, (inner_ty, try_newtype_into_inner::<T, U>));
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
+        assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
+        self.registry.insert_newtype_of::<T, U>();
         self
     }
 
@@ -702,9 +733,7 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
             T::value_type(),
             TemplateValueType::Scalar(_) | TemplateValueType::Option(_)
         );
-        self.registry
-            .to_template_fns
-            .insert(T::value_type(), try_into_template::<T>);
+        self.registry.insert_formattable::<T>();
         self
     }
 
@@ -713,7 +742,7 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     where
         T: Template, // matters only for formattable types
     {
-        self.registry.separators.insert(T::value_type(), sep);
+        self.registry.insert_separator::<T>(sep);
         self
     }
 
@@ -722,9 +751,7 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     where
         T: serde::Serialize,
     {
-        self.registry
-            .to_serialize_fns
-            .insert(T::value_type(), try_into_serialize::<T>);
+        self.registry.insert_serializable::<T>();
         self
     }
 
@@ -735,11 +762,7 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
         T: Eq,
     {
         assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
-        self.registry
-            .eq_fns
-            .entry(T::value_type())
-            .or_default()
-            .insert(T::value_type(), try_eq::<T, T>);
+        self.registry.insert_equatable_with::<T, T>();
         self
     }
 
@@ -755,16 +778,8 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     {
         assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
-        self.registry
-            .eq_fns
-            .entry(T::value_type())
-            .or_default()
-            .insert(U::value_type(), try_eq::<T, U>);
-        self.registry
-            .eq_fns
-            .entry(U::value_type())
-            .or_default()
-            .insert(T::value_type(), try_eq::<U, T>);
+        self.registry.insert_equatable_with::<T, U>();
+        self.registry.insert_equatable_with::<U, T>();
         self
     }
 
@@ -775,11 +790,7 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
         T: Ord,
     {
         assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
-        self.registry
-            .cmp_fns
-            .entry(T::value_type())
-            .or_default()
-            .insert(T::value_type(), try_cmp::<T, T>);
+        self.registry.insert_comparable_with::<T, T>();
         self
     }
 
@@ -796,16 +807,8 @@ impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
     {
         assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
-        self.registry
-            .cmp_fns
-            .entry(T::value_type())
-            .or_default()
-            .insert(U::value_type(), try_cmp::<T, U>);
-        self.registry
-            .cmp_fns
-            .entry(U::value_type())
-            .or_default()
-            .insert(T::value_type(), try_cmp::<U, T>);
+        self.registry.insert_comparable_with::<T, U>();
+        self.registry.insert_comparable_with::<U, T>();
         self
     }
 }
