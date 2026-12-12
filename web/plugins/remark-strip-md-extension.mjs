@@ -4,7 +4,7 @@
  * This allows markdown files to use links like [text](other-file.md) which
  * work on GitHub, while producing clean URLs like /other-file/ in the built site.
  *
- * Links are kept relative (not absolute) so they work with any base path
+ * Links must be relative (not absolute) so they work with any base path
  * configuration. The key insight is that Starlight serves pages with trailing
  * slashes (e.g., /guides/divergence/), which browsers treat as directories.
  * For non-index files, we prepend ../ to counteract this behavior.
@@ -17,18 +17,9 @@ import path from 'node:path';
 
 export default function remarkStripMdExtension() {
   return (tree, file) => {
-    // Get the file's path relative to the content directory
-    const filePath = file.history[0];
-    const contentDocsMatch = filePath.match(/src\/content\/docs\/(.+)$/);
-    const relativePath = contentDocsMatch[1];
-    const currentDir = path.dirname(relativePath);
-
     // Check if current file is an index file
-    const isIndex = path.basename(relativePath) === 'index.md';
+    const isIndex = path.basename(file.history[0]) === 'index.md';
 
-    // Calculate directory depth for absolute link conversion
-    const dirParts = currentDir === '.' ? [] : currentDir.split(path.sep);
-    const depth = dirParts.length;
     visit(tree, ['link', 'definition'], (node) => {
       const url = node.url;
       if (!url || typeof url !== 'string') return;
@@ -36,6 +27,11 @@ export default function remarkStripMdExtension() {
       // Skip external links and anchors
       if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('#')) {
         return;
+      }
+
+      // Links must be relative
+      if (url.startsWith('/')) {
+        throw new Error(`Absolute link detected: ${url}`)
       }
 
       // Separate the path from hash/query
@@ -58,20 +54,11 @@ export default function remarkStripMdExtension() {
 
       let resultPath;
 
-      if (pathWithoutMd.startsWith('/')) {
-        // Absolute link: convert to relative
-        const targetPath = pathWithoutMd.slice(1); // Remove leading /
-        // Non-index files are served at an extra level due to trailing slash
-        const effectiveDepth = isIndex ? depth : depth + 1;
-        const prefix = '../'.repeat(effectiveDepth);
-        resultPath = prefix + targetPath;
+      // Prepend ../ for non-index files to counteract trailing slash
+      if (isIndex) {
+        resultPath = pathWithoutMd;
       } else {
-        // Relative link: prepend ../ for non-index files to counteract trailing slash
-        if (isIndex) {
-          resultPath = pathWithoutMd;
-        } else {
-          resultPath = '../' + pathWithoutMd;
-        }
+        resultPath = '../' + pathWithoutMd;
       }
 
       // Normalize the path to resolve ../ sequences

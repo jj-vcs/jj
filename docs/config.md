@@ -1,4 +1,6 @@
-# Configuration
+---
+title: Configuration
+---
 
 These are the config settings available to jj/Jujutsu.
 
@@ -621,26 +623,26 @@ To prevent rewriting commits authored by other users:
 Ancestors of the configured set are also immutable. The root commit is always
 immutable even if the set is empty.
 
-!!! warning
+:::caution
+Functions such as `remote_bookmarks()` may include hidden revisions.
+Mentioning them in `immutable_heads()`, even in a negated expression, can
+temporarily make those revisions and their ancestors reachable. For example,
+those hidden revisions may then appear in `mutable()`.
 
-    Functions such as `remote_bookmarks()` may include hidden revisions.
-    Mentioning them in `immutable_heads()`, even in a negated expression, can
-    temporarily make those revisions and their ancestors reachable. For example,
-    those hidden revisions may then appear in `mutable()`.
-
-    To exclude bookmarks by name, negate the name pattern:
-    `remote_bookmarks(~'private/*')`. Negating the entire revset instead, as
-    in `~remote_bookmarks('private/*')`, brings revisions pointed to by
-    `private/*` bookmarks into the evaluation.
+To exclude bookmarks by name, negate the name pattern:
+`remote_bookmarks(~'private/*')`. Negating the entire revset instead, as
+in `~remote_bookmarks('private/*')`, brings revisions pointed to by
+`private/*` bookmarks into the evaluation.
+:::
 
 Immutable commits (other than the root commit) can be rewritten using the
 `--ignore-immutable` CLI flag.
 
-!!! warning
-
-    Using `--ignore-immutable` will allow you to rewrite any commit in the
-    history, and all descendants, without warning. Use this power wisely, and
-    remember `jj undo`.
+:::caution
+Using `--ignore-immutable` will allow you to rewrite any commit in the
+history, and all descendants, without warning. Use this power wisely, and
+remember `jj undo`.
+:::
 
 ### Behavior of prev and next commands
 
@@ -737,12 +739,12 @@ The default value for `revsets.log` is `builtin_log()`, which is defined as
 `'present(@) | ancestors(immutable_heads().., 2) | trunk()'`. You can use
 `builtin_log()` as a starting point for your own custom log revset.
 
-!!! warning
-
-    When `revsets.short-prefixes` is not specified, it defaults to the value of `revsets.log`. This
-    affects how change and commit id references are resolved when multiple commits share a common
-    prefix. Changing `revsets.log` without also setting `revsets.short-prefixes` might increase the
-    length of prefixes needed on the command-line, especially in large repositories.
+:::caution
+When `revsets.short-prefixes` is not specified, it defaults to the value of `revsets.log`. This
+affects how change and commit id references are resolved when multiple commits share a common
+prefix. Changing `revsets.log` without also setting `revsets.short-prefixes` might increase the
+length of prefixes needed on the command-line, especially in large repositories.
+:::
 
 ### Default revisions for operation diffs
 
@@ -1174,16 +1176,16 @@ to execute multiple jj commands with a single alias, or run arbitrary scripts
 that complement your version control workflow. This can be done, but be aware of
 the danger:
 
-!!! warning
+:::caution
+The following technique just provides a convenient syntax for running
+arbitrary code on your system. Using it irresponsibly may cause damage
+ranging from breaking the behavior of `jj undo` to wiping your file system.
+Exercise the same amount of caution while writing these aliases as you would
+when typing commands into the terminal!
 
-    The following technique just provides a convenient syntax for running
-    arbitrary code on your system. Using it irresponsibly may cause damage
-    ranging from breaking the behavior of `jj undo` to wiping your file system.
-    Exercise the same amount of caution while writing these aliases as you would
-    when typing commands into the terminal!
-
-    This feature may be removed or replaced by an embedded scripting language in
-    the future.
+This feature may be removed or replaced by an embedded scripting language in
+the future.
+:::
 
 The command `jj util exec` will simply run any command you pass to it as an
 argument. Additional arguments are passed through. Here are some examples:
@@ -1746,13 +1748,13 @@ Then to use the tool in a specific repository, set the `enabled` config:
 $ jj config set --repo fix.tools.rustfmt.enabled true
 ```
 
-## `run`: Running commands across revisions {: #run }
+## `run`: Running commands across revisions {#run}
 
 The `jj run` command executes a command against each revision in a set,
 checking out each one into an isolated working copy, running the command, and
 amending the revision with any resulting changes.
 
-### `run.jobs`: Default parallelism {: #run.jobs }
+### `run.jobs`: Default parallelism {#run.jobs}
 
 By default `jj run` processes one revision at a time. You can increase
 parallelism with the `run.jobs` setting:
@@ -1882,12 +1884,12 @@ backends.ssh.revocation-list = "/path/to/revocation-list"
 You can use [`jj sign`](./cli-reference.md#jj-sign)/[`jj unsign`](./cli-reference.md#jj-unsign)
 to sign/unsign commits manually.
 
-!!! warning
-
-    `jj sign` always signs commits, even if they are already signed by the
-    user. While this is cumbersome for users signing via hardware devices, we
-    cannot reliably check if a commit is already signed without creating a
-    signature (see [this issue](https://github.com/jj-vcs/jj/issues/5786)).
+:::caution
+`jj sign` always signs commits, even if they are already signed by the
+user. While this is cumbersome for users signing via hardware devices, we
+cannot reliably check if a commit is already signed without creating a
+signature (see [this issue](https://github.com/jj-vcs/jj/issues/5786)).
+:::
 
 ### Automatically signing commits
 

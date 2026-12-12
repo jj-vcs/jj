@@ -1,4 +1,6 @@
 /target/
+# Produced by removed mkdocs setup. Keep the ignore rule around for people who
+# already have this directory on disk, at least for a while.
 /rendered-docs
 .direnv
 .envrc
@@ -14,7 +16,7 @@ result
 # Per user mise config
 mise.local.toml
 
-# mkdocs
+# uv / python tooling
 /.venv
 /.python-version
 # Created by running changelog/test_changelog.py
