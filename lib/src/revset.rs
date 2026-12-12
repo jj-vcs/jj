@@ -2741,7 +2741,15 @@ fn make_no_such_symbol_error(repo: &dyn Repo, name: String) -> RevsetResolutionE
     let include_synced_remotes = name.contains('@');
     let tag_names = all_formatted_ref_symbols(repo.view().tags(), include_synced_remotes);
     let bookmark_names = all_formatted_ref_symbols(repo.view().bookmarks(), include_synced_remotes);
-    let mut candidates = collect_similar(&name, itertools::chain(tag_names, bookmark_names));
+    // A remote ref with the exact name is a better hint than any similar name.
+    let remote_prefix = format!("{name}@");
+    let (exact_names, other_names): (Vec<_>, Vec<_>) = itertools::chain(tag_names, bookmark_names)
+        .partition(|cand| cand.starts_with(&remote_prefix));
+    let mut candidates = if exact_names.is_empty() {
+        collect_similar(&name, other_names)
+    } else {
+        exact_names.into_iter().sorted_unstable().collect()
+    };
     candidates.dedup(); // tags and bookmarks may have duplicate symbols
     RevsetResolutionError::NoSuchRevision { name, candidates }
 }

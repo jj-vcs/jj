@@ -867,7 +867,6 @@ fn test_resolve_symbol_bookmarks_only() -> TestResult {
     NoSuchRevision {
         name: "remote",
         candidates: [
-            "remote-conflicted@origin",
             "remote@origin",
         ],
     }
