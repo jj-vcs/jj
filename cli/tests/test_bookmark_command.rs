@@ -2713,7 +2713,7 @@ fn test_bookmark_list_filtered() -> TestResult {
     insta::assert_snapshot!(query(&["-rremote-delete"]), @"
     ------- stderr -------
     Error: Revision `remote-delete` doesn't exist
-    Hint: Did you mean `remote-delete@origin`, `remote-keep`, `remote-rewrite`, `remote-rewrite@origin`?
+    Hint: Did you mean `remote-delete@origin`?
     [EOF]
     [exit status: 1]
     ");
