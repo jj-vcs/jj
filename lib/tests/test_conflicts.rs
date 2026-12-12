@@ -1007,6 +1007,34 @@ fn test_materialize_conflict_with_labels() {
 }
 
 #[test]
+fn test_materialize_conflict_with_absent_and_empty() {
+    let test_repo = TestRepo::init();
+    let store = test_repo.repo.store();
+
+    let path = repo_path("file");
+    let side1 = testutils::write_file(store, path, "");
+    let side2 = testutils::write_file(store, path, "present\n");
+
+    let conflict = Merge::from_vec(vec![Some(side1), None, Some(side2)]);
+    insta::assert_snapshot!(
+        &materialize_conflict_string(
+            store,
+            path,
+            &conflict,
+            ConflictMarkerStyle::Diff,
+        ),
+        @r"
+    <<<<<<< conflict 1 of 1
+    %%%%%%% diff from: base
+    \\\\\\\        to: side #1
+    +++++++ side #2
+    present
+    >>>>>>> conflict 1 of 1 ends
+    "
+    );
+}
+
+#[test]
 fn test_parse_conflict_resolved() {
     assert_eq!(
         parse_conflict(
