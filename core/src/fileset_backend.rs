@@ -20,6 +20,7 @@
 use std::iter;
 use std::slice;
 
+use crate::matchers::ConflictedMatcher;
 use crate::matchers::DifferenceMatcher;
 use crate::matchers::EverythingMatcher;
 use crate::matchers::FilesMatcher;
@@ -29,6 +30,7 @@ use crate::matchers::Matcher;
 use crate::matchers::NothingMatcher;
 use crate::matchers::PathGlobPattern;
 use crate::matchers::PrefixMatcher;
+use crate::matchers::ResolvedMatcher;
 use crate::matchers::UnionMatcher;
 use crate::repo_path::RepoPath;
 use crate::repo_path::RepoPathBuf;
@@ -80,6 +82,12 @@ pub enum FilesetExpression {
     All,
     /// Matches basic pattern.
     Pattern(FilePattern),
+    /// Matches paths that are conflicted on the "before" side of a diff and
+    /// not on the "after" side. Never matches outside of a diff.
+    Resolved,
+    /// Matches paths whose contents are an unresolved, non-tree conflict. In a
+    /// diff, this describes the "after" side.
+    Conflicted,
     /// Matches any of the expressions.
     ///
     /// Use `FilesetExpression::union_all()` to construct a union expression.
@@ -105,6 +113,16 @@ impl FilesetExpression {
     /// Expression that matches the given `pattern`.
     pub fn pattern(pattern: FilePattern) -> Self {
         Self::Pattern(pattern)
+    }
+
+    /// Expression that matches paths whose conflict was resolved.
+    pub fn resolved() -> Self {
+        Self::Resolved
+    }
+
+    /// Expression that matches conflicted paths.
+    pub fn conflicted() -> Self {
+        Self::Conflicted
     }
 
     /// Expression that matches file (or exact) path.
@@ -150,7 +168,7 @@ impl FilesetExpression {
         iter::from_fn(move || {
             let expr = stack.pop()?;
             match expr {
-                Self::None | Self::All | Self::Pattern(_) => {}
+                Self::None | Self::All | Self::Pattern(_) | Self::Resolved | Self::Conflicted => {}
                 Self::UnionAll(exprs) => stack.extend(exprs.iter().rev()),
                 Self::Intersection(expr1, expr2) | Self::Difference(expr1, expr2) => {
                     stack.push(expr2);
@@ -172,6 +190,17 @@ impl FilesetExpression {
             Self::Pattern(pattern) => pattern.as_path(),
             _ => None,
         })
+    }
+
+    /// Whether matching this expression depends on the conflict state of
+    /// paths, i.e. whether it contains `resolved()` or `conflicted()`.
+    ///
+    /// Conflict state can only be determined by comparing trees, so callers
+    /// that match against a bare list of paths (such as the changed-path index)
+    /// must fall back to diffing trees when this returns true.
+    pub fn needs_conflict_state(&self) -> bool {
+        self.dfs_pre()
+            .any(|expr| matches!(expr, Self::Resolved | Self::Conflicted))
     }
 
     /// Transforms the expression tree to `Matcher` object.
@@ -204,6 +233,8 @@ fn build_union_matcher(expressions: &[FilesetExpression]) -> Box<dyn Matcher> {
                 }
                 continue;
             }
+            FilesetExpression::Resolved => Box::new(ResolvedMatcher),
+            FilesetExpression::Conflicted => Box::new(ConflictedMatcher),
             // UnionAll is supposed to be flattened by caller.
             FilesetExpression::UnionAll(exprs) => build_union_matcher(exprs),
             FilesetExpression::Intersection(expr1, expr2) => {

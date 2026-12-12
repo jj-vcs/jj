@@ -46,6 +46,7 @@ use jj_core::files;
 use jj_core::files::MergeOptions;
 use jj_core::graph::GraphNode;
 use jj_core::matchers::FilesMatcher;
+use jj_core::matchers::Matchee;
 use jj_core::matchers::Matcher;
 use jj_core::matchers::Visit;
 use jj_core::merge::Merge;
@@ -1362,9 +1363,12 @@ fn build_predicate_fn(
         }
         RevsetFilterPredicate::File(expr) => {
             let matcher: Rc<dyn Matcher> = expr.to_matcher().into();
+            let use_changed_paths = !expr.needs_conflict_state();
             box_pure_predicate_fn(move |index, pos| {
-                if let Some(mut paths) = index.changed_paths().changed_paths(pos) {
-                    return Ok(paths.any(|path| matcher.matches(path)));
+                if use_changed_paths
+                    && let Some(mut paths) = index.changed_paths().changed_paths(pos)
+                {
+                    return Ok(paths.any(|path| matcher.matches(Matchee::new(path, None))));
                 }
                 let entry = index.commits().entry_by_pos(pos);
                 let commit = store.get_commit(&entry.commit_id())?;
@@ -1374,12 +1378,15 @@ fn build_predicate_fn(
         RevsetFilterPredicate::DiffLines { text, files, side } => {
             let text_matcher = Rc::new(text.to_matcher());
             let files_matcher: Rc<dyn Matcher> = files.to_matcher().into();
+            let use_changed_paths = !files.needs_conflict_state();
             let side = *side;
             box_pure_predicate_fn(move |index, pos| {
                 let narrowed_files_matcher;
-                let files_matcher = if let Some(paths) = index.changed_paths().changed_paths(pos) {
+                let files_matcher = if use_changed_paths
+                    && let Some(paths) = index.changed_paths().changed_paths(pos)
+                {
                     let matched_paths = paths
-                        .filter(|path| files_matcher.matches(path))
+                        .filter(|path| files_matcher.matches(Matchee::new(path, None)))
                         .collect_vec();
                     if matched_paths.is_empty() {
                         return Ok(false);

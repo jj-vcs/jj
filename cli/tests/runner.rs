@@ -41,6 +41,7 @@ mod test_file_list_command;
 mod test_file_search_command;
 mod test_file_show_command;
 mod test_file_track_untrack_commands;
+mod test_fileset_conflicts;
 mod test_fileset_output;
 mod test_fix_command;
 mod test_generate_md_cli_help;

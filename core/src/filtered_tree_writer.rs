@@ -16,6 +16,7 @@
 
 use crate::backend::BackendResult;
 use crate::backend::TreeValue;
+use crate::matchers::Matchee;
 use crate::matchers::Matcher;
 use crate::matchers::Visit;
 use crate::merged_tree::MergedTree;
@@ -94,7 +95,7 @@ impl TreeRewriteVisitor for FilterVisitor<'_> {
                         context: (),
                     }
                 }
-            } else if self.matcher.matches(&entry_path) {
+            } else if self.matcher.matches(Matchee::new(&entry_path, None)) {
                 // Include matched entry
                 RewrittenEntry::Value(entry.value().clone())
             } else {
