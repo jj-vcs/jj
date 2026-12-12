@@ -64,6 +64,15 @@ amend. All descendants are automatically rebased on top of the amended commit:
 jj squash --into abc file1 file2
 ```
 
+Since Jujutsu records the inputs to conflicts, not just conflict markers, it
+sometimes can automatically resolve conflicts after a rebase. When performing
+several rebases in sequence, some conflicts may be introduced by one and then
+later automatically resolved by another, without any manual effort to resolve
+the conflict. This means that Jujutsu doesn't need an equivalent to
+[`git.rerere`][rerere] since it's built-in.
+
+[rerere]: https://git-scm.com/docs/git-rerere
+
 ## Undo is more powerful than using the reflog
 
 Git's reflog is powerful, but it's per-ref and can be awkward to use when
