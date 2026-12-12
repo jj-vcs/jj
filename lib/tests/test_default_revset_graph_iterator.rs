@@ -393,3 +393,49 @@ fn test_graph_iterator_edge_escapes_from_(skip_transitive_edges: bool, padding: 
     assert_eq!(commits[4].1, vec![missing(&root_commit)]);
     Ok(())
 }
+
+#[test_case(false, 0; "keep transitive edges")]
+#[test_case(true, 0; "skip transitive edges")]
+#[test_matrix(true, 60..64; "skip transitive edges")]
+fn test_graph_iterator_merge_of_direct_and_indirect_ancestor(
+    skip_transitive_edges: bool,
+    padding: u32,
+) -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    // Tests that a merge with both a direct parent in the set and an external
+    // parent leading to that same commit emits only a single direct edge,
+    // regardless of parent order:
+    // M
+    // |\        M
+    // | e   =>  |
+    // |/        C
+    // C         ~
+    // |
+    // root
+    let mut tx = repo.start_transaction();
+    // Pad commits to move interesting parts to boundary of u64 bit set
+    for _ in 0..padding {
+        write_random_commit(tx.repo_mut());
+    }
+    let commit_c = write_random_commit(tx.repo_mut());
+    let commit_e = write_random_commit_with_parents(tx.repo_mut(), &[&commit_c]);
+    let commit_m1 = write_random_commit_with_parents(tx.repo_mut(), &[&commit_c, &commit_e]);
+    let commit_m2 = write_random_commit_with_parents(tx.repo_mut(), &[&commit_e, &commit_c]);
+    let repo = tx.commit("test").block_on()?;
+    let root_commit = repo.store().root_commit().block_on();
+
+    for commit_m in [&commit_m1, &commit_m2] {
+        let revset = revset_for_commits(repo.as_ref(), &[&commit_c, commit_m]);
+        let commits: Vec<_> = revset
+            .iter_graph_impl(skip_transitive_edges)
+            .try_collect()?;
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].0, *commit_m.id());
+        assert_eq!(commits[1].0, *commit_c.id());
+        assert_eq!(commits[0].1, vec![direct(&commit_c)]);
+        assert_eq!(commits[1].1, vec![missing(&root_commit)]);
+    }
+    Ok(())
+}
