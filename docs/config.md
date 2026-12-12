@@ -1937,6 +1937,27 @@ operations, `jj undo` of the push operation would not undo the commit signatures
 updating parents, leaving local commits unchanged. Each upload attempt signs
 the selected commits again, including retries after a failure.
 
+### Verified signatures on GitHub and GitLab
+
+A commit that `jj` has signed can still be shown as unverified by a code forge,
+or be rejected by a rule that requires verified signatures. The forge checks the
+signature against the keys and email addresses of your account, so also check
+the following:
+
+- The public key is added to your account. For SSH, it must be added as a
+  signing key. On GitHub, a key that you also use for authentication has to be
+  [added a second time as a signing key][github-ssh-key]. On GitLab, the key's
+  usage type must [include signing][gitlab-ssh-signing].
+- The committer email of the commit, which `jj` takes from `user.email`, is a
+  verified email address of your account. For GPG, it must also be one of the
+  email addresses of the key. See the documentation for
+  [GitHub][github-gpg-email] and [GitLab][gitlab-gpg].
+
+[github-ssh-key]: https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account
+[github-gpg-email]: https://docs.github.com/en/authentication/troubleshooting-commit-signature-verification/using-a-verified-email-address-in-your-gpg-key
+[gitlab-ssh-signing]: https://docs.gitlab.com/user/project/repository/signed_commits/ssh/
+[gitlab-gpg]: https://docs.gitlab.com/user/project/repository/signed_commits/gpg/
+
 ## Commit Signature Verification
 
 By default signature verification and display is **disabled** as it incurs a
