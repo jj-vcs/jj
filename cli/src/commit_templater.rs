@@ -279,13 +279,13 @@ impl OpaqueTemplateValue for Trailer {}
 fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Commit>("Commit").serializable();
     registry
-        .register::<Option<Commit>>("Option<Commit>")
+        .register_scalar::<Option<Commit>>("Option<Commit>")
         .serializable();
     registry
-        .register::<Vec<Commit>>("List<Commit>")
+        .register_scalar::<Vec<Commit>>("List<Commit>")
         .serializable();
     registry
-        .register::<Vec<Option<Commit>>>("List<Option<Commit>>")
+        .register_scalar::<Vec<Option<Commit>>>("List<Option<Commit>>")
         .serializable();
     registry
         .register::<CommitEvolutionEntry>("CommitEvolutionEntry")
@@ -295,22 +295,22 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .formattable()
         .serializable();
     registry
-        .register::<Option<Rc<CommitRef>>>("Option<CommitRef>")
+        .register_scalar::<Option<Rc<CommitRef>>>("Option<CommitRef>")
         .formattable()
         .serializable();
     registry
-        .register::<Vec<Rc<CommitRef>>>("List<CommitRef>")
+        .register_scalar::<Vec<Rc<CommitRef>>>("List<CommitRef>")
         .serializable();
     registry
         .register::<WorkspaceRef>("WorkspaceRef")
         .formattable()
         .serializable();
     registry
-        .register::<Option<WorkspaceRef>>("Option<WorkspaceRef>")
+        .register_scalar::<Option<WorkspaceRef>>("Option<WorkspaceRef>")
         .formattable()
         .serializable();
     registry
-        .register::<Vec<WorkspaceRef>>("List<WorkspaceRef>")
+        .register_scalar::<Vec<WorkspaceRef>>("List<WorkspaceRef>")
         .serializable();
     registry
         .register::<RefSymbolBuf>("RefSymbol")
@@ -320,7 +320,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .equatable()
         .equatable_with::<String>();
     registry
-        .register::<Option<RefSymbolBuf>>("Option<RefSymbol>")
+        .register_scalar::<Option<RefSymbolBuf>>("Option<RefSymbol>")
         .formattable()
         .serializable();
     registry
@@ -328,7 +328,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .formattable()
         .serializable();
     registry
-        .register::<Option<RepoPathBuf>>("Option<RepoPath>")
+        .register_scalar::<Option<RepoPathBuf>>("Option<RepoPath>")
         .formattable()
         .serializable();
     registry
@@ -348,7 +348,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<TreeEntry>("TreeEntry");
     registry.register::<TreeValue>("TreeValue").formattable();
     registry
-        .register::<Option<TreeValue>>("Option<TreeValue>")
+        .register_scalar::<Option<TreeValue>>("Option<TreeValue>")
         .formattable();
     registry
         .register::<DiffStatsFormatted>("DiffStats")
@@ -361,7 +361,7 @@ fn register_types(registry: &mut TemplateTypeRegistry) {
         .formattable()
         .separated_with("\n");
     registry
-        .register::<Option<Trailer>>("Option<Trailer>")
+        .register_scalar::<Option<Trailer>>("Option<Trailer>")
         .formattable();
 }
 

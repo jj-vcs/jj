@@ -228,24 +228,24 @@ impl<'a> ValueProperty<'a> {
 pub fn new_core_type_registry() -> TemplateTypeRegistry {
     let mut registry = TemplateTypeRegistry::empty();
     registry
-        .register::<BString>("ByteString")
+        .register_scalar::<BString>("ByteString")
         .formattable()
         .serializable()
         .equatable();
     registry
-        .register::<Vec<BString>>("List<ByteString>")
+        .register_scalar::<Vec<BString>>("List<ByteString>")
         .serializable();
     registry
-        .register::<String>("String")
+        .register_scalar::<String>("String")
         .formattable()
         .serializable()
         .equatable()
         .equatable_with::<BString>();
     registry
-        .register::<Vec<String>>("List<String>")
+        .register_scalar::<Vec<String>>("List<String>")
         .serializable();
     registry
-        .register::<bool>("Boolean")
+        .register_scalar::<bool>("Boolean")
         .formattable()
         .serializable()
         .equatable();
@@ -256,7 +256,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .equatable()
         .comparable();
     registry
-        .register::<Option<i64>>("Option<Integer>")
+        .register_scalar::<Option<i64>>("Option<Integer>")
         .formattable()
         .serializable();
     registry
@@ -264,7 +264,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .formattable()
         .serializable();
     registry
-        .register::<Option<ConfigValueWrapper>>("Option<ConfigValue>")
+        .register_scalar::<Option<ConfigValueWrapper>>("Option<ConfigValue>")
         .formattable()
         .serializable();
     registry
@@ -272,7 +272,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .formattable()
         .serializable();
     registry
-        .register::<Option<PathBuf>>("Option<FsPath>")
+        .register_scalar::<Option<PathBuf>>("Option<FsPath>")
         .formattable()
         .serializable();
     registry
@@ -286,7 +286,7 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .equatable()
         .equatable_with::<String>();
     registry
-        .register::<Option<Email>>("Option<Email>")
+        .register_scalar::<Option<Email>>("Option<Email>")
         .formattable()
         .serializable();
     registry.register::<SizeHint>("SizeHint").serializable();
@@ -299,7 +299,9 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .register::<TimestampRange>("TimestampRange")
         .formattable()
         .serializable();
-    registry.register::<ValueTemplate>("Template").formattable();
+    registry
+        .register_scalar::<ValueTemplate>("Template")
+        .formattable();
     registry
 }
 
