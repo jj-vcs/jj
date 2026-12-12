@@ -160,14 +160,14 @@ pub(crate) async fn cmd_file_search(
             MaterializedTreeValue::Symlink { .. } => {}
             MaterializedTreeValue::FileConflict(materialized_file_value) => {
                 let ui_path = workspace_command.format_file_path(&path);
+                // TODO: we could probably iterate directly over the hunks in
+                // the `MergeResult` instead of building a `Merge<BString>`.
+                let contents = materialized_file_value
+                    .merge_contents(store.merge_options())
+                    .to_contents();
                 // TODO: Optionally also print the conflict side
-                let mut adds = materialized_file_value.contents.adds();
-                if !args.binary_as_text
-                    && materialized_file_value
-                        .contents
-                        .adds()
-                        .any(|c| file_util::is_binary(c))
-                {
+                let mut adds = contents.adds();
+                if !args.binary_as_text && contents.adds().any(|c| file_util::is_binary(c)) {
                     // At least one side looks binary; treat the whole file as
                     // binary rather than emitting bytes from the text side(s).
                     if !args.skip_binary

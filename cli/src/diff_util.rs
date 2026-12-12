@@ -891,7 +891,15 @@ fn show_color_words_diff_hunks<T: AsRef<[u8]>>(
             )?;
         }
         ConflictDiffMethod::Pair => {
-            let contents = contents.map(|side| files::merge(side, &materialize_options.merge));
+            let merge_results = contents.zip(conflict_labels).map(|(side, labels)| {
+                MaterializedMergeResult::new(side, labels.clone(), &materialize_options.merge)
+            });
+            let contents = merge_results
+                .as_ref()
+                .map(|merge_result| merge_result.to_contents());
+            let conflict_labels = merge_results
+                .as_ref()
+                .map(|merge_result| &merge_result.labels);
             show_color_words_conflict_hunks(
                 formatter,
                 language,
