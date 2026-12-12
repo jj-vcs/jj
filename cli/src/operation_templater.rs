@@ -133,10 +133,10 @@ impl OpaqueTemplateValue for OperationId {}
 pub fn register_types(registry: &mut TemplateTypeRegistry) {
     registry.register::<Operation>("Operation").serializable();
     registry
-        .register::<Option<Operation>>("Option<Operation>")
+        .register_scalar::<Option<Operation>>("Option<Operation>")
         .serializable();
     registry
-        .register::<Vec<Operation>>("List<Operation>")
+        .register_scalar::<Vec<Operation>>("List<Operation>")
         .serializable();
     registry
         .register::<OperationId>("OperationId")

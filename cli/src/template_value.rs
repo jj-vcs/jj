@@ -621,12 +621,33 @@ impl TemplateTypeRegistry {
         }
     }
 
-    /// Registers a new template value type.
+    /// Registers a new template value type with its `Option` type.
     #[track_caller]
-    pub fn register<T: TemplateValue>(
+    pub fn register<T>(
         &mut self,
         type_name: &'static str,
-    ) -> TemplateTypeRegistration<'_, T> {
+    ) -> TemplateTypeRegistration<'_, T, Option<T>>
+    where
+        T: TemplateValue,
+        Option<T>: TemplateValue,
+    {
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
+        let old_type_name = self.type_names.insert(T::value_type(), type_name);
+        assert_eq!(old_type_name, None, "type already registered: {type_name}");
+        TemplateTypeRegistration {
+            registry: self,
+            ty: PhantomData,
+        }
+    }
+
+    /// Registers a new template value type.
+    ///
+    /// For types supporting `Option<T>`, use `register()`.
+    #[track_caller]
+    pub(crate) fn register_scalar<T: TemplateValue>(
+        &mut self,
+        type_name: &'static str,
+    ) -> TemplateTypeRegistration<'_, T, T> {
         let old_type_name = self.type_names.insert(T::value_type(), type_name);
         assert_eq!(old_type_name, None, "type already registered: {type_name}");
         TemplateTypeRegistration {
@@ -699,12 +720,16 @@ impl TemplateTypeRegistry {
     }
 }
 
-pub struct TemplateTypeRegistration<'a, T> {
+pub struct TemplateTypeRegistration<'a, T, OptT> {
     registry: &'a mut TemplateTypeRegistry,
-    ty: PhantomData<fn(T)>,
+    ty: PhantomData<fn(T, OptT)>,
 }
 
-impl<T: TemplateValue> TemplateTypeRegistration<'_, T> {
+impl<T, OptT> TemplateTypeRegistration<'_, T, OptT>
+where
+    T: TemplateValue,
+    OptT: TemplateValue,
+{
     /// Registers this type as a newtype of `U`.
     ///
     /// A newtype value can be coerced to its underlying type when the expected
