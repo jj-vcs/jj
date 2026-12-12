@@ -231,19 +231,15 @@ pub fn new_core_type_registry() -> TemplateTypeRegistry {
         .register_scalar::<BString>("ByteString")
         .formattable()
         .serializable()
+        .list_serializable()
         .equatable();
-    registry
-        .register_scalar::<Vec<BString>>("List<ByteString>")
-        .serializable();
     registry
         .register_scalar::<String>("String")
         .formattable()
         .serializable()
+        .list_serializable()
         .equatable()
         .equatable_with::<BString>();
-    registry
-        .register_scalar::<Vec<String>>("List<String>")
-        .serializable();
     registry
         .register_scalar::<bool>("Boolean")
         .formattable()

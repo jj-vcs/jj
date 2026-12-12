@@ -277,30 +277,23 @@ impl OpaqueTemplateValue for AnnotationLine {}
 impl OpaqueTemplateValue for Trailer {}
 
 fn register_types(registry: &mut TemplateTypeRegistry) {
-    registry.register::<Commit>("Commit").serializable();
     registry
-        .register_scalar::<Vec<Commit>>("List<Commit>")
-        .serializable();
-    registry
-        .register_scalar::<Vec<Option<Commit>>>("List<Option<Commit>>")
-        .serializable();
+        .register::<Commit>("Commit")
+        .serializable()
+        .list_serializable();
     registry
         .register::<CommitEvolutionEntry>("CommitEvolutionEntry")
         .serializable();
     registry
         .register::<Rc<CommitRef>>("CommitRef")
         .formattable()
-        .serializable();
-    registry
-        .register_scalar::<Vec<Rc<CommitRef>>>("List<CommitRef>")
-        .serializable();
+        .serializable()
+        .list_serializable();
     registry
         .register::<WorkspaceRef>("WorkspaceRef")
         .formattable()
-        .serializable();
-    registry
-        .register_scalar::<Vec<WorkspaceRef>>("List<WorkspaceRef>")
-        .serializable();
+        .serializable()
+        .list_serializable();
     registry
         .register::<RefSymbolBuf>("RefSymbol")
         .newtype_of::<String>()

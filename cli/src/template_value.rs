@@ -648,10 +648,7 @@ impl TemplateTypeRegistry {
         &mut self,
         type_name: &'static str,
     ) -> TemplateTypeRegistration<'_, T, T> {
-        assert_matches!(
-            T::value_type(),
-            TemplateValueType::Scalar(_) | TemplateValueType::List(_)
-        );
+        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         let old_type_name = self.type_names.insert(T::value_type(), type_name);
         assert_eq!(old_type_name, None, "type already registered: {type_name}");
         TemplateTypeRegistration {
@@ -751,20 +748,17 @@ where
         T: Into<U>,
         U: TemplateValue,
     {
-        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_newtype_of::<T, U>();
         self
     }
 
     /// Registers this as a formattable type.
-    #[track_caller]
     pub fn formattable(self) -> Self
     where
         T: Template,
         OptT: Template,
     {
-        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_formattable::<T>();
         if self.has_option_type() {
             self.registry.insert_formattable::<OptT>();
@@ -799,13 +793,29 @@ where
         self
     }
 
+    /// Registers native serialization support for `List`.
+    ///
+    /// This is needed only for optimization; lists can still be serialized
+    /// through dynamic paths.
+    pub fn list_serializable(self) -> Self
+    where
+        T: serde::Serialize,
+        OptT: serde::Serialize,
+        Vec<T>: TemplateValue,
+        Vec<OptT>: TemplateValue,
+    {
+        self.registry.insert_serializable::<Vec<T>>();
+        if self.has_option_type() {
+            self.registry.insert_serializable::<Vec<OptT>>();
+        }
+        self
+    }
+
     /// Registers this as an equality-comparable type.
-    #[track_caller]
     pub fn equatable(self) -> Self
     where
         T: Eq,
     {
-        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_equatable_with::<T, T>();
         self
     }
@@ -820,7 +830,6 @@ where
         T: PartialEq<U>,
         U: PartialEq<T> + TemplateValue,
     {
-        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_equatable_with::<T, U>();
         self.registry.insert_equatable_with::<U, T>();
@@ -828,12 +837,10 @@ where
     }
 
     /// Registers this as an order-comparable type.
-    #[track_caller]
     pub fn comparable(self) -> Self
     where
         T: Ord,
     {
-        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_comparable_with::<T, T>();
         self
     }
@@ -849,7 +856,6 @@ where
         T: PartialOrd<U>,
         U: PartialOrd<T> + TemplateValue,
     {
-        assert_matches!(T::value_type(), TemplateValueType::Scalar(_));
         assert_matches!(U::value_type(), TemplateValueType::Scalar(_));
         self.registry.insert_comparable_with::<T, U>();
         self.registry.insert_comparable_with::<U, T>();
