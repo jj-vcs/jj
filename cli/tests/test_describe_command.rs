@@ -16,6 +16,7 @@ use std::path::PathBuf;
 
 use indoc::indoc;
 use testutils::TestResult;
+use testutils::git;
 
 use crate::common::CommandOutput;
 use crate::common::TestEnvironment;
@@ -1137,6 +1138,78 @@ fn test_add_trailer_committer() -> TestResult {
     JJ: Lines starting with "JJ:" (like this one) will be removed.
     -----
     "#);
+    Ok(())
+}
+
+#[test]
+fn test_add_trailer_to_description_without_newline() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let _edit_script = test_env.set_up_fake_editor();
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "repo"])
+        .success();
+    let work_dir = test_env.work_dir("repo");
+    let git_repo = git::open(work_dir.root());
+
+    let result = git::add_commit(
+        &git_repo,
+        "refs/heads/bad1",
+        "file",
+        b"",
+        "Message without newline",
+        &[],
+    );
+    let commit = git_repo.find_commit(result.commit_id)?;
+    assert!(!commit.message_raw()?.ends_with(b"\n"));
+    let result = git::add_commit(
+        &git_repo,
+        "refs/heads/bad2",
+        "file",
+        b"",
+        "Message\n\nTrailer: without newline",
+        &[],
+    );
+    let commit = git_repo.find_commit(result.commit_id)?;
+    assert!(!commit.message_raw()?.ends_with(b"\n"));
+
+    let trailer_config = "--config=templates.commit_trailers=''' 'New: trailer' '''";
+    work_dir
+        .run_jj(["describe", "-rbad1", trailer_config])
+        .success();
+    work_dir
+        .run_jj(["describe", "-rbad2", trailer_config])
+        .success();
+
+    let output = work_dir.run_jj(["show", "bad1|bad2"]);
+    insta::assert_snapshot!(output, @"
+    Commit ID: b5e5ea32e87f51be8d35e9ac7f1fb2b990b10cbb
+    Change ID: qruyxsmzxqqsoxlwpxyuqnztpnyyszuo
+    Bookmarks: bad2 bad2@git
+    Author   : Someone <someone@example.org> (1970-01-01 11:00:00)
+    Committer: Test User <test.user@example.com> (2001-02-03 08:05:09)
+
+        Message
+
+        Trailer: without newline
+        New: trailer
+
+    Added regular file file:
+        (empty)
+    Commit ID: a5e83de79f42ac3a8b46e049d33edf29805ec2eb
+    Change ID: vkutpyvmovusqlqnvvrkrnkvtxrryqyo
+    Bookmarks: bad1 bad1@git
+    Author   : Someone <someone@example.org> (1970-01-01 11:00:00)
+    Committer: Test User <test.user@example.com> (2001-02-03 08:05:08)
+
+        Message without newline
+
+        New: trailer
+
+    Added regular file file:
+        (empty)
+    [EOF]
+    ");
+
     Ok(())
 }
 
