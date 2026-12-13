@@ -2866,6 +2866,23 @@ where
             Ok(out_property.into_dyn_wrapped())
         }
     });
+    functions.insert("env", |language, diagnostics, build_ctx, function| {
+        let [name_node] = function.expect_exact_arguments()?;
+        let name_expression =
+            expect_stringify_expression(language, diagnostics, build_ctx, name_node)?;
+        let env_vars = language.env_vars().clone();
+        let out_property = name_expression
+            .and_then(move |name| Ok(env_vars.get(&name).cloned().unwrap_or_default()));
+        Ok(out_property.into_dyn_wrapped())
+    });
+    functions.insert("has_env", |language, diagnostics, build_ctx, function| {
+        let [name_node] = function.expect_exact_arguments()?;
+        let name_expression =
+            expect_stringify_expression(language, diagnostics, build_ctx, name_node)?;
+        let env_vars = language.env_vars().clone();
+        let out_property = name_expression.and_then(move |name| Ok(env_vars.contains_key(&name)));
+        Ok(out_property.into_dyn_wrapped())
+    });
 }
 
 fn build_pad_function<'a, L, W>(
@@ -6426,6 +6443,32 @@ mod tests {
         // dynamic lookup where name expression itself fails at runtime
         env.add_error::<String>("bad_string", "Bad");
         insta::assert_snapshot!(env.render_ok(r#"config(bad_string)"#), @"<Error: Bad>");
+    }
+
+    #[test]
+    fn test_env_function() {
+        let mut env = TestTemplateEnv::new();
+        env.with_env_var("JJ_TEMPLATE_ENV", "template-value");
+        env.with_env_var("JJ_EMPTY_ENV", "");
+
+        // Look up environment variables by string literal.
+        insta::assert_snapshot!(env.render_ok(r#"env("JJ_TEMPLATE_ENV")"#), @"template-value");
+        insta::assert_snapshot!(env.render_ok(r#"env("JJ_EMPTY_ENV")"#), @"");
+        insta::assert_snapshot!(env.render_ok(r#"env("JJ_MISSING_ENV")"#), @"");
+
+        // Check whether each environment variable is set, even if its value is empty.
+        insta::assert_snapshot!(env.render_ok(r#"has_env("JJ_TEMPLATE_ENV")"#), @"true");
+        insta::assert_snapshot!(env.render_ok(r#"has_env("JJ_EMPTY_ENV")"#), @"true");
+        insta::assert_snapshot!(env.render_ok(r#"has_env("JJ_MISSING_ENV")"#), @"false");
+
+        // Look up an environment variable by a dynamic name (exercises `Stringify` input).
+        env.add_dynamic_literal("env_name", "JJ_TEMPLATE_ENV".to_owned());
+        insta::assert_snapshot!(env.render_ok("env(env_name)"), @"template-value");
+
+        // Boolean conversion follows the String rules; `has_env()` distinguishes
+        // an unset variable from one with an empty value.
+        insta::assert_snapshot!(env.render_ok(r#"if(env("JJ_EMPTY_ENV"), "yes", "no")"#), @"no");
+        insta::assert_snapshot!(env.render_ok(r#"if(has_env("JJ_EMPTY_ENV"), "yes", "no")"#), @"yes");
     }
 
     #[test]
