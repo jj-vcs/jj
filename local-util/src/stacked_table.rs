@@ -115,6 +115,12 @@ impl ReadonlyTable {
         let index_size = num_local_entries * ReadonlyTableIndexEntry::size(key_size);
         let mut data = vec![];
         file.read_to_end(&mut data).map_err(to_load_err)?;
+        if data.len() < index_size {
+            return Err(to_load_err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unexpected data length",
+            )));
+        }
         Ok(Arc::new(Self {
             key_size,
             parent_file: maybe_parent_file,
@@ -631,6 +637,8 @@ impl TableStore {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use test_case::test_case;
 
     use super::*;
@@ -921,5 +929,25 @@ mod tests {
         let table = store.get_head()?;
         assert_eq!(table.get_value(b"abc"), Some(b"value".as_slice()));
         Ok(())
+    }
+
+    #[test]
+    fn stacked_table_load_truncated_index() {
+        let temp_dir = new_temp_dir();
+        let store = TableStore::init(temp_dir.path().to_path_buf(), 3);
+
+        let data = [
+            &b"\0\0\0\0"[..],   // no parent
+            &b"\x01\0\0\0"[..], // one entry
+            &b"abc"[..],        // index[0].key
+            &b"\0\0\0"[..],     // index[0].value_offset (truncated)
+        ]
+        .concat();
+        let result = ReadonlyTable::load_from(&mut &data[..], &store, "test".into(), 3);
+        assert_matches!(
+            result.err(),
+            Some(TableStoreError::LoadSegment { name, err })
+                if name == "test" && err.kind() == io::ErrorKind::InvalidData
+        );
     }
 }
