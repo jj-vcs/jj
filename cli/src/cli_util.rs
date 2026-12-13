@@ -15,6 +15,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::env;
 use std::ffi::OsString;
 use std::fmt;
@@ -1222,12 +1223,17 @@ impl WorkspaceCommandEnvironment {
             repo,
             self.path_converter(),
             self.workspace_name(),
+            self.env_vars(),
             self.revset_parse_context(),
             id_prefix_context,
             self.immutable_expression(),
             self.conflict_marker_style(),
             &self.command.data.commit_template_extensions,
         )
+    }
+
+    pub(crate) fn env_vars(&self) -> &HashMap<String, String> {
+        self.command.config_env().env_vars()
     }
 
     pub fn operation_template_extensions(&self) -> &[Arc<dyn OperationTemplateLanguageExtension>] {
@@ -2661,6 +2667,7 @@ to the current parents may contain changes from multiple commits.
             self.runner.workspace.repo_loader(),
             Some(self.repo().op_id()),
             self.env.cwd(),
+            self.env.env_vars(),
             self.env.operation_template_extensions(),
         )
     }

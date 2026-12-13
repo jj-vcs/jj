@@ -102,6 +102,8 @@ use crate::time_util;
 /// globally available functions in the template language depending on the
 /// context in which it is invoked.
 pub trait TemplateLanguage<'a> {
+    fn env_vars(&self) -> &HashMap<String, String>;
+
     fn settings(&self) -> &UserSettings;
 
     /// Returns the working directory for filesystem path template methods.
@@ -3366,6 +3368,7 @@ mod tests {
     use crate::formatter::ColorFormatter;
 
     struct TestTemplateLanguage {
+        env_vars: HashMap<String, String>,
         settings: UserSettings,
         current_dir: PathBuf,
         type_registry: Rc<TemplateTypeRegistry>,
@@ -3373,6 +3376,10 @@ mod tests {
     }
 
     impl TemplateLanguage<'static> for TestTemplateLanguage {
+        fn env_vars(&self) -> &HashMap<String, String> {
+            &self.env_vars
+        }
+
         fn settings(&self) -> &UserSettings {
             &self.settings
         }
@@ -3404,6 +3411,7 @@ mod tests {
 
     /// Helper to set up template evaluation environment.
     struct TestTemplateEnv {
+        env_vars: HashMap<String, String>,
         settings: UserSettings,
         current_dir: PathBuf,
         keywords: HashMap<&'static str, (TemplateValueType, TestKeywordValue)>,
@@ -3422,6 +3430,7 @@ mod tests {
 
         fn with_config_and_current_dir(config: StackedConfig, current_dir: PathBuf) -> Self {
             Self {
+                env_vars: HashMap::new(),
                 settings: testutils::user_settings_from_config(config),
                 current_dir,
                 keywords: HashMap::new(),
@@ -3482,11 +3491,16 @@ mod tests {
                 );
             }
             TestTemplateLanguage {
+                env_vars: self.env_vars.clone(),
                 settings: self.settings.clone(),
                 current_dir: self.current_dir.clone(),
                 type_registry: Rc::new(type_registry),
                 symbol_table,
             }
+        }
+
+        fn with_env_var(&mut self, name: &str, value: &str) {
+            self.env_vars.insert(name.to_owned(), value.to_owned());
         }
 
         fn add_alias(&mut self, decl: impl AsRef<str>, defn: impl Into<String>) {
