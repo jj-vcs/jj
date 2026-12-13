@@ -228,7 +228,7 @@ fn choose_commit<'a>(
     drop(formatter);
 
     let index = ui.prompt_choice_with(
-        "enter the index or change ID of the commit you want to target",
+        "Enter the index or change ID of the commit you want to target",
         None,
         |input| parse_index_or_change_id_choice(input, commits, |commit| commit.change_id()),
     )?;

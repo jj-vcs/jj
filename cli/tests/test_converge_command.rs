@@ -1187,7 +1187,7 @@ fn test_converge_with_inconsistent_parents() {
     2: c3de3020707a:
           Parent: zsuskuln 38bded60 b | b
     q: abort
-    Enter the index of one of the divergent commits whose parent(s) will be the parents of the solution: 
+    Enter the index of the commit whose parents you want to use: 
 
     Error: Aborting... nothing changed.
     [EOF]
@@ -1212,7 +1212,7 @@ fn test_converge_with_inconsistent_parents() {
     2: c3de3020707a:
           Parent: zsuskuln 38bded60 b | b
     q: abort
-    Enter the index of one of the divergent commits whose parent(s) will be the parents of the solution: 
+    Enter the index of the commit whose parents you want to use: 
 
     Successfully converged change: created commit 5a4258f7aa61.
     Working copy  (@) now at: vruxwmqv 5a4258f7 d1 d2 | d2

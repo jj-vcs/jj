@@ -454,8 +454,7 @@ impl<'a> Converge<'a> {
             "Could not determine automatically which parents to use",
             value_fn,
             display_fn,
-            indoc! {"
-            Enter the index of one of the divergent commits whose parent(s) will be the parents of the solution"},
+            "Enter the index of the commit whose parents you want to use",
         )
     }
 
