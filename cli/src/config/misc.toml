@@ -37,6 +37,7 @@ diff-instructions = true
 graph.style = "curved"
 pager = { command = ["less", "-FRXK"], env = { LESSCHARSET = "utf-8" } }
 paginate = "auto"
+prompt-tool = ":builtin"
 progress-indicator = true
 quiet = false
 log-word-wrap = false

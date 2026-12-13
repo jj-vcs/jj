@@ -453,6 +453,77 @@ fn test_next_choose_bookmarking_child() {
 }
 
 #[test]
+#[cfg(unix)]
+fn test_next_choose_child_with_prompt_tool() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config(
+        r#"
+        ui.prompt-tool = ["sh", "-c", '''
+            printf 'prompt=%s\ndefault=%s\n' "$1" "$2" >&2
+            xargs -0 printf 'choice=%s\n' >&2
+            printf '1\n'
+        ''', "prompt-tool", "$prompt", "$default"]
+        "#,
+    );
+
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.run_jj(["commit", "-m", "first"]).success();
+    work_dir.run_jj(["commit", "-m", "second"]).success();
+    work_dir.run_jj(["new", "@--"]).success();
+    work_dir.run_jj(["commit", "-m", "third"]).success();
+    work_dir.run_jj(["new", "@--"]).success();
+
+    let setup_opid = work_dir.current_operation_id();
+    let output = work_dir.run_jj_with(|cmd| {
+        force_interactive(cmd).args(["next", "--config", "ui.prompt-tool=['sh','-c','printf 2']"])
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    ambiguous next commit, choose one to target:
+    Error: unrecognized response
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(work_dir.current_operation_id(), setup_opid);
+
+    let output = work_dir.run_jj_with(|cmd| {
+        force_interactive(cmd).args(["next", "--config", "ui.prompt-tool='true'"])
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    ambiguous next commit, choose one to target:
+    Error: Aborting... nothing changed.
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(work_dir.current_operation_id(), setup_opid);
+
+    let output = work_dir.run_jj_with(|cmd| {
+        force_interactive(cmd).args([
+            "next",
+            "--color=always",
+            "--config",
+            "templates.commit_summary='description ++ commit_id.short(8)'",
+        ])
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    ambiguous next commit, choose one to target:
+    prompt=Enter the index or change ID of the commit you want to target
+    default=
+    choice=third
+    \x1b[38;5;4m6fc6af46\x1b[39m
+    choice=second
+    \x1b[38;5;4m9439bf06\x1b[39m
+    Working copy  (@) now at: \x1b[38;5;4m5a6791c8\x1b[39m
+    Parent commit (@-)      : second
+    \x1b[38;5;4m9439bf06\x1b[39m
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_next_choose_child_by_id() {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
