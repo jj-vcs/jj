@@ -456,7 +456,7 @@ pub fn parse_trailers_template<'a>(
 /// Add the trailers from the given `template` in the last paragraph of
 /// the description
 ///
-/// It just lets the description untouched if the trailers are already there.
+/// Existing trailers are not added again.
 pub fn add_trailers_with_template(
     template: &TemplateRenderer<'_, Commit>,
     commit: &Commit,
@@ -467,7 +467,7 @@ pub fn add_trailers_with_template(
         .into_string()
         .map_err(|_| user_error("Trailers should be valid utf-8"))?;
     let new_trailers = parse_trailers(&trailer_lines)?;
-    let mut description = commit.description().to_owned();
+    let mut description = text_util::complete_newline(commit.description());
     if trailers.is_empty() && !new_trailers.is_empty() {
         if description.is_empty() {
             // a first empty line where the user will edit the commit summary
@@ -487,7 +487,7 @@ pub fn add_trailers_with_template(
 /// Add the trailers from `templates.commit_trailers` in the last paragraph of
 /// the description
 ///
-/// It just lets the description untouched if the trailers are already there.
+/// Existing trailers are not added again.
 pub async fn add_trailers(
     ui: &Ui,
     tx: &WorkspaceCommandTransaction<'_>,
