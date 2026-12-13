@@ -45,19 +45,18 @@ Then copy-edit the new section in order to:
 
 ### Update Cargo versions
 
-Search and replace `$OLD_VERSION` for `$NEW_VERSION` in `Cargo.toml`, then run
-`cargo check` to update `Cargo.lock` (don't do that one manually). For example:
+Bump the version of the `jj-*` crates:
 
 ```shell
-# Escape the dots in the pattern so it doesn't match as a wildcard.
-sed -i 's/"0\.32\.0"/"0.33.0"/g' Cargo.toml
-# On macOS, pass an empty 'extension' to `-i`:
-sed -i '' 's/"0\.32\.0"/"0.33.0"/g' Cargo.toml
+uv run bump-version $NEW_VERSION
 ```
 
-The version changes in `Cargo.toml` should update `workspace.package.version`
-and all `workspace.dependencies.jj-*.version` values. Make sure to check that
-other packages aren't affected.
+This replaces `$OLD_VERSION` with `$NEW_VERSION` in `workspace.package.version`
+and in the `jj-*` entries of `workspace.dependencies` in `Cargo.toml`, leaving
+any other dependency with the same version number alone. It then runs
+`cargo check` to update `Cargo.lock`. It fails without changing anything if a
+`jj-*` entry isn't at `$OLD_VERSION`. If `cargo check` fails, fix the problem
+and run the same command again.
 
 ## Create a tag and a GitHub release
 

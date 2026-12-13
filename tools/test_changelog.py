@@ -1,6 +1,6 @@
 """Tests for the changelog tool in changelog.py.
 
-Run with `uv run python changelog/test_changelog.py`.
+Run with `uv run python tools/test_changelog.py`.
 """
 
 from __future__ import annotations
