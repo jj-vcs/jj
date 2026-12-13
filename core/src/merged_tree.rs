@@ -507,6 +507,16 @@ async fn read_trees(
     Ok(trees)
 }
 
+/// Gets the given trees if `values` are trees, otherwise an empty tree.
+async fn read_trees_or_empty(
+    store: Arc<Store>,
+    dir: RepoPathBuf,
+    value: MergedTreeValue,
+) -> BackendResult<Merge<Tree>> {
+    let trees = value.to_tree_merge(&store, &dir).await?;
+    Ok(trees.unwrap_or_else(|| Merge::resolved(Tree::empty(store, dir))))
+}
+
 /// Visits the entries in a tree, reading subtrees concurrently.
 struct TreeEntriesVisitor<'matcher> {
     store: Arc<Store>,
@@ -612,8 +622,8 @@ impl<'matcher> TreeDiffStreamImpl<'matcher> {
             }
             if !matcher.visit(&dir).is_nothing() {
                 let root_trees_fut = try_join(
-                    TreeDiffVisitor::trees(store.clone(), dir.clone(), merged_tree1),
-                    TreeDiffVisitor::trees(store.clone(), dir.clone(), merged_tree2),
+                    read_trees_or_empty(store.clone(), dir.clone(), merged_tree1),
+                    read_trees_or_empty(store.clone(), dir.clone(), merged_tree2),
                 );
                 queue.schedule(dir, root_trees_fut);
             }
@@ -638,18 +648,6 @@ impl Stream for TreeDiffStreamImpl<'_> {
 struct TreeDiffVisitor<'matcher> {
     store: Arc<Store>,
     matcher: &'matcher dyn Matcher,
-}
-
-impl TreeDiffVisitor<'_> {
-    /// Gets the given trees if `values` are trees, otherwise an empty tree.
-    async fn trees(
-        store: Arc<Store>,
-        dir: RepoPathBuf,
-        values: MergedTreeValue,
-    ) -> BackendResult<Merge<Tree>> {
-        let trees = values.to_tree_merge(&store, &dir).await?;
-        Ok(trees.unwrap_or_else(|| Merge::resolved(Tree::empty(store, dir))))
-    }
 }
 
 impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
@@ -694,9 +692,9 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
             // If the path was a tree on either side of the diff, read those trees.
             if tree_matches {
                 let before_tree_future =
-                    Self::trees(self.store.clone(), path.clone(), before.cloned());
+                    read_trees_or_empty(self.store.clone(), path.clone(), before.cloned());
                 let after_tree_future =
-                    Self::trees(self.store.clone(), path.clone(), after.cloned());
+                    read_trees_or_empty(self.store.clone(), path.clone(), after.cloned());
                 queue.schedule(path, try_join(before_tree_future, after_tree_future));
             }
         }
