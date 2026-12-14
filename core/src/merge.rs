@@ -51,7 +51,9 @@ impl<T> Diff<T> {
         Self { before, after }
     }
 
-    /// Apply a function to both values
+    /// Applies a function to both values.
+    ///
+    /// Consumes this [`Diff`] and returns the function outputs as a new [`Diff`].
     pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Diff<U> {
         Diff {
             before: f(self.before),
@@ -59,7 +61,7 @@ impl<T> Diff<T> {
         }
     }
 
-    /// Combine a `Diff<T>` and a `Diff<U>` into a `Diff<(T, U)>`.
+    /// Combines a `Diff<T>` and a `Diff<U>` into a `Diff<(T, U)>`.
     pub fn zip<U>(self, other: Diff<U>) -> Diff<(T, U)> {
         Diff {
             before: (self.before, other.before),
@@ -75,7 +77,7 @@ impl<T> Diff<T> {
         }
     }
 
-    /// Convert a `&Diff<T>` into a `Diff<&T>`.
+    /// Converts a `&Diff<T>` into a `Diff<&T>`.
     pub fn as_ref(&self) -> Diff<&T> {
         Diff {
             before: &self.before,
@@ -92,7 +94,7 @@ impl<T> Diff<T> {
         self.as_ref().map(Deref::deref)
     }
 
-    /// Convert a diff into an array `[before, after]`.
+    /// Converts a diff into an array `[before, after]`.
     pub fn into_array(self) -> [T; 2] {
         [self.before, self.after]
     }
