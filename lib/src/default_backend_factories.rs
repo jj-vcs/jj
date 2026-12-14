@@ -157,10 +157,9 @@ pub fn default_submodule_store_initializer() -> &'static SubmoduleStoreInitializ
 /// Returns default working copy factories.
 pub fn default_working_copy_factories() -> WorkingCopyFactories {
     let mut factories = WorkingCopyFactories::new();
-    factories.insert(
-        LocalWorkingCopy::NAME.to_owned(),
-        Box::new(LocalWorkingCopyFactory {}),
-    );
+    for name in [LocalWorkingCopy::NAME, LocalWorkingCopy::FILESET_NAME] {
+        factories.insert(name.to_owned(), Box::new(LocalWorkingCopyFactory {}));
+    }
     factories
 }
 

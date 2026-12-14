@@ -42,8 +42,42 @@ message FileStateEntry {
   FileState state = 2;
 }
 
+// Fileset expression as a list of nodes in postfix order. Like in Reverse
+// Polish notation, each operator applies to the expressions built by the nodes
+// before it. Unlike nested messages, this can be decoded however deeply the
+// expression is nested. Paths are relative to the workspace root.
+message FilesetExpression {
+  message Empty {}
+  message Glob {
+    // Directory the pattern is relative to.
+    string dir = 1;
+    string pattern = 2;
+    bool case_insensitive = 3;
+  }
+  message Node {
+    oneof value {
+      Empty none = 1;
+      Empty all = 2;
+      string file_path = 3;
+      string prefix_path = 4;
+      Glob file_glob = 5;
+      Glob prefix_glob = 6;
+      // Number of operands.
+      uint32 union_all = 7;
+      Empty intersection = 8;
+      Empty difference = 9;
+    }
+  }
+
+  repeated Node nodes = 1;
+}
+
 message SparsePatterns {
+  // Union of path prefixes. Only used if `expression` is unset, which is the
+  // case if the patterns can be represented this way. Older versions of jj
+  // only read this field.
   repeated string prefixes = 1;
+  FilesetExpression expression = 2;
 }
 
 message TreeState {

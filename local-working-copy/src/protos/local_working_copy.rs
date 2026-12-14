@@ -23,10 +23,69 @@ pub struct FileStateEntry {
     #[prost(message, optional, tag = "2")]
     pub state: ::core::option::Option<FileState>,
 }
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+/// Fileset expression as a list of nodes in postfix order. Like in Reverse
+/// Polish notation, each operator applies to the expressions built by the nodes
+/// before it. Unlike nested messages, this can be decoded however deeply the
+/// expression is nested. Paths are relative to the workspace root.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct FilesetExpression {
+    #[prost(message, repeated, tag = "1")]
+    pub nodes: ::prost::alloc::vec::Vec<fileset_expression::Node>,
+}
+/// Nested message and enum types in `FilesetExpression`.
+pub mod fileset_expression {
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Empty {}
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Glob {
+        /// Directory the pattern is relative to.
+        #[prost(string, tag = "1")]
+        pub dir: ::prost::alloc::string::String,
+        #[prost(string, tag = "2")]
+        pub pattern: ::prost::alloc::string::String,
+        #[prost(bool, tag = "3")]
+        pub case_insensitive: bool,
+    }
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Node {
+        #[prost(oneof = "node::Value", tags = "1, 2, 3, 4, 5, 6, 7, 8, 9")]
+        pub value: ::core::option::Option<node::Value>,
+    }
+    /// Nested message and enum types in `Node`.
+    pub mod node {
+        #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+        pub enum Value {
+            #[prost(message, tag = "1")]
+            None(super::Empty),
+            #[prost(message, tag = "2")]
+            All(super::Empty),
+            #[prost(string, tag = "3")]
+            FilePath(::prost::alloc::string::String),
+            #[prost(string, tag = "4")]
+            PrefixPath(::prost::alloc::string::String),
+            #[prost(message, tag = "5")]
+            FileGlob(super::Glob),
+            #[prost(message, tag = "6")]
+            PrefixGlob(super::Glob),
+            /// Number of operands.
+            #[prost(uint32, tag = "7")]
+            UnionAll(u32),
+            #[prost(message, tag = "8")]
+            Intersection(super::Empty),
+            #[prost(message, tag = "9")]
+            Difference(super::Empty),
+        }
+    }
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct SparsePatterns {
+    /// Union of path prefixes. Only used if `expression` is unset, which is the
+    /// case if the patterns can be represented this way. Older versions of jj
+    /// only read this field.
     #[prost(string, repeated, tag = "1")]
     pub prefixes: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "2")]
+    pub expression: ::core::option::Option<FilesetExpression>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct TreeState {

@@ -26,6 +26,7 @@ use async_trait::async_trait;
 use jj_config::settings::UserSettings;
 use jj_core::backend::BackendError;
 use jj_core::commit::Commit;
+use jj_core::fileset_backend::FilesetExpression;
 use jj_core::matchers::Matcher;
 use jj_core::merged_tree::MergedTree;
 use jj_core::op_store::OperationId;
@@ -57,10 +58,8 @@ pub trait WorkingCopy: Any + Send {
     fn tree(&self) -> Result<&MergedTree, WorkingCopyStateError>;
 
     /// Patterns that decide which paths from the current tree should be checked
-    /// out in the working copy. An empty list means that no paths should be
-    /// checked out in the working copy. A single `RepoPath::root()` entry means
-    /// that all files should be checked out.
-    fn sparse_patterns(&self) -> Result<&[RepoPathBuf], WorkingCopyStateError>;
+    /// out in the working copy. Paths are relative to the workspace root.
+    fn sparse_patterns(&self) -> Result<&FilesetExpression, WorkingCopyStateError>;
 
     /// Locks the working copy and returns an instance with methods for updating
     /// the working copy files and state.
@@ -126,7 +125,7 @@ pub trait LockedWorkingCopy: Any + Send {
     async fn recover(&mut self, commit: &Commit) -> Result<(), ResetError>;
 
     /// See `WorkingCopy::sparse_patterns()`
-    fn sparse_patterns(&self) -> Result<&[RepoPathBuf], WorkingCopyStateError>;
+    fn sparse_patterns(&self) -> Result<&FilesetExpression, WorkingCopyStateError>;
 
     /// Updates the patterns that decide which paths from the current tree
     /// should be checked out in the working copy.
@@ -136,7 +135,7 @@ pub trait LockedWorkingCopy: Any + Send {
     // to use sparse).
     async fn set_sparse_patterns(
         &mut self,
-        new_sparse_patterns: Vec<RepoPathBuf>,
+        new_sparse_patterns: FilesetExpression,
     ) -> Result<CheckoutStats, CheckoutError>;
 
     /// Finish the modifications to the working copy by writing the updated

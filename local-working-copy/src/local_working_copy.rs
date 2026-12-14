@@ -72,11 +72,14 @@ use jj_core::conflicts::MaterializedTreeValue;
 use jj_core::conflicts::choose_materialized_conflict_marker_len;
 use jj_core::conflicts::materialize_merge_result_to_bytes;
 use jj_core::conflicts::materialize_tree_value;
+use jj_core::fileset_backend::FilePattern;
+use jj_core::fileset_backend::FilesetExpression;
 use jj_core::matchers::DifferenceMatcher;
 use jj_core::matchers::EverythingMatcher;
 use jj_core::matchers::FilesMatcher;
 use jj_core::matchers::IntersectionMatcher;
 use jj_core::matchers::Matcher;
+use jj_core::matchers::PathGlobPattern;
 use jj_core::matchers::PrefixMatcher;
 use jj_core::matchers::UnionMatcher;
 use jj_core::merge::Merge;
@@ -671,18 +674,163 @@ fn is_file_state_entries_proto_unique_and_sorted(
 
 fn sparse_patterns_from_proto(
     proto: Option<&crate::protos::local_working_copy::SparsePatterns>,
-) -> Vec<RepoPathBuf> {
-    let mut sparse_patterns = vec![];
-    if let Some(proto_sparse_patterns) = proto {
-        for prefix in &proto_sparse_patterns.prefixes {
-            sparse_patterns.push(RepoPathBuf::from_internal_string(prefix).unwrap());
-        }
-    } else {
+) -> Result<FilesetExpression, Box<dyn Error + Send + Sync>> {
+    let Some(proto) = proto else {
         // For compatibility with old working copies.
         // TODO: Delete this is late 2022 or so.
-        sparse_patterns.push(RepoPathBuf::root());
+        return Ok(FilesetExpression::all());
+    };
+    if let Some(expression) = &proto.expression {
+        return fileset_expression_from_proto(expression);
     }
-    sparse_patterns
+    if let [prefix] = proto.prefixes.as_slice()
+        && prefix.is_empty()
+    {
+        return Ok(FilesetExpression::all());
+    }
+    let expressions: Vec<_> = proto
+        .prefixes
+        .iter()
+        .map(|prefix| RepoPathBuf::from_internal_string(prefix).map(FilesetExpression::prefix_path))
+        .try_collect()?;
+    Ok(FilesetExpression::union_all(expressions))
+}
+
+fn sparse_patterns_to_proto(
+    expression: &FilesetExpression,
+) -> crate::protos::local_working_copy::SparsePatterns {
+    // Use the format older versions of jj can read if possible
+    if let Some(prefixes) = expression.to_prefix_paths() {
+        let prefixes = prefixes
+            .iter()
+            .map(|path| path.as_internal_file_string().to_owned())
+            .collect();
+        crate::protos::local_working_copy::SparsePatterns {
+            prefixes,
+            expression: None,
+        }
+    } else {
+        crate::protos::local_working_copy::SparsePatterns {
+            prefixes: vec![],
+            expression: Some(fileset_expression_to_proto(expression)),
+        }
+    }
+}
+
+fn fileset_expression_from_proto(
+    proto: &crate::protos::local_working_copy::FilesetExpression,
+) -> Result<FilesetExpression, Box<dyn Error + Send + Sync>> {
+    use crate::protos::local_working_copy::fileset_expression::Glob;
+    use crate::protos::local_working_copy::fileset_expression::node::Value;
+    let glob_from_proto = |glob: &Glob| -> Result<_, Box<dyn Error + Send + Sync>> {
+        let dir = RepoPathBuf::from_internal_string(&glob.dir)?;
+        let pattern = if glob.case_insensitive {
+            PathGlobPattern::parse_i(&glob.pattern)?
+        } else {
+            PathGlobPattern::parse(&glob.pattern)?
+        };
+        Ok((dir, Box::new(pattern)))
+    };
+    let pop_operands = |stack: &mut Vec<FilesetExpression>| match (stack.pop(), stack.pop()) {
+        (Some(rhs), Some(lhs)) => Ok((lhs, rhs)),
+        _ => Err("Missing operand in fileset expression"),
+    };
+    let mut stack = vec![];
+    for node in &proto.nodes {
+        let expression = match node.value.as_ref().ok_or("Empty fileset expression node")? {
+            Value::None(_) => FilesetExpression::none(),
+            Value::All(_) => FilesetExpression::all(),
+            Value::FilePath(path) => {
+                FilesetExpression::file_path(RepoPathBuf::from_internal_string(path)?)
+            }
+            Value::PrefixPath(path) => {
+                FilesetExpression::prefix_path(RepoPathBuf::from_internal_string(path)?)
+            }
+            Value::FileGlob(glob) => {
+                let (dir, pattern) = glob_from_proto(glob)?;
+                FilesetExpression::pattern(FilePattern::FileGlob { dir, pattern })
+            }
+            Value::PrefixGlob(glob) => {
+                let (dir, pattern) = glob_from_proto(glob)?;
+                FilesetExpression::pattern(FilePattern::PrefixGlob { dir, pattern })
+            }
+            Value::UnionAll(count) => {
+                let start = stack
+                    .len()
+                    .checked_sub(usize::try_from(*count)?)
+                    .ok_or("Missing operand in fileset expression")?;
+                FilesetExpression::UnionAll(stack.split_off(start))
+            }
+            Value::Intersection(_) => {
+                let (lhs, rhs) = pop_operands(&mut stack)?;
+                lhs.intersection(rhs)
+            }
+            Value::Difference(_) => {
+                let (lhs, rhs) = pop_operands(&mut stack)?;
+                lhs.difference(rhs)
+            }
+        };
+        stack.push(expression);
+    }
+    match <[_; 1]>::try_from(stack) {
+        Ok([expression]) => Ok(expression),
+        Err(_) => Err("Fileset expression should consist of exactly one expression".into()),
+    }
+}
+
+fn fileset_expression_to_proto(
+    expression: &FilesetExpression,
+) -> crate::protos::local_working_copy::FilesetExpression {
+    use crate::protos::local_working_copy::fileset_expression::Empty;
+    use crate::protos::local_working_copy::fileset_expression::Glob;
+    use crate::protos::local_working_copy::fileset_expression::Node;
+    use crate::protos::local_working_copy::fileset_expression::node::Value;
+    fn glob_to_proto(dir: &RepoPath, pattern: &PathGlobPattern) -> Glob {
+        Glob {
+            dir: dir.as_internal_file_string().to_owned(),
+            pattern: pattern.as_str().to_owned(),
+            case_insensitive: pattern.is_case_insensitive(),
+        }
+    }
+    // Pushes the nodes of the operands before the node of the operator
+    fn push_nodes(nodes: &mut Vec<Node>, expression: &FilesetExpression) {
+        let value = match expression {
+            FilesetExpression::None => Value::None(Empty {}),
+            FilesetExpression::All => Value::All(Empty {}),
+            FilesetExpression::Pattern(FilePattern::FilePath(path)) => {
+                Value::FilePath(path.as_internal_file_string().to_owned())
+            }
+            FilesetExpression::Pattern(FilePattern::PrefixPath(path)) => {
+                Value::PrefixPath(path.as_internal_file_string().to_owned())
+            }
+            FilesetExpression::Pattern(FilePattern::FileGlob { dir, pattern }) => {
+                Value::FileGlob(glob_to_proto(dir, pattern))
+            }
+            FilesetExpression::Pattern(FilePattern::PrefixGlob { dir, pattern }) => {
+                Value::PrefixGlob(glob_to_proto(dir, pattern))
+            }
+            FilesetExpression::UnionAll(expressions) => {
+                for expression in expressions {
+                    push_nodes(nodes, expression);
+                }
+                Value::UnionAll(expressions.len().try_into().unwrap())
+            }
+            FilesetExpression::Intersection(lhs, rhs) => {
+                push_nodes(nodes, lhs);
+                push_nodes(nodes, rhs);
+                Value::Intersection(Empty {})
+            }
+            FilesetExpression::Difference(lhs, rhs) => {
+                push_nodes(nodes, lhs);
+                push_nodes(nodes, rhs);
+                Value::Difference(Empty {})
+            }
+        };
+        nodes.push(Node { value: Some(value) });
+    }
+    let mut nodes = vec![];
+    push_nodes(&mut nodes, expression);
+    crate::protos::local_working_copy::FilesetExpression { nodes }
 }
 
 /// Creates intermediate directories from the `working_copy_path` to the
@@ -1017,8 +1165,7 @@ pub struct TreeState {
     state_path: PathBuf,
     tree: MergedTree,
     file_states: FileStatesMap,
-    // Currently only path prefixes
-    sparse_patterns: Vec<RepoPathBuf>,
+    sparse_patterns: FilesetExpression,
     own_mtime: MillisSinceEpoch,
     symlink_support: bool,
 
@@ -1051,6 +1198,14 @@ pub enum TreeStateError {
         path: PathBuf,
         /// Underlying decoding error.
         source: prost::DecodeError,
+    },
+    /// The `tree_state` file contains invalid sparse patterns.
+    #[error("Invalid sparse patterns in tree state {path}")]
+    InvalidSparsePatterns {
+        /// Path to the `tree_state` file.
+        path: PathBuf,
+        /// Underlying error.
+        source: Box<dyn Error + Send + Sync>,
     },
     /// Failed to write the tree state to a temporary file.
     #[error("Writing tree state to temporary file {path}")]
@@ -1090,13 +1245,13 @@ impl TreeState {
         self.file_states.all()
     }
 
-    /// Returns the sparse patterns (path prefixes) of the working copy.
-    pub fn sparse_patterns(&self) -> &Vec<RepoPathBuf> {
+    /// Returns the sparse patterns of the working copy.
+    pub fn sparse_patterns(&self) -> &FilesetExpression {
         &self.sparse_patterns
     }
 
     fn sparse_matcher(&self) -> Box<dyn Matcher> {
-        Box::new(PrefixMatcher::new(&self.sparse_patterns))
+        self.sparse_patterns.to_matcher()
     }
 
     /// Creates an empty tree state and saves it in `state_path`.
@@ -1142,7 +1297,7 @@ impl TreeState {
             state_path,
             tree: store.empty_merged_tree(),
             file_states: FileStatesMap::new(),
-            sparse_patterns: vec![RepoPathBuf::root()],
+            sparse_patterns: FilesetExpression::all(),
             own_mtime: MillisSinceEpoch(0),
             symlink_support: check_symlink_support().unwrap_or(false),
             watchman_clock: None,
@@ -1224,7 +1379,13 @@ impl TreeState {
         }
         self.file_states =
             FileStatesMap::from_proto(proto.file_states, proto.is_file_states_sorted);
-        self.sparse_patterns = sparse_patterns_from_proto(proto.sparse_patterns.as_ref());
+        self.sparse_patterns =
+            sparse_patterns_from_proto(proto.sparse_patterns.as_ref()).map_err(|source| {
+                TreeStateError::InvalidSparsePatterns {
+                    path: tree_state_path.to_owned(),
+                    source,
+                }
+            })?;
         self.watchman_clock = proto.watchman_clock;
         Ok(())
     }
@@ -1243,13 +1404,7 @@ impl TreeState {
         proto.file_states = self.file_states.data.clone();
         // `FileStatesMap` is guaranteed to be sorted.
         proto.is_file_states_sorted = true;
-        let mut sparse_patterns = crate::protos::local_working_copy::SparsePatterns::default();
-        for path in &self.sparse_patterns {
-            sparse_patterns
-                .prefixes
-                .push(path.as_internal_file_string().to_owned());
-        }
-        proto.sparse_patterns = Some(sparse_patterns);
+        proto.sparse_patterns = Some(sparse_patterns_to_proto(&self.sparse_patterns));
         proto.watchman_clock = self.watchman_clock.clone();
 
         let wrap_write_err = |source| TreeStateError::WriteTreeState {
@@ -2361,11 +2516,11 @@ impl TreeState {
     /// Changes the sparse patterns and updates the files on disk accordingly.
     pub async fn set_sparse_patterns(
         &mut self,
-        sparse_patterns: Vec<RepoPathBuf>,
+        sparse_patterns: FilesetExpression,
     ) -> Result<CheckoutStats, CheckoutError> {
         let tree = self.tree.clone();
-        let old_matcher = PrefixMatcher::new(&self.sparse_patterns);
-        let new_matcher = PrefixMatcher::new(&sparse_patterns);
+        let old_matcher = self.sparse_patterns.to_matcher();
+        let new_matcher = sparse_patterns.to_matcher();
         let added_matcher = DifferenceMatcher::new(&new_matcher, &old_matcher);
         let removed_matcher = DifferenceMatcher::new(&old_matcher, &new_matcher);
         let empty_tree = self.store.empty_merged_tree();
@@ -2820,7 +2975,7 @@ impl WorkingCopy for LocalWorkingCopy {
         Ok(self.tree_state()?.current_tree())
     }
 
-    fn sparse_patterns(&self) -> Result<&[RepoPathBuf], WorkingCopyStateError> {
+    fn sparse_patterns(&self) -> Result<&FilesetExpression, WorkingCopyStateError> {
         Ok(self.tree_state()?.sparse_patterns())
     }
 
@@ -2850,6 +3005,7 @@ impl WorkingCopy for LocalWorkingCopy {
             old_operation_id,
             old_tree,
             tree_state_dirty: false,
+            sparse_patterns_changed: false,
             new_workspace_name: None,
             _lock: lock,
         }))
@@ -2859,6 +3015,12 @@ impl WorkingCopy for LocalWorkingCopy {
 impl LocalWorkingCopy {
     /// Name of this working copy implementation.
     pub const NAME: &str = "local";
+
+    /// Name of this working copy implementation when its sparse patterns
+    /// aren't path prefixes. Older versions of jj can only read path prefixes.
+    /// They don't know this name, so they refuse to load the working copy
+    /// instead of misreading it.
+    pub const FILESET_NAME: &str = "local-fileset";
 
     /// Initializes a new working copy at `working_copy_path`. The working
     /// copy's state will be stored in the `state_path` directory. The working
@@ -2927,6 +3089,33 @@ impl LocalWorkingCopy {
     /// Returns the directory where the working copy state is stored.
     pub fn state_path(&self) -> &Path {
         &self.state_path
+    }
+
+    /// Changes the working-copy type recorded in the state directory. Does
+    /// nothing if no type is recorded, or if it's the type of a working copy
+    /// that wraps this one.
+    fn update_type(&self, new_type: &str) -> Result<(), WorkingCopyStateError> {
+        let type_path = self.state_path.join("type");
+        let update = || -> io::Result<()> {
+            let old_type = match fs::read_to_string(&type_path) {
+                Ok(old_type) => old_type,
+                Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(err) => return Err(err),
+            };
+            if old_type == new_type
+                || ![Self::NAME, Self::FILESET_NAME].contains(&old_type.as_str())
+            {
+                return Ok(());
+            }
+            let mut temp_file = new_temp_file_with_default_permissions(&self.state_path)?;
+            temp_file.write_all(new_type.as_bytes())?;
+            persist_temp_file(temp_file, &type_path)?;
+            Ok(())
+        };
+        update().map_err(|err| WorkingCopyStateError {
+            message: "Failed to update working copy type".to_owned(),
+            err: err.into(),
+        })
     }
 
     #[instrument(skip_all)]
@@ -3032,6 +3221,7 @@ pub struct LockedLocalWorkingCopy {
     old_operation_id: OperationId,
     old_tree: MergedTree,
     tree_state_dirty: bool,
+    sparse_patterns_changed: bool,
     new_workspace_name: Option<WorkspaceNameBuf>,
     _lock: FileLock,
 }
@@ -3106,13 +3296,13 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
         Ok(())
     }
 
-    fn sparse_patterns(&self) -> Result<&[RepoPathBuf], WorkingCopyStateError> {
+    fn sparse_patterns(&self) -> Result<&FilesetExpression, WorkingCopyStateError> {
         self.wc.sparse_patterns()
     }
 
     async fn set_sparse_patterns(
         &mut self,
-        new_sparse_patterns: Vec<RepoPathBuf>,
+        new_sparse_patterns: FilesetExpression,
     ) -> Result<CheckoutStats, CheckoutError> {
         // TODO: Write a "pending_checkout" file with new sparse patterns so we can
         // continue an interrupted update if we find such a file.
@@ -3122,6 +3312,7 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
             .set_sparse_patterns(new_sparse_patterns)
             .await?;
         self.tree_state_dirty = true;
+        self.sparse_patterns_changed = true;
         Ok(stats)
     }
 
@@ -3134,6 +3325,18 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
             self.tree_state_dirty
                 || self.old_tree.tree_ids_and_labels() == self.wc.tree()?.tree_ids_and_labels()
         );
+        // The type changes before saving sparse patterns that older versions of
+        // jj can't read, and after saving patterns they can read again.
+        let new_type = if !self.sparse_patterns_changed {
+            None
+        } else if self.wc.sparse_patterns()?.to_prefix_paths().is_some() {
+            Some(LocalWorkingCopy::NAME)
+        } else {
+            Some(LocalWorkingCopy::FILESET_NAME)
+        };
+        if new_type == Some(LocalWorkingCopy::FILESET_NAME) {
+            self.wc.update_type(LocalWorkingCopy::FILESET_NAME)?;
+        }
         if self.tree_state_dirty {
             self.wc
                 .tree_state_mut()?
@@ -3142,6 +3345,9 @@ impl LockedWorkingCopy for LockedLocalWorkingCopy {
                     message: "Failed to write working copy state".to_string(),
                     err: Box::new(err),
                 })?;
+        }
+        if new_type == Some(LocalWorkingCopy::NAME) {
+            self.wc.update_type(LocalWorkingCopy::NAME)?;
         }
         if self.old_operation_id != operation_id || self.new_workspace_name.is_some() {
             self.wc.checkout_state.operation_id = operation_id;
@@ -3172,6 +3378,10 @@ mod tests {
     use maplit::hashset;
 
     use super::*;
+    use crate::protos::local_working_copy::SparsePatterns;
+    use crate::protos::local_working_copy::fileset_expression::Empty;
+    use crate::protos::local_working_copy::fileset_expression::Node;
+    use crate::protos::local_working_copy::fileset_expression::node::Value;
 
     fn repo_path(value: &str) -> &RepoPath {
         RepoPath::from_internal_string(value).unwrap()
@@ -3383,5 +3593,141 @@ mod tests {
             // i64::MIN could be returned, but we don't care such old timestamp
             assert_eq!(system_time_to_millis(time), None);
         }
+    }
+
+    fn prefix_paths(paths: &[&str]) -> FilesetExpression {
+        FilesetExpression::union_all(
+            paths
+                .iter()
+                .map(|&path| FilesetExpression::prefix_path(repo_path(path).to_owned()))
+                .collect(),
+        )
+    }
+
+    fn file_path(path: &str) -> FilesetExpression {
+        FilesetExpression::file_path(repo_path(path).to_owned())
+    }
+
+    fn glob(dir: &str, pattern: PathGlobPattern) -> FilesetExpression {
+        FilesetExpression::pattern(FilePattern::FileGlob {
+            dir: repo_path(dir).to_owned(),
+            pattern: Box::new(pattern),
+        })
+    }
+
+    /// Writes `expression` as in the `tree_state` file and reads it back.
+    fn round_trip(expression: &FilesetExpression) -> FilesetExpression {
+        let buf = sparse_patterns_to_proto(expression).encode_to_vec();
+        let proto = SparsePatterns::decode(&*buf).unwrap();
+        sparse_patterns_from_proto(Some(&proto)).unwrap()
+    }
+
+    #[test]
+    fn test_sparse_patterns_from_legacy_proto() {
+        let from_prefixes = |prefixes: &[&str]| {
+            let proto = SparsePatterns {
+                prefixes: prefixes.iter().map(|&prefix| prefix.to_owned()).collect(),
+                expression: None,
+            };
+            sparse_patterns_from_proto(Some(&proto)).ok()
+        };
+        assert_eq!(
+            sparse_patterns_from_proto(None).ok(),
+            Some(FilesetExpression::all())
+        );
+        assert_eq!(from_prefixes(&[""]), Some(FilesetExpression::all()));
+        assert_eq!(from_prefixes(&[]), Some(FilesetExpression::none()));
+        assert_eq!(from_prefixes(&["a"]), Some(prefix_paths(&["a"])));
+        assert_eq!(
+            from_prefixes(&["a", "b/c"]),
+            Some(prefix_paths(&["a", "b/c"]))
+        );
+        assert_eq!(from_prefixes(&["a/"]), None);
+    }
+
+    #[test]
+    fn test_sparse_patterns_to_proto() {
+        // Prefixes are written in the format older versions of jj can read
+        let to_prefixes = |expression: &FilesetExpression| {
+            let proto = sparse_patterns_to_proto(expression);
+            assert_eq!(proto.expression, None);
+            proto.prefixes
+        };
+        assert_eq!(to_prefixes(&FilesetExpression::all()), [""]);
+        assert_eq!(to_prefixes(&FilesetExpression::none()), [""; 0]);
+        assert_eq!(to_prefixes(&prefix_paths(&["a", "b/c"])), ["a", "b/c"]);
+
+        let proto = sparse_patterns_to_proto(&file_path("a"));
+        assert_eq!(proto.prefixes, [""; 0]);
+        assert!(proto.expression.is_some());
+    }
+
+    #[test]
+    fn test_sparse_patterns_round_trip() {
+        let expressions = [
+            FilesetExpression::all(),
+            FilesetExpression::none(),
+            prefix_paths(&["a"]),
+            prefix_paths(&["a", "b"]),
+            file_path("a"),
+            FilesetExpression::union_all(vec![prefix_paths(&["a"]), file_path("b")]),
+            prefix_paths(&["a"]).difference(file_path("a/b")),
+            prefix_paths(&["a"]).intersection(glob("a", PathGlobPattern::parse("*.rs").unwrap())),
+            FilesetExpression::union_all(vec![
+                glob("", PathGlobPattern::parse_i("*.md").unwrap()),
+                FilesetExpression::pattern(FilePattern::PrefixGlob {
+                    dir: repo_path("b").to_owned(),
+                    pattern: Box::new(PathGlobPattern::parse("{c,d}").unwrap()),
+                }),
+                FilesetExpression::all().difference(prefix_paths(&["c", "d"])),
+            ]),
+        ];
+        for expression in expressions {
+            assert_eq!(round_trip(&expression), expression);
+        }
+    }
+
+    #[test]
+    fn test_sparse_patterns_round_trip_deeply_nested() {
+        // Nested messages would exceed the recursion limit of the decoder
+        let expression = (0..1000).fold(FilesetExpression::all(), |expression, i| {
+            expression.difference(file_path(&format!("file{i}")))
+        });
+        assert_eq!(round_trip(&expression), expression);
+    }
+
+    #[test]
+    fn test_fileset_expression_from_invalid_proto() {
+        let from_values = |values: Vec<Value>| {
+            let nodes = values
+                .into_iter()
+                .map(|value| Node { value: Some(value) })
+                .collect();
+            let proto = crate::protos::local_working_copy::FilesetExpression { nodes };
+            fileset_expression_from_proto(&proto).map_err(|err| err.to_string())
+        };
+        let all = || Value::All(Empty {});
+        assert_eq!(
+            from_values(vec![]),
+            Err("Fileset expression should consist of exactly one expression".to_owned())
+        );
+        assert_eq!(
+            from_values(vec![all(), all()]),
+            Err("Fileset expression should consist of exactly one expression".to_owned())
+        );
+        assert_eq!(
+            from_values(vec![all(), Value::Difference(Empty {})]),
+            Err("Missing operand in fileset expression".to_owned())
+        );
+        assert_eq!(
+            from_values(vec![all(), Value::UnionAll(2)]),
+            Err("Missing operand in fileset expression".to_owned())
+        );
+        assert!(from_values(vec![Value::FilePath("/a".to_owned())]).is_err());
+
+        let proto = crate::protos::local_working_copy::FilesetExpression {
+            nodes: vec![Node { value: None }],
+        };
+        assert!(fileset_expression_from_proto(&proto).is_err());
     }
 }

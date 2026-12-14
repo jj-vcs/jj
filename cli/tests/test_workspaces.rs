@@ -229,21 +229,19 @@ fn test_workspaces_sparse_patterns() {
     let ws5_dir = test_env.work_dir("ws5");
     let ws6_dir = test_env.work_dir("ws6");
 
-    ws1_dir
-        .run_jj(["sparse", "set", "--clear", "--add=foo"])
-        .success();
+    ws1_dir.run_jj(["sparse", "set", "foo"]).success();
     ws1_dir.run_jj(["workspace", "add", "../ws2"]).success();
     let output = ws2_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    foo
+    + foo
     [EOF]
     ");
-    ws2_dir.run_jj(["sparse", "set", "--add=bar"]).success();
+    ws2_dir.run_jj(["sparse", "set", "--include=bar"]).success();
     ws2_dir.run_jj(["workspace", "add", "../ws3"]).success();
     let output = ws3_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    bar
-    foo
+    + foo
+    + bar
     [EOF]
     ");
     // --sparse-patterns behavior
@@ -252,8 +250,8 @@ fn test_workspaces_sparse_patterns() {
         .success();
     let output = ws4_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    bar
-    foo
+    + foo
+    + bar
     [EOF]
     ");
     ws3_dir
@@ -261,7 +259,7 @@ fn test_workspaces_sparse_patterns() {
         .success();
     let output = ws5_dir.run_jj(["sparse", "list"]);
     insta::assert_snapshot!(output, @"
-    .
+    + all()
     [EOF]
     ");
     ws3_dir
@@ -1198,14 +1196,7 @@ fn test_workspaces_current_op_discarded_by_other(automatic: bool) {
         .success();
     // Make unsnapshotted writes in the secondary working copy
     secondary_dir
-        .run_jj([
-            "sparse",
-            "set",
-            "--clear",
-            "--add=modified",
-            "--add=deleted",
-            "--add=added",
-        ])
+        .run_jj(["sparse", "set", "modified", "deleted", "added"])
         .success();
     secondary_dir.write_file("modified", "secondary\n");
     secondary_dir.remove_file("deleted");
@@ -1305,9 +1296,9 @@ fn test_workspaces_current_op_discarded_by_other(automatic: bool) {
     let output = secondary_dir.run_jj(["sparse", "list"]);
     insta::allow_duplicates! {
         insta::assert_snapshot!(output, @"
-        added
-        deleted
-        modified
+        + modified
+        + deleted
+        + added
         [EOF]
         ");
     }

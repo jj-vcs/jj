@@ -127,9 +127,7 @@ fn test_track_untrack_sparse() {
     file2
     [EOF]
     ");
-    work_dir
-        .run_jj(["sparse", "set", "--clear", "--add", "file1"])
-        .success();
+    work_dir.run_jj(["sparse", "set", "file1"]).success();
     let output = work_dir.run_jj(["file", "untrack", "file2"]);
     insta::assert_snapshot!(output, @"");
     let output = work_dir.run_jj(["file", "list"]);
