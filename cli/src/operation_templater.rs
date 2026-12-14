@@ -27,7 +27,6 @@ use jj_lib::op_store::OperationId;
 use jj_lib::operation::Operation;
 use jj_lib::repo::RepoLoader;
 use jj_lib::settings::UserSettings;
-use jj_lib::template_parser::TemplateParseError;
 use pollster::FutureExt as _;
 
 use crate::template_builder;
@@ -194,26 +193,6 @@ where
     methods.insert(
         "attributes",
         |_language, _diagnostics, _build_ctx, self_property, function| {
-            function.expect_no_arguments()?;
-            let out_property = self_property.map(|op| {
-                // TODO: introduce map type
-                op.metadata()
-                    .attributes
-                    .iter()
-                    .map(|(key, value)| format!("{key}: {value}"))
-                    .join("\n")
-            });
-            Ok(out_property.into_dyn_wrapped())
-        },
-    );
-    // TODO: Remove in jj 0.47+
-    methods.insert(
-        "tags",
-        |_language, diagnostics, _build_ctx, self_property, function| {
-            diagnostics.add_warning(TemplateParseError::expression(
-                "operation.tags() is deprecated; use .attributes() instead",
-                function.name_span,
-            ));
             function.expect_no_arguments()?;
             let out_property = self_property.map(|op| {
                 // TODO: introduce map type
