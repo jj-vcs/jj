@@ -82,7 +82,7 @@ insta = { version = "1.47.2", features = ["filters"] }
 interim = { version = "0.2.3", features = ["jiff_1"] }
 itertools = "0.15.0"
 jiff = { version = "1.0.3", features = ["serde"] }
-jsonschema = { version = "0.63.2", default-features = false }
+jsonschema = { version = "0.64.1", default-features = false }
 libc = { version = "0.2.186" }
 maplit = "1.0.2"
 memchr = "2.8.2"
@@ -149,7 +149,7 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 unicode-width = "0.2.2"
 watchman_client = "0.9.0"
 whoami = "2.1.2"
-windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.101.0", features = ["Win32_System_Console"] }
 winreg = "0.56"
 
 # put all inter-workspace libraries, i.e. those that use 'path = ...' here in
