@@ -124,7 +124,10 @@ pub async fn cmd_workspace_add(
     let workspace_name = if let Some(name) = &args.name {
         name.to_owned()
     } else {
-        let file_name = destination_path.file_name().unwrap();
+        let file_name = destination_path.file_name().ok_or_else(|| {
+            user_error("Cannot determine workspace name from destination path")
+                .hinted("Use `--name` to specify a workspace name.")
+        })?;
         file_name
             .to_str()
             .ok_or_else(|| user_error("Destination path is not valid UTF-8"))?
