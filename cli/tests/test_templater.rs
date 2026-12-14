@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use indoc::indoc;
+
 use crate::common::CommandOutput;
 use crate::common::TestEnvironment;
 use crate::common::TestWorkDir;
@@ -157,19 +159,45 @@ fn test_templater_parse_warning() {
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
     let work_dir = test_env.work_dir("repo");
 
-    let output = work_dir.run_jj(["op", "log", "-T", "tags"]);
+    let template = indoc! {r#"
+        separate(' ',
+          commit_id.shortest(),
+          change_id.shortest(),
+        )
+    "#};
+    let output = work_dir.run_jj([
+        "log",
+        "-r@",
+        "-T",
+        template,
+        "--config=revsets.short-prefixes=missing",
+        // Avoid warnings from built-in templates parsed on startup.
+        "--config=template-aliases.'format_short_id(id)'='id.short(8)'",
+    ]);
     insta::assert_snapshot!(output, @"
-    @
-    ○
+    @  e q
+    │
+    ~
     [EOF]
     ------- stderr -------
     Warning: In template expression
-     --> 1:1
+     --> 2:13
       |
-    1 | tags
-      | ^--^
+    2 |   commit_id.shortest(),
+      |             ^------^
       |
-      = operation.tags() is deprecated; use .attributes() instead
+      = Failed to load short-prefixes index
+    Failed to resolve short-prefixes disambiguation revset
+    Revision `missing` doesn't exist
+    Warning: In template expression
+     --> 3:13
+      |
+    3 |   change_id.shortest(),
+      |             ^------^
+      |
+      = Failed to load short-prefixes index
+    Failed to resolve short-prefixes disambiguation revset
+    Revision `missing` doesn't exist
     [EOF]
     ");
 }
@@ -206,7 +234,7 @@ fn test_templater_alias() {
     'recurse2()' = 'recurse'
     'identity(x)' = 'x'
     'coalesce2(x, y)' = 'if(x, x, y)'
-    'deprecated()' = 'tags'
+    'warn()' = 'commit_id.shortest()'
     'format_commit_summary_with_refs(x, y)' = 'x.commit_id()'
     'builtin_log_node' = '"#"'
     'builtin_op_log_node' = '"#"'
@@ -399,24 +427,35 @@ fn test_templater_alias() {
     [exit status: 1]
     ");
 
-    let output = work_dir.run_jj(["op", "log", "-n1", "-Tdeprecated()"]);
+    let output = work_dir.run_jj([
+        "log",
+        "-r@",
+        "-Twarn()",
+        "--config=revsets.short-prefixes=missing",
+        // Avoid warnings from built-in templates parsed on startup.
+        "--config=template-aliases.'format_short_id(id)'='id.short(8)'",
+    ]);
     insta::assert_snapshot!(output, @"
-    #
+    #  e
+    │
+    ~
     [EOF]
     ------- stderr -------
     Warning: In template expression
      --> 1:1
       |
-    1 | deprecated()
-      | ^----------^
+    1 | warn()
+      | ^----^
       |
-      = In alias `deprecated()`
-     --> 1:1
+      = In alias `warn()`
+     --> 1:11
       |
-    1 | tags
-      | ^--^
+    1 | commit_id.shortest()
+      |           ^------^
       |
-      = operation.tags() is deprecated; use .attributes() instead
+      = Failed to load short-prefixes index
+    Failed to resolve short-prefixes disambiguation revset
+    Revision `missing` doesn't exist
     [EOF]
     ");
 }
