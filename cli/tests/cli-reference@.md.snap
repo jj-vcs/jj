@@ -2306,12 +2306,12 @@ Whenever any metadata is updated, the committer name, email, and timestamp are a
 
    You can use it in combination with the JJ_USER and JJ_EMAIL environment variables to set a different author:
 
-   $ JJ_USER='Foo Bar' JJ_EMAIL=foo@bar.com jj metaedit --update-author
+   $ JJ_USER='Foo Bar' JJ_EMAIL=foo@example.com jj metaedit --update-author
 * `--author <AUTHOR>` — Set author to the provided string
 
    This changes author name and email while retaining author timestamp for non-discardable commits.
 
-   ```shell $ jj metaedit --author "Foo Bar <foo@bar.com>" ```
+   ```shell $ jj metaedit --author "Foo Bar <foo@example.com>" ```
 * `--author-timestamp <AUTHOR_TIMESTAMP>` — Set the author date to the given date
 
    The date can either be human readable ([RFC2822], eg 'Sun, 23 Jan 2000 01:23:45 PST') or a time stamp ([RFC3339], eg '2000-01-23T01:23:45-08:00').
@@ -2327,7 +2327,7 @@ Whenever any metadata is updated, the committer name, email, and timestamp are a
 
    You can use it in combination with the `JJ_USER` and `JJ_EMAIL` environment variables to set a different committer:
 
-   $ JJ_USER='Foo Bar' JJ_EMAIL=foo@bar.com jj metaedit --force-rewrite
+   $ JJ_USER='Foo Bar' JJ_EMAIL=foo@example.com jj metaedit --force-rewrite
 
 
 
