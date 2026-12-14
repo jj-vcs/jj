@@ -806,7 +806,11 @@ Creates the file if it doesn't already exist regardless of what the editor does.
 
 Find and optionally delete repo and workspace config directories whose paths no longer exist
 
-**Usage:** `jj config gc`
+**Usage:** `jj config gc [PATHS]...`
+
+###### **Arguments:**
+
+* `<PATHS>` — Only consider configs whose recorded path is under these paths
 
 
 

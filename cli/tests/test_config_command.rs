@@ -2221,6 +2221,203 @@ fn test_config_gc_missing_with_extra_file() -> TestResult {
 }
 
 #[test]
+fn test_config_gc_filter_paths() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    std::fs::create_dir_all(test_env.env_root().join("group1"))?;
+    std::fs::create_dir_all(test_env.env_root().join("group2"))?;
+    let repo1_config_dir = create_repo_with_config(&mut test_env, "group1/repo1")?;
+    let repo2_config_dir = create_repo_with_config(&mut test_env, "group1/repo2")?;
+    let repo3_config_dir = create_repo_with_config(&mut test_env, "group2/repo3")?;
+
+    let repo1_dir = test_env.work_dir("group1/repo1");
+    repo1_dir
+        .run_jj(["workspace", "add", "--name", "second", "../ws1"])
+        .success();
+    let ws1_dir = test_env.work_dir("group1/ws1");
+    ws1_dir
+        .run_jj(["config", "set", "--workspace", "test-key", "test-value"])
+        .success();
+    let output = &ws1_dir.run_jj(["config", "path", "--workspace"]).success();
+    let ws1_config_dir = Path::new(output.stdout.raw().trim_end_matches('\n'))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+
+    // Remove all repos and the workspace, keeping group2 directory intact.
+    std::fs::remove_dir_all(test_env.env_root().join("group1"))?;
+    std::fs::remove_dir_all(test_env.env_root().join("group2/repo3"))?;
+
+    // Non-matching path finds nothing.
+    let output = test_env.run_jj_in(".", ["config", "gc", "nonexistent"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      (none)
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    [EOF]
+    ");
+
+    // Partial directory name ("group") should not match "group1" or "group2".
+    let output = test_env.run_jj_in(".", ["config", "gc", "group"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      (none)
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    [EOF]
+    ");
+
+    // Filter by existing parent directory "group2": only deletes repo3.
+    let output = test_env.work_dir("").run_jj_with(|cmd| {
+        force_interactive(cmd)
+            .args(["config", "gc", "group2"])
+            .write_stdin("y\n")
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/48523d946ad29f88f7d0
+        repo path: $TEST_ENV/group2/repo3/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    Delete 1 missing config directories? (yN): Deleted 1 config directories.
+    [EOF]
+    ");
+    assert!(!repo3_config_dir.exists());
+    assert!(repo1_config_dir.is_dir());
+    assert!(repo2_config_dir.is_dir());
+    assert!(ws1_config_dir.is_dir());
+
+    // Filter by already-deleted path "group1/repo1": only deletes repo1.
+    let output = test_env.work_dir("").run_jj_with(|cmd| {
+        force_interactive(cmd)
+            .args(["config", "gc", "group1/repo1"])
+            .write_stdin("y\n")
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/8e4fac809cbb3b162c95
+        repo path: $TEST_ENV/group1/repo1/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    Delete 1 missing config directories? (yN): Deleted 1 config directories.
+    [EOF]
+    ");
+    assert!(!repo1_config_dir.exists());
+    assert!(repo2_config_dir.is_dir());
+    assert!(ws1_config_dir.is_dir());
+
+    // Filter by multiple paths: deletes both repo2 and ws1.
+    let output = test_env.work_dir("").run_jj_with(|cmd| {
+        force_interactive(cmd)
+            .args(["config", "gc", "group1/repo2", "group1/ws1"])
+            .write_stdin("y\n")
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/d043564ef93650b06a70
+        repo path: $TEST_ENV/group1/repo2/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      $TEST_ENV/home/.config/jj/workspaces/fa9213bcf78e6e8f195f
+        workspace path: $TEST_ENV/group1/ws1/.jj
+    Delete 2 missing config directories? (yN): Deleted 2 config directories.
+    [EOF]
+    ");
+    assert!(!repo2_config_dir.exists());
+    assert!(!ws1_config_dir.exists());
+
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn test_config_gc_filter_paths_symlink_parent() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let target_parent = test_env.env_root().join("target_parent");
+    let target_sub = target_parent.join("sub");
+    let other_dir = test_env.env_root().join("other_dir");
+    std::fs::create_dir_all(&target_sub)?;
+    std::fs::create_dir_all(&other_dir)?;
+
+    let repo1_config_dir = create_repo_with_config(&mut test_env, "target_parent/repo1")?;
+    let repo2_config_dir = create_repo_with_config(&mut test_env, "other_dir/repo2")?;
+    let repo3_config_dir = create_repo_with_config(&mut test_env, "target_parent/sub/repo3")?;
+    std::fs::remove_dir_all(target_parent.join("repo1"))?;
+    std::fs::remove_dir_all(other_dir.join("repo2"))?;
+    std::fs::remove_dir_all(target_sub.join("repo3"))?;
+
+    std::os::unix::fs::symlink(&target_sub, other_dir.join("symlink_dir"))?;
+
+    // Running from `other_dir` with `symlink_dir/repo3` should resolve
+    // `symlink_dir` via the ancestor loop even though `repo3` no longer exists.
+    let output = test_env.work_dir("other_dir").run_jj_with(|cmd| {
+        force_interactive(cmd)
+            .args(["config", "gc", "symlink_dir/repo3"])
+            .write_stdin("y\n")
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/48523d946ad29f88f7d0
+        repo path: $TEST_ENV/target_parent/sub/repo3/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    Delete 1 missing config directories? (yN): Deleted 1 config directories.
+    [EOF]
+    ");
+    assert!(!repo3_config_dir.exists());
+    assert!(repo1_config_dir.is_dir());
+    assert!(repo2_config_dir.is_dir());
+
+    // Running from `other_dir` with `symlink_dir/..` should resolve to
+    // `target_parent` (the symlink target's parent), not `other_dir`.
+    let output = test_env.work_dir("other_dir").run_jj_with(|cmd| {
+        force_interactive(cmd)
+            .args(["config", "gc", "symlink_dir/.."])
+            .write_stdin("n\n")
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/8e4fac809cbb3b162c95
+        repo path: $TEST_ENV/target_parent/repo1/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    Delete 1 missing config directories? (yN): Aborted; nothing was deleted.
+    [EOF]
+    ");
+    assert!(repo1_config_dir.is_dir());
+    assert!(repo2_config_dir.is_dir());
+
+    // Running from `other_dir` with `symlink_dir/../repo1` should resolve
+    // `symlink_dir/..` to `target_parent` before joining `repo1`, rather than
+    // lexically normalizing `symlink_dir/..` to `other_dir`.
+    let output = test_env.work_dir("other_dir").run_jj_with(|cmd| {
+        force_interactive(cmd)
+            .args(["config", "gc", "symlink_dir/../repo1"])
+            .write_stdin("y\n")
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/8e4fac809cbb3b162c95
+        repo path: $TEST_ENV/target_parent/repo1/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    Delete 1 missing config directories? (yN): Deleted 1 config directories.
+    [EOF]
+    ");
+    assert!(!repo1_config_dir.exists());
+    assert!(repo2_config_dir.is_dir());
+
+    Ok(())
+}
+
+#[test]
 fn test_config_file_validation() -> TestResult {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
