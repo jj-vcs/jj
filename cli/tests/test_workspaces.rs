@@ -1546,33 +1546,27 @@ fn test_workspaces_auto_update_stale_at_head_operation() {
     test_env.add_config("snapshot.auto-update-stale = true\n");
     secondary_dir.write_file("file2", "edited\n");
 
-    // TODO: Automatic recovery may merge concurrent operations, so it's
-    // disabled when `--at-op=@` is passed, leaving the working copy
-    // unsnapshotted.
+    // Automatic recovery may merge concurrent operations, so it's disabled when
+    // `--at-op=@` is passed, leaving the working copy unsnapshotted.
     let output = secondary_dir.run_jj(["--at-op=@", "status"]);
-    insta::assert_snapshot!(output, @r#"
+    insta::assert_snapshot!(output, @"
     ------- stderr -------
-    Error: The "@" expression resolved to more than one operation
-    Hint: Try specifying one of the operations by ID: 65d29178a171, e657cfd75353
+    Error: The working copy is stale (not updated since operation 0ad4defe1afa).
+    Hint: Run `jj workspace update-stale` to update it.
+    See https://docs.jj-vcs.dev/latest/working-copy/#stale-working-copy for more information.
     [EOF]
     [exit status: 1]
-    "#);
+    ");
     let output = secondary_dir.run_jj([
         "op",
         "log",
         "--ignore-working-copy",
         "--no-graph",
-        "-n3",
+        "-n1",
         "-Tdescription ++ '\n'",
     ]);
     insta::assert_snapshot!(output, @"
-    reconcile divergent operations
     squash commits into 02a0261f8c478c7505d4f816ebe19d551418f1db
-    snapshot working copy
-    [EOF]
-    ------- stderr -------
-    Concurrent modification detected, resolving automatically.
-    Rebased 1 descendant commits onto commits rewritten by other operation.
     [EOF]
     ");
 }
@@ -1789,10 +1783,9 @@ fn test_workspaces_update_stale_at_old_operation() {
     let output = main_dir.run_jj(["workspace", "update-stale", "--at-op=@-"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
-    Error: This command must be able to update the working copy.
-    Hint: Don't use --at-op.
+    Error: --at-op is not respected
     [EOF]
-    [exit status: 1]
+    [exit status: 2]
     ");
     // The working copy isn't snapshotted before the error is reported.
     let output = main_dir.run_jj([
@@ -1819,16 +1812,15 @@ fn test_workspaces_update_stale_at_head_operation() {
         .run_jj(["describe", "-m=two", "--at-op=@-"])
         .success();
 
-    // TODO: Recovery may merge concurrent operations, so `--at-op=@` is
-    // rejected without merging existing divergent operations.
+    // Recovery may merge concurrent operations, so `--at-op=@` is rejected
+    // without merging existing divergent operations.
     let output = main_dir.run_jj(["workspace", "update-stale", "--at-op=@"]);
-    insta::assert_snapshot!(output, @r#"
+    insta::assert_snapshot!(output, @"
     ------- stderr -------
-    Error: The "@" expression resolved to more than one operation
-    Hint: Try specifying one of the operations by ID: 0576c07f0572, 740d981fd6ae
+    Error: --at-op is not respected
     [EOF]
-    [exit status: 1]
-    "#);
+    [exit status: 2]
+    ");
     let output = main_dir.run_jj(["op", "log", "--ignore-working-copy", "--at-op=@"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------

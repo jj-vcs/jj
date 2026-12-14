@@ -17,6 +17,7 @@ use tracing::instrument;
 use crate::cli_util::CommandHelper;
 use crate::cli_util::print_snapshot_stats;
 use crate::command_error::CommandError;
+use crate::command_error::cli_error;
 use crate::ui::Ui;
 
 /// Update a workspace that has become stale
@@ -34,6 +35,10 @@ pub async fn cmd_workspace_update_stale(
     command: &CommandHelper,
     _args: &WorkspaceUpdateStaleArgs,
 ) -> Result<(), CommandError> {
+    // Recovery updates the working copy and may merge concurrent operations.
+    if command.global_args().at_operation.is_some() {
+        return Err(cli_error("--at-op is not respected"));
+    }
     let (workspace_command, stats) = command.recover_stale_working_copy(ui).await?;
     print_snapshot_stats(ui, &stats, workspace_command.env().path_converter())?;
 

@@ -506,7 +506,9 @@ impl CommandHelper {
         {
             Ok(stats) => (workspace_command, stats),
             Err(err @ RunnerError::StaleWorkingCopy(_)) => {
-                let auto_update_stale = self.settings().get_bool("snapshot.auto-update-stale")?;
+                // Recovery may merge concurrent operations, which --at-op=@ forbids.
+                let auto_update_stale = self.settings().get_bool("snapshot.auto-update-stale")?
+                    && self.data.global_args.at_operation.is_none();
                 if !auto_update_stale {
                     return Err(err.into());
                 }
@@ -637,6 +639,9 @@ impl CommandHelper {
             .map_err(|err| map_workspace_load_error(err, None))
     }
 
+    /// Callers must reject `--at-op` before calling this function, since
+    /// recovery cannot preserve the requested operation.
+    ///
     /// Note that unless you have a good reason not to do so, you should always
     /// call [`print_snapshot_stats`] with the [`SnapshotStats`] returned by
     /// this function to present possible untracked files to the user.
