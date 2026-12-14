@@ -19,9 +19,9 @@ export default defineConfig({
 		remarkPlugins: [
 			remarkGfm,
 			remarkDirective,
-			remarkHeadingId,
 			remarkIncludeMarkdown,
 			remarkYamlTable,
+			remarkHeadingId,
 			remarkStableHeadingId,
 		],
 	},
