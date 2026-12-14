@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use futures::StreamExt as _;
+use indoc::indoc;
 use jj_lib::conflicts::ConflictMarkerStyle;
 use jj_lib::fsmonitor::FsmonitorSettings;
 use jj_lib::gitignore::GitIgnoreFile;
@@ -245,30 +246,26 @@ impl DiffEditWorkingCopies {
         // Write out our experimental three-way merge instructions first.
         if let Some(right_wc_path) = right_wc_path {
             let mut right_instructions_file = File::create(right_wc_path.join("JJ-INSTRUCTIONS"))?;
-            right_instructions_file.write_all(
-                b"\
-The content of this pane should NOT be edited. Any edits will be
-lost.
+            right_instructions_file.write_all(indoc! {b"
+                The content of this pane should NOT be edited. Any edits will be
+                lost.
 
-You are using the experimental 3-pane diff editor config. Some of
-the following instructions may have been written with a 2-pane
-diff editing in mind and be a little inaccurate.
+                You are using the experimental 3-pane diff editor config. Some of
+                the following instructions may have been written with a 2-pane
+                diff editing in mind and be a little inaccurate.
 
-",
-            )?;
+            "})?;
             right_instructions_file.write_all(instructions.as_bytes())?;
             // Note that some diff tools might not show this message and delete the contents
             // of the output dir instead. Meld does show this message.
-            output_instructions_file.write_all(
-                b"\
-Please make your edits in this pane.
+            output_instructions_file.write_all(indoc! {b"
+                Please make your edits in this pane.
 
-You are using the experimental 3-pane diff editor config. Some of
-the following instructions may have been written with a 2-pane
-diff editing in mind and be a little inaccurate.
+                You are using the experimental 3-pane diff editor config. Some of
+                the following instructions may have been written with a 2-pane
+                diff editing in mind and be a little inaccurate.
 
-",
-            )?;
+            "})?;
         }
         // Now write the passed-in instructions.
         output_instructions_file.write_all(instructions.as_bytes())?;
