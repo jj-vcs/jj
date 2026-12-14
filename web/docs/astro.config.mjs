@@ -30,6 +30,7 @@ export default defineConfig({
 		mermaid(),
 		starlight({
 			plugins: [starlightStripMdExtension()],
+			routeMiddleware: './src/routeData.ts',
 			title: 'Jujutsu docs',
 			favicon: "/images/jj-logo.svg",
 			customCss: ['./src/styles/custom.css'],
