@@ -43,6 +43,9 @@ export default defineConfig({
 			markdown: {
 				processedDirs: ['../docs'],
 			},
+			editLink: {
+				baseUrl: 'https://github.com/jj-vcs/jj/edit/main/web/',
+			},
 			social: [
 				{
 					icon: 'github',
