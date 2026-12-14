@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::File;
+use std::io;
 use std::io::Write as _;
 use std::path::Path;
 use std::path::PathBuf;
@@ -36,7 +37,7 @@ pub enum DiffCheckoutError {
     #[error("Failed to write directories to diff")]
     Checkout(#[from] CheckoutError),
     #[error("Error setting up temporary directory")]
-    SetUpDir(#[source] std::io::Error),
+    SetUpDir(#[source] io::Error),
     #[error(transparent)]
     TreeState(#[from] TreeStateError),
 }
@@ -110,7 +111,7 @@ impl DiffWorkingCopies {
     }
 }
 
-pub(crate) fn set_readonly_recursively(path: &Path) -> Result<(), std::io::Error> {
+pub(crate) fn set_readonly_recursively(path: &Path) -> io::Result<()> {
     // Directory permission is unchanged since files under readonly directory cannot
     // be removed.
     let metadata = path.symlink_metadata()?;
@@ -213,7 +214,8 @@ impl DiffEditWorkingCopies {
             working_copies.set_right_readonly()?;
         }
         let instructions_path_to_cleanup =
-            Self::write_edit_instructions(&working_copies, instructions)?;
+            Self::write_edit_instructions(&working_copies, instructions)
+                .map_err(ExternalToolError::SetUpDir)?;
         Ok(Self {
             working_copies,
             instructions_path_to_cleanup,
@@ -223,7 +225,7 @@ impl DiffEditWorkingCopies {
     fn write_edit_instructions(
         working_copies: &DiffWorkingCopies,
         instructions: Option<&str>,
-    ) -> Result<Option<PathBuf>, DiffEditError> {
+    ) -> io::Result<Option<PathBuf>> {
         let Some(instructions) = instructions else {
             return Ok(None);
         };
@@ -240,16 +242,13 @@ impl DiffEditWorkingCopies {
         if output_instructions_path.exists() {
             return Ok(None);
         }
-        let mut output_instructions_file =
-            File::create(&output_instructions_path).map_err(ExternalToolError::SetUpDir)?;
+        let mut output_instructions_file = File::create(&output_instructions_path)?;
 
         // Write out our experimental three-way merge instructions first.
         if let Some(right_wc_path) = right_wc_path {
-            let mut right_instructions_file = File::create(right_wc_path.join("JJ-INSTRUCTIONS"))
-                .map_err(ExternalToolError::SetUpDir)?;
-            right_instructions_file
-                .write_all(
-                    b"\
+            let mut right_instructions_file = File::create(right_wc_path.join("JJ-INSTRUCTIONS"))?;
+            right_instructions_file.write_all(
+                b"\
 The content of this pane should NOT be edited. Any edits will be
 lost.
 
@@ -258,16 +257,12 @@ the following instructions may have been written with a 2-pane
 diff editing in mind and be a little inaccurate.
 
 ",
-                )
-                .map_err(ExternalToolError::SetUpDir)?;
-            right_instructions_file
-                .write_all(instructions.as_bytes())
-                .map_err(ExternalToolError::SetUpDir)?;
+            )?;
+            right_instructions_file.write_all(instructions.as_bytes())?;
             // Note that some diff tools might not show this message and delete the contents
             // of the output dir instead. Meld does show this message.
-            output_instructions_file
-                .write_all(
-                    b"\
+            output_instructions_file.write_all(
+                b"\
 Please make your edits in this pane.
 
 You are using the experimental 3-pane diff editor config. Some of
@@ -275,13 +270,10 @@ the following instructions may have been written with a 2-pane
 diff editing in mind and be a little inaccurate.
 
 ",
-                )
-                .map_err(ExternalToolError::SetUpDir)?;
+            )?;
         }
         // Now write the passed-in instructions.
-        output_instructions_file
-            .write_all(instructions.as_bytes())
-            .map_err(ExternalToolError::SetUpDir)?;
+        output_instructions_file.write_all(instructions.as_bytes())?;
         Ok(Some(output_instructions_path))
     }
 
