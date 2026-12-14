@@ -2376,12 +2376,11 @@ impl TreeState {
         assert_eq!(added_stats.removed_files, 0);
         assert_eq!(removed_stats.updated_files, 0);
         assert_eq!(removed_stats.added_files, 0);
-        assert_eq!(removed_stats.skipped_files, 0);
         Ok(CheckoutStats {
             updated_files: 0,
             added_files: added_stats.added_files,
             removed_files: removed_stats.removed_files,
-            skipped_files: added_stats.skipped_files,
+            skipped_files: added_stats.skipped_files + removed_stats.skipped_files,
         })
     }
 
@@ -2463,7 +2462,14 @@ impl TreeState {
                 let Some(disk_path) =
                     create_parent_dirs(&adjusted_working_copy_path, adjusted_diff_file_path)?
                 else {
-                    changed_file_states.push((path, FileState::placeholder()));
+                    if matches!(
+                        after,
+                        MaterializedTreeValue::Absent | MaterializedTreeValue::AccessDenied(_)
+                    ) {
+                        deleted_files.insert(path);
+                    } else {
+                        changed_file_states.push((path, FileState::placeholder()));
+                    }
                     stats.skipped_files += 1;
                     return Ok(());
                 };
@@ -2505,7 +2511,14 @@ impl TreeState {
                     // Falling through to the "after" state code in case there
                     // are parents to be deleted.
                 } else {
-                    changed_file_states.push((path, FileState::placeholder()));
+                    if matches!(
+                        after,
+                        MaterializedTreeValue::Absent | MaterializedTreeValue::AccessDenied(_)
+                    ) {
+                        deleted_files.insert(path);
+                    } else {
+                        changed_file_states.push((path, FileState::placeholder()));
+                    }
                     stats.skipped_files += 1;
                     return Ok(());
                 }
