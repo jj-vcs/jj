@@ -78,7 +78,7 @@ pub(crate) struct MetaeditArgs {
     /// You can use it in combination with the JJ_USER and JJ_EMAIL
     /// environment variables to set a different author:
     ///
-    /// $ JJ_USER='Foo Bar' JJ_EMAIL=foo@bar.com jj metaedit --update-author
+    /// $ JJ_USER='Foo Bar' JJ_EMAIL=foo@example.com jj metaedit --update-author
     #[arg(long)]
     update_author: bool,
 
@@ -88,7 +88,7 @@ pub(crate) struct MetaeditArgs {
     /// timestamp for non-discardable commits.
     ///
     /// ```shell
-    /// $ jj metaedit --author "Foo Bar <foo@bar.com>"
+    /// $ jj metaedit --author "Foo Bar <foo@example.com>"
     /// ```
     #[arg(
         long,
@@ -126,7 +126,7 @@ pub(crate) struct MetaeditArgs {
     /// You can use it in combination with the `JJ_USER` and `JJ_EMAIL`
     /// environment variables to set a different committer:
     ///
-    /// $ JJ_USER='Foo Bar' JJ_EMAIL=foo@bar.com jj metaedit --force-rewrite
+    /// $ JJ_USER='Foo Bar' JJ_EMAIL=foo@example.com jj metaedit --force-rewrite
     #[arg(long)]
     force_rewrite: bool,
 }
