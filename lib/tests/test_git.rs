@@ -3911,16 +3911,32 @@ fn test_reset_head_updates_intent_to_add_mode() -> TestResult {
         .write_unwrap();
     let tree0 = testutils::create_tree_with(repo, |builder| {
         builder.file(repo_path("x"), "hi\n").executable(false);
+        builder.file(repo_path("staged"), "wc\n").executable(false);
+        builder.file(repo_path("manual"), "wc\n").executable(true);
     });
     let tree1 = testutils::create_tree_with(repo, |builder| {
         builder.file(repo_path("x"), "hi\n").executable(true);
+        builder.file(repo_path("staged"), "wc\n").executable(true);
+        builder.file(repo_path("manual"), "wc\n").executable(false);
     });
     let wc0 = tx
         .repo_mut()
         .new_commit(vec![parent.id().clone()], tree0)
         .write_unwrap();
     reset_head(tx.repo_mut(), &test_workspace.workspace, &wc0)?;
-    insta::assert_snapshot!(get_index_state(workspace_root), @"Unconflicted x Mode(FILE)");
+    // Replace two placeholders with staged content and set one mode by hand.
+    for path in ["staged", "manual"] {
+        fs::write(workspace_root.join(path), "staged content\n")?;
+    }
+    run_git(workspace_root, &["add", "--chmod=-x", "staged", "manual"]);
+    run_git(workspace_root, &["update-index", "--chmod=+x", "manual"]);
+    let staged_entries = || run_git(workspace_root, &["ls-files", "--stage", "staged", "manual"]);
+    let before = staged_entries();
+    insta::assert_snapshot!(get_index_state(workspace_root), @"
+    Unconflicted manual Mode(FILE | FILE_EXECUTABLE)
+    Unconflicted staged Mode(FILE)
+    Unconflicted x Mode(FILE)
+    ");
 
     // chmod of the intent-to-add file in the working-copy commit should be
     // reflected in the Git index even though the index isn't rebuilt.
@@ -3931,7 +3947,12 @@ fn test_reset_head_updates_intent_to_add_mode() -> TestResult {
         .set_tree(tree1)
         .write_unwrap();
     reset_head_from(tx.repo_mut(), &test_workspace.workspace, (Some(&wc0), &wc1))?;
-    insta::assert_snapshot!(get_index_state(workspace_root), @"Unconflicted x Mode(FILE | FILE_EXECUTABLE)");
+    assert_eq!(staged_entries(), before);
+    insta::assert_snapshot!(get_index_state(workspace_root), @"
+    Unconflicted manual Mode(FILE | FILE_EXECUTABLE)
+    Unconflicted staged Mode(FILE)
+    Unconflicted x Mode(FILE | FILE_EXECUTABLE)
+    ");
     Ok(())
 }
 
