@@ -1173,13 +1173,6 @@ static BUILTIN_FUNCTION_MAP: LazyLock<HashMap<&str, RevsetFunction>> = LazyLock:
         Ok(RevsetExpression::filter(RevsetFilterPredicate::File(expr)))
     });
     map.insert("diff_lines", |diagnostics, function, context| {
-        if function.name != "diff_lines" {
-            // TODO: Remove in jj 0.44+
-            diagnostics.add_warning(RevsetParseError::expression(
-                "diff_contains() is deprecated; use diff_lines() instead",
-                function.name_span,
-            ));
-        }
         let ([text_arg], [files_opt_arg]) = function.expect_arguments()?;
         let text = expect_string_expression(diagnostics, text_arg)?;
         let files = expand_optional_files_arg(files_opt_arg, diagnostics, context)?;
@@ -1212,8 +1205,6 @@ static BUILTIN_FUNCTION_MAP: LazyLock<HashMap<&str, RevsetFunction>> = LazyLock:
         };
         Ok(RevsetExpression::filter(predicate))
     });
-    // TODO: Remove diff_contains() in jj 0.44+
-    map.insert("diff_contains", map["diff_lines"]);
     map.insert("conflicts", |_diagnostics, function, _context| {
         function.expect_no_arguments()?;
         Ok(RevsetExpression::filter(RevsetFilterPredicate::HasConflict))
