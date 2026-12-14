@@ -67,6 +67,9 @@ export default function remarkStableHeadingId() {
     const idToSeen = new Map();
     for (let { node, id, custom, parent } of headings) {
       if (custom) {
+        if (idToCount.get(custom) > 1) {
+          throw new Error(`conflicted custom heading detected: ${id}`);
+        }
         idToSeen.set(id, (idToSeen.get(id) ?? 0) + 1);
         continue;
       }
