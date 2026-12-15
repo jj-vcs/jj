@@ -2605,6 +2605,36 @@ fn test_workspaces_rename_workspace() {
 }
 
 #[test]
+fn test_workspaces_rename_to_forgotten_workspace_name() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "main"]).success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.run_jj(["workspace", "add", "../a"]).success();
+    main_dir.run_jj(["workspace", "add", "../b"]).success();
+    let a_dir = test_env.work_dir("a");
+    let b_dir = test_env.work_dir("b");
+    a_dir.write_file("notes.txt", "keep\n");
+
+    main_dir.run_jj(["workspace", "forget", "a"]).success();
+    b_dir.run_jj(["workspace", "rename", "a"]).success();
+
+    let output = main_dir.run_jj(["workspace", "root", "--name", "a"]);
+    insta::assert_snapshot!(output, @"
+    $TEST_ENV/b
+    [EOF]
+    ");
+
+    let output = main_dir.run_jj(["workspace", "remove", "a"]);
+    insta::assert_snapshot!(output.normalize_backslash(), @r#"
+    ------- stderr -------
+    Removed workspace directory "$TEST_ENV/b".
+    [EOF]
+    "#);
+    assert!(a_dir.root().join("notes.txt").exists());
+    assert!(!b_dir.root().exists());
+}
+
+#[test]
 fn test_workspaces_rename_workspace_from_before_workspace_store() {
     let test_env = TestEnvironment::default();
     test_env.run_jj_in(".", ["git", "init", "main"]).success();

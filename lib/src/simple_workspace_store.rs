@@ -205,9 +205,18 @@ impl WorkspaceStore for SimpleWorkspaceStore {
         old_name: &WorkspaceName,
         new_name: &WorkspaceName,
     ) -> Result<(), WorkspaceStoreError> {
+        if old_name == new_name {
+            return Ok(());
+        }
+
         let _lock = self.lock().map_err(SimpleWorkspaceStoreError::Lock)?;
 
         let mut workspaces_proto = self.read_store()?;
+
+        // Delete any existing entry with the new name
+        workspaces_proto
+            .workspaces
+            .retain(|w| w.name.as_str() != new_name.as_str());
 
         for workspace in &mut workspaces_proto.workspaces {
             if workspace.name.as_str() == old_name.as_str() {
