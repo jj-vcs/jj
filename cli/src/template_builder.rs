@@ -1924,7 +1924,7 @@ where
             let [format_node] = function.expect_exact_arguments()?;
             let format_property =
                 expect_stringify_expression(language, diagnostics, build_ctx, format_node)?;
-            if let Ok(format) = format_property.extract() {
+            if let Some(format) = format_property.extract_static() {
                 template_parser::catch_aliases(diagnostics, format_node, |_diagnostics, node| {
                     time_util::validate_format(&format).map_err(|err| {
                         TemplateParseError::expression("Invalid time format", node.span)
@@ -2725,7 +2725,7 @@ where
         let [name_node] = function.expect_exact_arguments()?;
         let name_expression =
             expect_stringify_expression(language, diagnostics, build_ctx, name_node)?;
-        if let Ok(name) = name_expression.extract() {
+        if let Some(name) = name_expression.extract_static() {
             let config_path: ConfigNamePathBuf =
                 template_parser::catch_aliases(diagnostics, name_node, |_diagnostics, node| {
                     name.parse().map_err(|err| {
