@@ -660,6 +660,16 @@ pub trait TemplatePropertyExt<C>: TemplateProperty<C> {
         TemplateFunction::new(self, move |value| Ok(function(value)))
     }
 
+    /// Translates to a property that will apply fallible `function` to an
+    /// extracted value, forwarding runtime `context`.
+    fn with_context<O, F>(self, function: F) -> TemplateContextFunction<Self, F>
+    where
+        Self: Sized,
+        F: Fn(&C, Self::Output) -> Result<O, TemplatePropertyError>,
+    {
+        TemplateContextFunction::new(self, function)
+    }
+
     /// Translates to a property that will unwrap an extracted `Some` value of
     /// the specified option `type_name`, mapping `None` to `Err`.
     fn try_unwrap<O>(self, type_name: &str) -> impl TemplateProperty<C, Output = O>
@@ -923,6 +933,38 @@ where
 
     fn extract_static(&self) -> Option<Self::Output> {
         (self.function)(self.property.extract_static()?).ok()
+    }
+}
+
+/// Like [`TemplateFunction`], but forwards runtime `context`.
+pub struct TemplateContextFunction<P, F> {
+    property: P,
+    function: F,
+}
+
+impl<P, F> TemplateContextFunction<P, F> {
+    pub fn new<C, O>(property: P, function: F) -> Self
+    where
+        P: TemplateProperty<C>,
+        F: Fn(&C, P::Output) -> Result<O, TemplatePropertyError>,
+    {
+        Self { property, function }
+    }
+}
+
+impl<C, O, P, F> TemplateProperty<C> for TemplateContextFunction<P, F>
+where
+    P: TemplateProperty<C>,
+    F: Fn(&C, P::Output) -> Result<O, TemplatePropertyError>,
+{
+    type Output = O;
+
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        (self.function)(context, self.property.extract(context)?)
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        None
     }
 }
 
