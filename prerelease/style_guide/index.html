@@ -1,2994 +1,524 @@
-
-<!doctype html>
-<html lang="en" class="no-js">
-  <head>
-    
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      
-      
-      
-        <link rel="canonical" href="https://docs.jj-vcs.dev/latest/style_guide/">
-      
-      
-        <link rel="prev" href="../code-of-conduct/">
-      
-      
-        <link rel="next" href="../project-decisions/">
-      
-      
-        
-      
-      
-      <link rel="icon" href="../images/favicon-96x96.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
-    
-    
-      
-        <title>Style guide - Jujutsu docs (prerelease)</title>
-      
-    
-    
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
-      
-        
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
-      
-      
-
-
-    
-    
-      
-    
-    
-      
-        
-        
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CGoogle+Sans+Code:400,400i,700,700i&display=fallback">
-        <style>:root{--md-text-font:"Roboto";--md-code-font:"Google Sans Code"}</style>
-      
-    
-    
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
-    
-      
-
-    
-    
-  </head>
-  
-  
-    
-    
-      
-    
-    
-    
-    
-    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
-  
-    
-    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
-    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
-    <label class="md-overlay" for="__drawer"></label>
-    <div data-md-component="skip">
-      
-        
-        <a href="#style-guide" class="md-skip">
-          Skip to content
-        </a>
-      
-    </div>
-    <div data-md-component="announce">
-      
-    </div>
-    
-      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
-        
-      </div>
-    
-    
-      
-
-  
-
-<header class="md-header md-header--shadow" data-md-component="header">
-  <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Jujutsu docs (prerelease)" class="md-header__button md-logo" aria-label="Jujutsu docs (prerelease)" data-md-component="logo">
-      
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
-
-    </a>
-    <label class="md-header__button md-icon" for="__drawer">
-      
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
-    </label>
-    <div class="md-header__title" data-md-component="header-title">
-      <div class="md-header__ellipsis">
-        <div class="md-header__topic">
-          <span class="md-ellipsis">
-            Jujutsu docs (prerelease)
-          </span>
-        </div>
-        <div class="md-header__topic" data-md-component="header-topic">
-          <span class="md-ellipsis">
-            
-              Style guide
-            
-          </span>
-        </div>
-      </div>
-    </div>
-    
-      
-        <form class="md-header__option" data-md-component="palette">
-  
-    
-    
-    
-    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_0">
-    
-      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_1" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
-      </label>
-    
-  
-    
-    
-    
-    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue-grey" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
-    
-      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_2" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
-      </label>
-    
-  
-    
-    
-    
-    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue-grey" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_2">
-    
-      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_0" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
-      </label>
-    
-  
-</form>
-      
-    
-    
-      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
-    
-    
-    
-      
-      
-        <label class="md-header__button md-icon" for="__search">
-          
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
-        </label>
-        <div class="md-search" data-md-component="search" role="dialog">
-  <label class="md-search__overlay" for="__search"></label>
-  <div class="md-search__inner" role="search">
-    <form class="md-search__form" name="search">
-      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
-      <label class="md-search__icon md-icon" for="__search">
-        
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
-        
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
-      </label>
-      <nav class="md-search__options" aria-label="Search">
-        
-        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
-          
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
-      </nav>
-      
-    </form>
-    <div class="md-search__output">
-      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
-        <div class="md-search-result" data-md-component="search-result">
-          <div class="md-search-result__meta">
-            Initializing search
-          </div>
-          <ol class="md-search-result__list" role="presentation"></ol>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-      
-    
-    
-      <div class="md-header__source">
-        <a href="https://github.com/jj-vcs/jj" title="Go to repository" class="md-source" data-md-component="source">
-  <div class="md-source__icon md-icon">
-    
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
-  </div>
-  <div class="md-source__repository">
-    jj-vcs/jj
-  </div>
-</a>
-      </div>
-    
-  </nav>
-  
-</header>
-    
-    <div class="md-container" data-md-component="container">
-      
-      
-        
-          
-        
-      
-      <main class="md-main" data-md-component="main">
-        <div class="md-main__inner md-grid">
-          
-            
-              
-              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
-                <div class="md-sidebar__scrollwrap">
-                  <div class="md-sidebar__inner">
-                    
-
-
-
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
-  <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Jujutsu docs (prerelease)" class="md-nav__button md-logo" aria-label="Jujutsu docs (prerelease)" data-md-component="logo">
-      
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
-
-    </a>
-    Jujutsu docs (prerelease)
-  </label>
-  
-    <div class="md-nav__source">
-      <a href="https://github.com/jj-vcs/jj" title="Go to repository" class="md-source" data-md-component="source">
-  <div class="md-source__icon md-icon">
-    
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
-  </div>
-  <div class="md-source__repository">
-    jj-vcs/jj
-  </div>
-</a>
-    </div>
-  
-  <ul class="md-nav__list" data-md-scrollfix>
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href=".." class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Home
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
-        
-          
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Getting started
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_2">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Getting started
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../install-and-setup/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Installation and setup
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tutorial/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Tutorial and bird's eye view
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../gerrit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working with Gerrit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../github/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working with GitHub
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../windows/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working on Windows
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../FAQ/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    FAQ
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../testimonials/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Testimonials
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../community_tools/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Community-built tools
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Concepts
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Concepts
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../working-copy/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working copy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../bookmarks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Bookmarks
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../conflicts/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Conflicts
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../operation-log/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Operation log
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../glossary/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Glossary
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
-        
-          
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Guides
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Guides
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guides/cli-revision-options/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    CLI options for specifying revisions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guides/divergence/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Divergent changes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guides/multiple-remotes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Multiple remotes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
-        
-          
-          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Reference
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_8">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Reference
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Configuration
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../filesets/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fileset language
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../revsets/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Revset language
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../templates/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Templating language
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../cli-reference/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    CLI reference
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
-        
-          
-          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Comparisons
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Comparisons
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-comparison/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Git comparison
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-command-table/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Git command table
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-compatibility/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Git compatibility
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-experts/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Jujutsu for Git experts
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../sapling-comparison/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Sapling comparison
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../related-work/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Other related work
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
-        
-          
-          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Technical details
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_10">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Technical details
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../core_tenets/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Core tenets
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/concurrency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Concurrency
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/conflicts/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Conflicts
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/revset-evaluation/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Revset evaluation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-    
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" checked>
-        
-          
-          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Contributing
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_11">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Contributing
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../contributing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Guidelines and "How to...?"
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../code-of-conduct/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Code of conduct
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
-      
-      
-        
-      
-      
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Style guide
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
-      <a href="./" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Style guide
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#panics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Panics
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#markdown" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Markdown
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#prefer-lower-level-tests-to-end-to-end-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Prefer lower-level tests to end-to-end tests
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#logging-messages" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Logging messages
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Logging messages">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#plural-forms" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Plural forms
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#rust" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Rust
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation-comments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation comments
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Documentation comments">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#general" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        General
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#subcommand-comments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Subcommand comments
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#command-argument-option-comments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Command argument / option comments
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#fileset-revset-templating-language-functions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fileset / revset / templating language functions
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Fileset / revset / templating language functions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#function-signatures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Function signatures
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#descriptions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Descriptions
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#toml" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        TOML
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../project-decisions/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Project decisions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design_docs/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design docs
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design_doc_blueprint/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design doc blueprint
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../releasing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Releasing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../governance/temporary-voting/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Temporary voting for governance
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../governance/GOVERNANCE/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Governance
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" >
-        
-          
-          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design docs
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_12">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Design docs
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/git-submodules/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    git-submodules
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/git-submodule-storage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    git-submodule-storage
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/run/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    jj run
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/sparse-v2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Sparse patterns v2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/copy-tracking/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Copy tracking and tracing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/secure-config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Secure config
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/managed-config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Managed config
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/jj-converge-command/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    jj converge (aka resolve-divergence)
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../roadmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Development roadmap
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../changelog/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Changelog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-  </ul>
-</nav>
-                  </div>
-                </div>
-              </div>
-            
-            
-              
-              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
-                <div class="md-sidebar__scrollwrap">
-                  <div class="md-sidebar__inner">
-                    
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#panics" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Panics
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#markdown" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Markdown
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#prefer-lower-level-tests-to-end-to-end-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Prefer lower-level tests to end-to-end tests
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#logging-messages" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Logging messages
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Logging messages">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#plural-forms" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Plural forms
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#rust" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Rust
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation-comments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation comments
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Documentation comments">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#general" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        General
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#subcommand-comments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Subcommand comments
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#command-argument-option-comments" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Command argument / option comments
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#fileset-revset-templating-language-functions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fileset / revset / templating language functions
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Fileset / revset / templating language functions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#function-signatures" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Function signatures
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#descriptions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Descriptions
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#toml" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        TOML
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-                  </div>
-                </div>
-              </div>
-            
-          
-          
-            <div class="md-content" data-md-component="content">
-              
-              <article class="md-content__inner md-typeset">
-                
-                  
-
-
-  
-    <a href="https://github.com/jj-vcs/jj/edit/main/docs/style_guide.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
-      
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20.71 7.04c.39-.39.39-1.04 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75M3 17.25V21h3.75L17.81 9.93l-3.75-3.75z"/></svg>
-    </a>
-  
-  
-
-
-<h1 id="style-guide">Style guide<a class="headerlink" href="#style-guide" title="Permanent link">&para;</a></h1>
-<h2 id="panics">Panics<a class="headerlink" href="#panics" title="Permanent link">&para;</a></h2>
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Style guide | Jujutsu docs</title><link rel="canonical" href="https://docs.jj-vcs.dev/latest/style_guide/"/><link rel="sitemap" href="/prerelease/sitemap-index.xml"/><link rel="shortcut icon" href="/prerelease/images/jj-logo.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.13"/><meta name="generator" content="Starlight v0.43.1"/><meta property="og:title" content="Style guide"/><meta property="og:type" content="article"/><meta property="og:url" content="https://docs.jj-vcs.dev/prerelease/style_guide/"/><meta property="og:locale" content="en"/><meta property="og:site_name" content="Jujutsu docs"/><meta name="twitter:card" content="summary_large_image"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/prerelease/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/prerelease/_astro/common.BidquhDP.css"><style>@layer starlight.components.icon{svg[data-astro-cid-hkc32dio]{color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/prerelease/_astro/page.CaUbzZF0.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/prerelease/" class="site-title sl-flex" data-astro-cid-6rvad3va><img alt src="/prerelease/_astro/jj-logo.CIiglsa3.svg" width="1024" height="1024" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Jujutsu docs</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/prerelease/_astro/Search.astro_astro_type_script_index_0_lang.BLZh6FPQ.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/jj-vcs/jj" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a><a href="https://discord.gg/dkmfj3aGQN" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>Discord</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M20.32 4.37a19.8 19.8 0 0 0-4.93-1.51 13.78 13.78 0 0 0-.64 1.28 18.27 18.27 0 0 0-5.5 0 12.64 12.64 0 0 0-.64-1.28h-.05A19.74 19.74 0 0 0 3.64 4.4 20.26 20.26 0 0 0 .11 18.09l.02.02a19.9 19.9 0 0 0 6.04 3.03l.04-.02a14.24 14.24 0 0 0 1.23-2.03.08.08 0 0 0-.05-.07 13.1 13.1 0 0 1-1.9-.92.08.08 0 0 1 .02-.1 10.2 10.2 0 0 0 .41-.31h.04a14.2 14.2 0 0 0 12.1 0l.04.01a9.63 9.63 0 0 0 .4.32.08.08 0 0 1-.03.1 12.29 12.29 0 0 1-1.9.91.08.08 0 0 0-.02.1 15.97 15.97 0 0 0 1.27 2.01h.04a19.84 19.84 0 0 0 6.03-3.05v-.03a20.12 20.12 0 0 0-3.57-13.69ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.22 0 2.18 1.1 2.16 2.42 0 1.34-.94 2.42-2.16 2.42Z"/></svg></a></div><div class="version-switcher" style="display: none;" data-astro-cid-g3bouzgm><label for="babae915-dc37-4430-8489-f868d183be42" class="sl-hidden" data-astro-cid-g3bouzgm>Select documentation version</label><select id="babae915-dc37-4430-8489-f868d183be42" class="version-select" data-astro-cid-g3bouzgm><option data-astro-cid-g3bouzgm>Loading versions...</option></select></div><script>(function(){const siteBase = "/";
+
+    // Fetch versions client-side and populate the dropdown
+    async function loadVersions() {
+      try {
+        const response = await fetch(`${siteBase}versions.json`);
+        if (!response.ok) {
+          // No versions.json available (e.g., in development)
+          return;
+        }
+
+        const versions = await response.json();
+        if (!versions || versions.length === 0) return;
+
+        // Determine current version from URL path
+        const pathMatch = window.location.pathname.slice(siteBase.length - 1).match(/^\/([^\/]+)/);
+        let currentVersion = 'unknown';
+
+        if (pathMatch) {
+          const pathVersion = pathMatch[1];
+          // Check if this is a direct version match
+          let versionObj = versions.find(v => v.version === pathVersion);
+          // Check if this matches an alias
+          if (!versionObj) {
+            versionObj = versions.find(v => v.aliases && v.aliases.includes(pathVersion));
+          }
+          currentVersion = versionObj?.version || pathVersion;
+        }
+
+        for (const select of document.querySelectorAll(".version-switcher > select.version-select")) {
+          // Clear and populate the select
+          select.innerHTML = '';
+          versions.forEach(v => {
+            const option = document.createElement('option');
+            option.value = v.version;
+
+            // Display title with alias if it has one
+            const displayTitle = v.aliases && v.aliases.length > 0
+              ? `${v.title} (${v.aliases.join(', ')})`
+              : v.title;
+            option.textContent = displayTitle;
+
+            if (v.version === currentVersion) {
+              option.selected = true;
+            }
+
+            select.appendChild(option);
+          });
+
+          // Show the container
+          select.parentElement.style.display = 'flex';
+
+          // Add change handler
+          select.addEventListener('change', (e) => {
+            const selectedVersion = e.target.value;
+            const currentPath = window.location.pathname.slice(siteBase.length - 1);
+            const versionRegex = /^\/[^\/]+/;
+            const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
+            window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
+          });
+        }
+      } catch (error) {
+        console.debug('Could not load versions.json:', error);
+      }
+    }
+
+    // The VersionSwitcher component exists twice in the DOM. Once for the
+    // desktop header bar and once for the mobile hamburger menu. Only one is
+    // visible at a time, but both exist. Because of that, we use this guard to
+    // avoid loading the versions.json file twice.
+    if (!globalThis.jjLoadVersionsStarted) {
+      globalThis.jjLoadVersionsStarted = true;
+      // Load versions when DOM is ready
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadVersions);
+      } else {
+        loadVersions();
+      }
+    }
+  })();</script><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0ywn63j" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Home</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Getting started</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/install-and-setup/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Installation and setup</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/tutorial/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Tutorial and bird&#39;s eye view</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/gerrit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working with Gerrit</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/github/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working with GitHub</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/windows/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working on Windows</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/faq/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAQ</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/testimonials/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Testimonials</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/community_tools/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Community-built tools</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Concepts</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/working-copy/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working copy</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/bookmarks/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Bookmarks</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/conflicts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Conflicts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/operation-log/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Operation log</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/glossary/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Glossary</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Guides</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/guides/cli-revision-options/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>CLI options for specifying revisions</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/guides/divergence/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Divergent changes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/guides/multiple-remotes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Multiple remotes</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Reference</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Configuration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/filesets/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Fileset language</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/revsets/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Revset language</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/templates/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Templating language</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/cli-reference/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>CLI reference</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Comparisons</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-comparison/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Git comparison</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-command-table/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Git command table</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-compatibility/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Git compatibility</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-experts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Jujutsu for Git experts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/sapling-comparison/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Sapling comparison</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/related-work/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Other related work</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Technical details</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/core_tenets/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Core tenets</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Architecture</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/concurrency/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Concurrency</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/conflicts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Conflicts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/revset-evaluation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Revset evaluation</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Contributing</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/contributing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Guidelines and &quot;How to...?&quot;</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/code-of-conduct/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Code of conduct</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/style_guide/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Style guide</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/project-decisions/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Project decisions</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design_docs/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Design docs</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design_doc_blueprint/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Design doc blueprint</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/releasing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Releasing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/governance/temporary-voting/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Temporary voting for governance</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/governance/governance/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Governance</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Design docs</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/git-submodules/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>git-submodules</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/git-submodule-storage/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>git-submodule-storage</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/run/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>jj run</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/sparse-v2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Sparse patterns v2</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/copy-tracking/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Copy tracking and tracing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/secure-config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Secure config</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/managed-config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Managed config</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/jj-converge-command/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>jj converge (aka resolve-divergence)</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/roadmap/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Development roadmap</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/changelog/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Changelog</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/jj-vcs/jj" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a><a href="https://discord.gg/dkmfj3aGQN" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>Discord</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M20.32 4.37a19.8 19.8 0 0 0-4.93-1.51 13.78 13.78 0 0 0-.64 1.28 18.27 18.27 0 0 0-5.5 0 12.64 12.64 0 0 0-.64-1.28h-.05A19.74 19.74 0 0 0 3.64 4.4 20.26 20.26 0 0 0 .11 18.09l.02.02a19.9 19.9 0 0 0 6.04 3.03l.04-.02a14.24 14.24 0 0 0 1.23-2.03.08.08 0 0 0-.05-.07 13.1 13.1 0 0 1-1.9-.92.08.08 0 0 1 .02-.1 10.2 10.2 0 0 0 .41-.31h.04a14.2 14.2 0 0 0 12.1 0l.04.01a9.63 9.63 0 0 0 .4.32.08.08 0 0 1-.03.1 12.29 12.29 0 0 1-1.9.91.08.08 0 0 0-.02.1 15.97 15.97 0 0 0 1.27 2.01h.04a19.84 19.84 0 0 0 6.03-3.05v-.03a20.12 20.12 0 0 0-3.57-13.69ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.22 0 2.18 1.1 2.16 2.42 0 1.34-.94 2.42-2.16 2.42Z"/></svg></a></div><div class="version-switcher" style="display: none;" data-astro-cid-g3bouzgm><label for="d4f51775-8733-4673-812b-207d8264a16a" class="sl-hidden" data-astro-cid-g3bouzgm>Select documentation version</label><select id="d4f51775-8733-4673-812b-207d8264a16a" class="version-select" data-astro-cid-g3bouzgm><option data-astro-cid-g3bouzgm>Loading versions...</option></select></div><script>(function(){const siteBase = "/";
+
+    // Fetch versions client-side and populate the dropdown
+    async function loadVersions() {
+      try {
+        const response = await fetch(`${siteBase}versions.json`);
+        if (!response.ok) {
+          // No versions.json available (e.g., in development)
+          return;
+        }
+
+        const versions = await response.json();
+        if (!versions || versions.length === 0) return;
+
+        // Determine current version from URL path
+        const pathMatch = window.location.pathname.slice(siteBase.length - 1).match(/^\/([^\/]+)/);
+        let currentVersion = 'unknown';
+
+        if (pathMatch) {
+          const pathVersion = pathMatch[1];
+          // Check if this is a direct version match
+          let versionObj = versions.find(v => v.version === pathVersion);
+          // Check if this matches an alias
+          if (!versionObj) {
+            versionObj = versions.find(v => v.aliases && v.aliases.includes(pathVersion));
+          }
+          currentVersion = versionObj?.version || pathVersion;
+        }
+
+        for (const select of document.querySelectorAll(".version-switcher > select.version-select")) {
+          // Clear and populate the select
+          select.innerHTML = '';
+          versions.forEach(v => {
+            const option = document.createElement('option');
+            option.value = v.version;
+
+            // Display title with alias if it has one
+            const displayTitle = v.aliases && v.aliases.length > 0
+              ? `${v.title} (${v.aliases.join(', ')})`
+              : v.title;
+            option.textContent = displayTitle;
+
+            if (v.version === currentVersion) {
+              option.selected = true;
+            }
+
+            select.appendChild(option);
+          });
+
+          // Show the container
+          select.parentElement.style.display = 'flex';
+
+          // Add change handler
+          select.addEventListener('change', (e) => {
+            const selectedVersion = e.target.value;
+            const currentPath = window.location.pathname.slice(siteBase.length - 1);
+            const versionRegex = /^\/[^\/]+/;
+            const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
+            window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
+          });
+        }
+      } catch (error) {
+        console.debug('Could not load versions.json:', error);
+      }
+    }
+
+    // The VersionSwitcher component exists twice in the DOM. Once for the
+    // desktop header bar and once for the mobile hamburger menu. Only one is
+    // visible at a time, but both exist. Because of that, we use this guard to
+    // avoid loading the versions.json file twice.
+    if (!globalThis.jjLoadVersionsStarted) {
+      globalThis.jjLoadVersionsStarted = true;
+      // Load versions when DOM is ready
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadVersions);
+      } else {
+        loadVersions();
+      }
+    }
+  })();</script><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#panics" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Panics</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#markdown" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Markdown</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#prefer-lower-level-tests-to-end-to-end-tests" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Prefer lower-level tests to end-to-end tests</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#logging-messages" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Logging messages</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#plural-forms" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Plural forms</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#rust" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Rust</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#documentation-comments" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Documentation comments</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#general" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>General</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#subcommand-comments" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Subcommand comments</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#command-argument-option-comments" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Command argument / option comments</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#fileset-revset-templating-language-functions" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Fileset / revset / templating language functions</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#toml" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>TOML</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/prerelease/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#panics" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Panics</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#markdown" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Markdown</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#prefer-lower-level-tests-to-end-to-end-tests" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Prefer lower-level tests to end-to-end tests</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#logging-messages" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Logging messages</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#plural-forms" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Plural forms</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#rust" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Rust</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#documentation-comments" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Documentation comments</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#general" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>General</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#subcommand-comments" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Subcommand comments</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#command-argument-option-comments" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Command argument / option comments</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#fileset-revset-templating-language-functions" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Fileset / revset / templating language functions</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#toml" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>TOML</span></a></li></ul></nav></starlight-toc><script type="module" src="/prerelease/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Style guide</h1></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><div class="sl-heading-wrapper level-h2"><h2 id="panics">Panics</h2><a class="sl-anchor-link" href="#panics"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Panics”</span></a></div>
 <p>Panics are not allowed, especially in code that may run on a server. Calling
-<code>.unwrap()</code> is okay if it's guaranteed to be safe by previous checks or
+<code dir="auto">.unwrap()</code> is okay if it’s guaranteed to be safe by previous checks or
 documented invariants. For example, if a function is documented as requiring a
-non-empty slice as input, it's fine to call <code>slice[0]</code> and panic.</p>
-<h2 id="markdown">Markdown<a class="headerlink" href="#markdown" title="Permanent link">&para;</a></h2>
+non-empty slice as input, it’s fine to call <code dir="auto">slice[0]</code> and panic.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="markdown">Markdown</h2><a class="sl-anchor-link" href="#markdown"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Markdown”</span></a></div>
 <p>Try to wrap at 80 columns. Rumdl checks Markdown in CI;
 line-length checks are not enabled yet.</p>
-<p>Local installation is optional. To check or fix Markdown with the repository's
-configuration, run <code>mise check:markdown</code> or <code>mise fix:markdown</code>. Mise installs
-the pinned rumdl binary as needed. Without mise, run <code>uvx rumdl check .</code>. If
+<p>Local installation is optional. To check or fix Markdown with the repository’s
+configuration, run <code dir="auto">mise check:markdown</code> or <code dir="auto">mise fix:markdown</code>. Mise installs
+the pinned rumdl binary as needed. Without mise, run <code dir="auto">uvx rumdl check .</code>. If
 its results differ from CI, pin the version CI uses with
-<code>uvx rumdl@VERSION check .</code>, where <code>VERSION</code> is <code>rumdl_version</code> in
-<code>.config/mise.toml</code>.</p>
+<code dir="auto">uvx rumdl@VERSION check .</code>, where <code dir="auto">VERSION</code> is <code dir="auto">rumdl_version</code> in
+<code dir="auto">.config/mise.toml</code>.</p>
 <p>The Nix development shell also includes rumdl. Run
-<code>nix develop -c rumdl check .</code> to check Markdown,
-or add <code>--fix</code> to apply fixes.</p>
-<p>Editors should use <code>.config/rumdl.toml</code> rather than a separate rule
+<code dir="auto">nix develop -c rumdl check .</code> to check Markdown,
+or add <code dir="auto">--fix</code> to apply fixes.</p>
+<p>Editors should use <code dir="auto">.config/rumdl.toml</code> rather than a separate rule
 set. The configuration records counts and default settings for disabled rules.
 Enable further rules and their cleanup in separate changes.</p>
-<h2 id="prefer-lower-level-tests-to-end-to-end-tests">Prefer lower-level tests to end-to-end tests<a class="headerlink" href="#prefer-lower-level-tests-to-end-to-end-tests" title="Permanent link">&para;</a></h2>
-<p>When possible, prefer lower-level tests that don't use the <code>jj</code> binary.
+<div class="sl-heading-wrapper level-h2"><h2 id="prefer-lower-level-tests-to-end-to-end-tests">Prefer lower-level tests to end-to-end tests</h2><a class="sl-anchor-link" href="#prefer-lower-level-tests-to-end-to-end-tests"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Prefer lower-level tests to end-to-end tests”</span></a></div>
+<p>When possible, prefer lower-level tests that don’t use the <code dir="auto">jj</code> binary.
 End-to-end tests are much slower than similar tests that create a repo using
-<code>jj-lib</code> (roughly 100x slower). It's also often easier to test edge cases in
+<code dir="auto">jj-lib</code> (roughly 100x slower). It’s also often easier to test edge cases in
 lower-level tests.</p>
 <p>It can still be useful to add a test case or two to check that the lower-level
 functionality is correctly hooked up in the CLI. For example, the end-to-end
-tests for <code>jj log</code> don't need to test that all kinds of revsets are evaluated
-correctly (we have tests in <code>jj-lib</code> for that), but they should check that the
-<code>-r</code> flag is respected.</p>
+tests for <code dir="auto">jj log</code> don’t need to test that all kinds of revsets are evaluated
+correctly (we have tests in <code dir="auto">jj-lib</code> for that), but they should check that the
+<code dir="auto">-r</code> flag is respected.</p>
 <p>Use end-to-end tests for testing the CLI commands themselves.</p>
-<h2 id="logging-messages">Logging messages<a class="headerlink" href="#logging-messages" title="Permanent link">&para;</a></h2>
-<p>When messages are logged, such as with <code>writeln!(ui.status(), "Message...")?;</code>,
+<div class="sl-heading-wrapper level-h2"><h2 id="logging-messages">Logging messages</h2><a class="sl-anchor-link" href="#logging-messages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Logging messages”</span></a></div>
+<p>When messages are logged, such as with <code dir="auto">writeln!(ui.status(), "Message...")?;</code>,
 prefer to end the message with a period as if it were a full sentence. For
 example:</p>
-<div class="highlight"><pre><span></span><code><span class="c1">// CORRECT:</span>
-<span class="fm">writeln!</span><span class="p">(</span><span class="n">ui</span><span class="p">.</span><span class="n">status</span><span class="p">(),</span><span class="w"> </span><span class="s">&quot;Rebased {num_rebased} descendant commits.&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span>
-<span class="c1">// INCORRECT:</span>
-<span class="fm">writeln!</span><span class="p">(</span><span class="n">ui</span><span class="p">.</span><span class="n">status</span><span class="p">(),</span><span class="w"> </span><span class="s">&quot;Rebased {num_rebased} descendant commits&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span>
-</code></pre></div>
+<div class="expressive-code"><link rel="stylesheet" href="/prerelease/_astro/ec.w36nc.css"><script type="module" src="/prerelease/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">status</span><span style="--0:#D6DEEB;--1:#403F53">(), </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">Rebased {num_rebased} descendant commits.</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">status</span><span style="--0:#D6DEEB;--1:#403F53">(), </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">Rebased {num_rebased} descendant commits</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// CORRECT:writeln!(ui.status(), &#x22;Rebased {num_rebased} descendant commits.&#x22;)?;// INCORRECT:writeln!(ui.status(), &#x22;Rebased {num_rebased} descendant commits&#x22;)?;"><div></div></button></div></figure></div>
 <p>There are of course exceptions to this, such as messages that are printing
 interpolated values at the end, or need to print some templated value:</p>
-<div class="highlight"><pre><span></span><code><span class="c1">// These are fine:</span>
-<span class="fm">writeln!</span><span class="p">(</span>
-<span class="w">    </span><span class="n">ui</span><span class="p">.</span><span class="n">status</span><span class="p">(),</span>
-<span class="w">    </span><span class="s">&quot;Operation left uncommitted because --no-integrate-operation was requested: {}&quot;</span><span class="p">,</span>
-<span class="w">    </span><span class="n">short_operation_hash</span><span class="p">(</span><span class="bp">self</span><span class="p">.</span><span class="n">repo</span><span class="p">().</span><span class="n">op_id</span><span class="p">())</span>
-<span class="p">)</span><span class="o">?</span><span class="p">;</span>
-<span class="fm">writeln!</span><span class="p">(</span><span class="n">ui</span><span class="p">.</span><span class="n">warning_default</span><span class="p">(),</span><span class="w"> </span><span class="s">&quot;No matching entries for paths: {paths}&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span>
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// These are fine:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">status</span><span style="--0:#D6DEEB;--1:#403F53">(),</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">Operation left uncommitted because --no-integrate-operation was requested: {}</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#82AAFF;--1:#3B61B0">short_operation_hash</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#7FDBCA;--1:#096E72">self.</span><span style="--0:#82AAFF;--1:#3B61B0">repo</span><span style="--0:#D6DEEB;--1:#403F53">()</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">op_id</span><span style="--0:#D6DEEB;--1:#403F53">())</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">warning_default</span><span style="--0:#D6DEEB;--1:#403F53">(), </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">No matching entries for paths: {paths}</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// These are fine:writeln!(    ui.status(),    &#x22;Operation left uncommitted because --no-integrate-operation was requested: {}&#x22;,    short_operation_hash(self.repo().op_id()))?;writeln!(ui.warning_default(), &#x22;No matching entries for paths: {paths}&#x22;)?;"><div></div></button></div></figure></div>
 <p>Also try not to put periods right after any printed IDs or symbols (such as
 commit IDs), since users may double click to copy the value, which may include
 the period.</p>
-<h3 id="plural-forms">Plural forms<a class="headerlink" href="#plural-forms" title="Permanent link">&para;</a></h3>
-<p>Do not special-case singular vs. plural forms in messages with a "number
-object(s)" format; always use the plural form, regardless of the number being
+<div class="sl-heading-wrapper level-h3"><h3 id="plural-forms">Plural forms</h3><a class="sl-anchor-link" href="#plural-forms"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Plural forms”</span></a></div>
+<p>Do not special-case singular vs. plural forms in messages with a “number
+object(s)” format; always use the plural form, regardless of the number being
 used:</p>
-<div class="highlight"><pre><span></span><code><span class="c1">// CORRECT:</span>
-<span class="fm">writeln!</span><span class="p">(</span><span class="n">ui</span><span class="p">.</span><span class="n">status</span><span class="p">(),</span><span class="w"> </span><span class="s">&quot;Rebased {num_rebased} descendant commits.&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span>
-<span class="c1">// INCORRECT:</span>
-<span class="fm">writeln!</span><span class="p">(</span><span class="n">ui</span><span class="p">.</span><span class="n">status</span><span class="p">(),</span><span class="w"> </span><span class="s">&quot;Rebased {num_rebased} descendant commit(s).&quot;</span><span class="p">)</span><span class="o">?</span><span class="p">;</span>
-<span class="fm">writeln!</span><span class="p">(</span>
-<span class="w">  </span><span class="n">ui</span><span class="p">.</span><span class="n">status</span><span class="p">(),</span>
-<span class="w">  </span><span class="s">&quot;Rebased {num_rebased} descendant commit{}.&quot;</span><span class="p">,</span>
-<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="n">num_rebased</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">&quot;s&quot;</span><span class="w"> </span><span class="p">}</span>
-<span class="p">)</span><span class="o">?</span><span class="p">;</span>
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">status</span><span style="--0:#D6DEEB;--1:#403F53">(), </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">Rebased {num_rebased} descendant commits.</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">status</span><span style="--0:#D6DEEB;--1:#403F53">(), </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">Rebased {num_rebased} descendant commit(s).</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">writeln!</span><span style="--0:#D6DEEB;--1:#403F53">(</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#C5E478;--1:#3B61B0">ui</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">status</span><span style="--0:#D6DEEB;--1:#403F53">(),</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">Rebased {num_rebased} descendant commit{}.</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#C792EA;--1:#8844AE">if</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">num_rebased</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">==</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#F78C6C;--1:#AA0982">1</span><span style="--0:#D6DEEB;--1:#403F53"> { </span><span style="--0:#D9F5DD;--1:#111111">""</span><span style="--0:#D6DEEB;--1:#403F53"> } </span><span style="--0:#C792EA;--1:#8844AE">else</span><span style="--0:#D6DEEB;--1:#403F53"> { </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">s</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">)</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// CORRECT:writeln!(ui.status(), &#x22;Rebased {num_rebased} descendant commits.&#x22;)?;// INCORRECT:writeln!(ui.status(), &#x22;Rebased {num_rebased} descendant commit(s).&#x22;)?;writeln!(  ui.status(),  &#x22;Rebased {num_rebased} descendant commit{}.&#x22;,  if num_rebased == 1 { &#x22;&#x22; } else { &#x22;s&#x22; })?;"><div></div></button></div></figure></div>
 <p>If a message is only referring to a single specific object without any numbers
 involved, use the singular form.</p>
-<h2 id="rust">Rust<a class="headerlink" href="#rust" title="Permanent link">&para;</a></h2>
+<div class="sl-heading-wrapper level-h2"><h2 id="rust">Rust</h2><a class="sl-anchor-link" href="#rust"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Rust”</span></a></div>
 <ul>
-<li>Prefer Itertools <code>collect_vec()</code> and <code>try_collect()</code> over annotated
-  <code>.collect::&lt;Vec&lt;...&gt;&gt;()</code> calls.<div class="highlight"><pre><span></span><code><span class="c1">// CORRECT:</span>
-
-<span class="kd">let</span><span class="w"> </span><span class="n">commits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">workspace_helper</span><span class="p">.</span><span class="n">parse_union_revsets</span><span class="p">(</span><span class="o">&amp;</span><span class="n">revs</span><span class="p">)</span>
-<span class="w">  </span><span class="p">.</span><span class="n">ids</span><span class="p">()</span>
-<span class="w">  </span><span class="p">.</span><span class="n">collect_vec</span><span class="p">();</span>
-
-<span class="kd">let</span><span class="w"> </span><span class="n">fallible_commits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">commits</span><span class="p">.</span><span class="n">iter</span><span class="p">().</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">c</span><span class="o">|</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="n">get</span><span class="p">(</span><span class="n">c</span><span class="p">))</span>
-<span class="w">  </span><span class="p">.</span><span class="n">try_collect</span><span class="p">()</span><span class="o">?</span><span class="p">;</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="c1">// INCORRECT: The annotation is used</span>
-
-<span class="kd">let</span><span class="w"> </span><span class="n">commits</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="n">_</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">workspace_helper</span><span class="p">.</span><span class="n">parse_union_revsets</span><span class="p">(</span><span class="o">&amp;</span><span class="n">revs</span><span class="p">)</span>
-<span class="w">  </span><span class="p">.</span><span class="n">ids</span><span class="p">()</span>
-<span class="w">  </span><span class="p">.</span><span class="n">collect</span><span class="p">();</span>
-
-<span class="kd">let</span><span class="w"> </span><span class="n">fallible_commits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">commits</span><span class="p">.</span><span class="n">iter</span><span class="p">().</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">c</span><span class="o">|</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="n">get</span><span class="p">(</span><span class="n">c</span><span class="p">))</span>
-<span class="w">  </span><span class="p">.</span><span class="n">collect</span><span class="p">::</span><span class="o">&lt;</span><span class="nb">Vec</span><span class="o">&lt;</span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">CommandError</span><span class="o">&gt;&gt;</span><span class="p">()</span><span class="o">?</span><span class="p">;</span>
-</code></pre></div>
+<li>
+<p>Prefer Itertools <code dir="auto">collect_vec()</code> and <code dir="auto">try_collect()</code> over annotated
+<code dir="auto">.collect::&#x3C;Vec&#x3C;...>>()</code> calls.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// CORRECT:</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">let</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">commits</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">workspace_helper</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">parse_union_revsets</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#C5E478;--1:#3B61B0">revs</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">ids</span><span style="--0:#D6DEEB;--1:#403F53">()</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">collect_vec</span><span style="--0:#D6DEEB;--1:#403F53">();</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">let</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">fallible_commits</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">commits</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">iter</span><span style="--0:#D6DEEB;--1:#403F53">()</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">map</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C792EA;--1:#8844AE">|</span><span style="--0:#C5E478;--1:#3B61B0">c</span><span style="--0:#C792EA;--1:#8844AE">|</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">store</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">get</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">c</span><span style="--0:#D6DEEB;--1:#403F53">))</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">try_collect</span><span style="--0:#D6DEEB;--1:#403F53">()</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// CORRECT:let commits = workspace_helper.parse_union_revsets(&#x26;revs)  .ids()  .collect_vec();let fallible_commits = commits.iter().map(|c| store.get(c))  .try_collect()?;"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// INCORRECT: The annotation is used</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">let</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">commits</span><span style="--0:#7FDBCA;--1:#096E72">:</span><span style="--0:#D6DEEB;--1:#403F53"> Vec&#x3C;</span><span style="--0:#C5E478;--1:#3B61B0">_</span><span style="--0:#D6DEEB;--1:#403F53">> </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">workspace_helper</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">parse_union_revsets</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#C5E478;--1:#3B61B0">revs</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">ids</span><span style="--0:#D6DEEB;--1:#403F53">()</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">collect</span><span style="--0:#D6DEEB;--1:#403F53">();</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">let</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">fallible_commits</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">commits</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">iter</span><span style="--0:#D6DEEB;--1:#403F53">()</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">map</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C792EA;--1:#8844AE">|</span><span style="--0:#C5E478;--1:#3B61B0">c</span><span style="--0:#C792EA;--1:#8844AE">|</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#C5E478;--1:#3B61B0">store</span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">get</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">c</span><span style="--0:#D6DEEB;--1:#403F53">))</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">.</span><span style="--0:#82AAFF;--1:#3B61B0">collect</span><span style="--0:#7FDBCA;--1:#096E72">::</span><span style="--0:#D6DEEB;--1:#403F53">&#x3C;Vec&#x3C;</span><span style="--0:#C5E478;--1:#3B61B0">_</span><span style="--0:#D6DEEB;--1:#403F53">, CommandError>>()</span><span style="--0:#7FDBCA;--1:#096E72">?</span><span style="--0:#D6DEEB;--1:#403F53">;</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// INCORRECT: The annotation is usedlet commits: Vec<_> = workspace_helper.parse_union_revsets(&#x26;revs)  .ids()  .collect();let fallible_commits = commits.iter().map(|c| store.get(c))  .collect::<Vec<_, CommandError>>()?;"><div></div></button></div></figure></div>
 </li>
 </ul>
-<h2 id="documentation-comments">Documentation comments<a class="headerlink" href="#documentation-comments" title="Permanent link">&para;</a></h2>
-<h3 id="general">General<a class="headerlink" href="#general" title="Permanent link">&para;</a></h3>
-<p>In general, try to follow <a href="https://github.com/rust-lang/rfcs/blob/master/text/1574-more-api-documentation-conventions.md"><code>rust-lang/rfcs</code> 1574</a>. The
+<div class="sl-heading-wrapper level-h2"><h2 id="documentation-comments">Documentation comments</h2><a class="sl-anchor-link" href="#documentation-comments"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Documentation comments”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="general">General</h3><a class="sl-anchor-link" href="#general"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “General”</span></a></div>
+<p>In general, try to follow <a href="https://github.com/rust-lang/rfcs/blob/master/text/1574-more-api-documentation-conventions.md"><code dir="auto">rust-lang/rfcs</code> 1574</a>. The
 important points are:</p>
 <ul>
 <li>
-<p>Use documentation comments (<code>///</code>) on types, functions, and fields.</p>
+<p>Use documentation comments (<code dir="auto">///</code>) on types, functions, and fields.</p>
 </li>
 <li>
 <p>Use Markdown where appropriate, such as for symbols, code blocks, headings,
-  etc.</p>
+etc.</p>
 </li>
 <li>
 <p>The first line of a doc comment should be a single-line short sentence that
-  summarizes the element being described. There is no hard rule for "short", but
-  try to make it both clear and succinct.</p>
+summarizes the element being described. There is no hard rule for “short”, but
+try to make it both clear and succinct.</p>
 <ul>
 <li>
 <p>Since doc comments are interpreted as Markdown, there must be a blank
-  comment line between this first line and the rest of the comment:</p>
-<div class="highlight"><pre><span></span><code><span class="c1">// CORRECT:</span>
-
-<span class="sd">/// Foos the given `bar` and `baz`.</span>
-<span class="sd">///</span>
-<span class="sd">/// More description about this very important function.</span>
-<span class="k">fn</span><span class="w"> </span><span class="nf">foo</span><span class="p">(</span><span class="n">bar</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">Bar</span><span class="p">,</span><span class="w"> </span><span class="n">baz</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">Baz</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="o">..</span><span class="p">.</span><span class="w"> </span><span class="p">}</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="c1">// INCORRECT: This entire comment will be interpreted as the &quot;first line&quot;.</span>
-
-<span class="sd">/// Foos the given `bar` and `baz`.</span>
-<span class="sd">/// More description about this very important function.</span>
-<span class="k">fn</span><span class="w"> </span><span class="nf">foo</span><span class="p">(</span><span class="n">bar</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">Bar</span><span class="p">,</span><span class="w"> </span><span class="n">baz</span><span class="p">:</span><span class="w"> </span><span class="kp">&amp;</span><span class="nc">Baz</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="o">..</span><span class="p">.</span><span class="w"> </span><span class="p">}</span>
-</code></pre></div>
+comment line between this first line and the rest of the comment:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// CORRECT:</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F">/// Foos the given `bar` and `baz`.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F">///</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F">/// More description about this very important function.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">fn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">foo</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">bar</span><span style="--0:#7FDBCA;--1:#096E72">:</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#D6DEEB;--1:#403F53">Bar, </span><span style="--0:#C5E478;--1:#3B61B0">baz</span><span style="--0:#7FDBCA;--1:#096E72">:</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#D6DEEB;--1:#403F53">Baz) { </span><span style="--0:#7FDBCA;--1:#096E72">...</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// CORRECT:/// Foos the given &#x60;bar&#x60; and &#x60;baz&#x60;.////// More description about this very important function.fn foo(bar: &#x26;Bar, baz: &#x26;Baz) { ... }"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5D6376">// INCORRECT: This entire comment will be interpreted as the "first line".</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F">/// Foos the given `bar` and `baz`.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F">/// More description about this very important function.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">fn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">foo</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C5E478;--1:#3B61B0">bar</span><span style="--0:#7FDBCA;--1:#096E72">:</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#D6DEEB;--1:#403F53">Bar, </span><span style="--0:#C5E478;--1:#3B61B0">baz</span><span style="--0:#7FDBCA;--1:#096E72">:</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#7FDBCA;--1:#096E72">&#x26;</span><span style="--0:#D6DEEB;--1:#403F53">Baz) { </span><span style="--0:#7FDBCA;--1:#096E72">...</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="// INCORRECT: This entire comment will be interpreted as the &#x22;first line&#x22;./// Foos the given &#x60;bar&#x60; and &#x60;baz&#x60;./// More description about this very important function.fn foo(bar: &#x26;Bar, baz: &#x26;Baz) { ... }"><div></div></button></div></figure></div>
 </li>
 <li>
 <p>For functions, this summary line should be written in third-person singular
-  present indicative form ("Returns ..." instead of "Return ..."). You can
-  imagine an implicit "This function..." or the function's name before the
-  summary line.</p>
+present indicative form (“Returns …” instead of “Return …”). You can
+imagine an implicit “This function…” or the function’s name before the
+summary line.</p>
 </li>
 </ul>
 </li>
 <li>
 <p>The rest of the comment after the first line should generally be written in
-  complete sentences. But use your own judgment too; for example a sentence that
-  says "Returns blah blah." would be fine.</p>
+complete sentences. But use your own judgment too; for example a sentence that
+says “Returns blah blah.” would be fine.</p>
 </li>
 </ul>
-<h3 id="subcommand-comments">Subcommand comments<a class="headerlink" href="#subcommand-comments" title="Permanent link">&para;</a></h3>
-<p>Specifically for <code>jj</code> subcommands:</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="subcommand-comments">Subcommand comments</h3><a class="sl-anchor-link" href="#subcommand-comments"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Subcommand comments”</span></a></div>
+<p>Specifically for <code dir="auto">jj</code> subcommands:</p>
 <ul>
 <li>
-<p>Doc comments for subcommands should describe its corresponding <code>*Args</code> struct.
-  For example, documentation for <code>jj new</code> goes on <code>struct NewArgs</code>.</p>
+<p>Doc comments for subcommands should describe its corresponding <code dir="auto">*Args</code> struct.
+For example, documentation for <code dir="auto">jj new</code> goes on <code dir="auto">struct NewArgs</code>.</p>
 </li>
 <li>
 <p>As above, write an appropriate short first line for the command, but do not
-  include a trailing period / full stop. See <code>jj -h</code> for examples (<code>--help</code> will
-  show the full doc comment for each command, while the short form <code>-h</code> will
-  only show the first line).</p>
+include a trailing period / full stop. See <code dir="auto">jj -h</code> for examples (<code dir="auto">--help</code> will
+show the full doc comment for each command, while the short form <code dir="auto">-h</code> will
+only show the first line).</p>
 <ul>
 <li>
 <p>Use imperative mood, as if you are telling the command what to do (giving it
-  a command, if you will).</p>
+a command, if you will).</p>
 </li>
 <li>
-<p>If the subcommand is actually a "collection" of subcommands (such as
-  <code>jj config</code> or <code>jj bookmark</code>), prefer to use the format "Manage ...", such
-  as "Manage config options" or "Manage bookmarks". But use your own judgment;
-  if it sounds awkward, "Commands for ..." or whatever you come up with would
-  probably be fine.</p>
+<p>If the subcommand is actually a “collection” of subcommands (such as
+<code dir="auto">jj config</code> or <code dir="auto">jj bookmark</code>), prefer to use the format “Manage …”, such
+as “Manage config options” or “Manage bookmarks”. But use your own judgment;
+if it sounds awkward, “Commands for …” or whatever you come up with would
+probably be fine.</p>
 </li>
 </ul>
-<div class="highlight"><pre><span></span><code>CORRECT:
-$ jj new -h
-Create a new, empty change and (by default) edit it in the working copy
-
-$ jj bookmark create -h
-Create a new bookmark
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>INCORRECT:
-$ jj new -h
-Creates a new, empty change. The default behavior is to immediately edit this new change, but pass `--no-edit` to avoid this.
-
-$ jj bookmark create -h
-Creates new bookmarks with the given names and assigns them to the given target revision, which defaults to `@`.
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">$ jj new -h</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Create a new, empty change and (by default) edit it in the working copy</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">$ jj bookmark create -h</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Create a new bookmark</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="CORRECT:$ jj new -hCreate a new, empty change and (by default) edit it in the working copy$ jj bookmark create -hCreate a new bookmark"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">$ jj new -h</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Creates a new, empty change. The default behavior is to immediately edit this new change, but pass `--no-edit` to avoid this.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">$ jj bookmark create -h</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Creates new bookmarks with the given names and assigns them to the given target revision, which defaults to `@`.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="INCORRECT:$ jj new -hCreates a new, empty change. The default behavior is to immediately edit this new change, but pass &#x60;--no-edit&#x60; to avoid this.$ jj bookmark create -hCreates new bookmarks with the given names and assigns them to the given target revision, which defaults to &#x60;@&#x60;."><div></div></button></div></figure></div>
 </li>
 <li>
 <p>The rest of the command documentation should be written in complete sentences.</p>
 </li>
 <li>
-<p>If the command requires complex explanation, such as <code>jj rebase</code>, prefer to
-  fully explain it in the command's doc comment rather than in some other online
-  documentation page so that all the relevant info can still be accessed via the
-  CLI.</p>
+<p>If the command requires complex explanation, such as <code dir="auto">jj rebase</code>, prefer to
+fully explain it in the command’s doc comment rather than in some other online
+documentation page so that all the relevant info can still be accessed via the
+CLI.</p>
 <ul>
-<li>For example, <code>jj rebase --help</code>.</li>
-<li>Markdown can be used, but make sure to use at least level 3 headings (<code>###</code>
-  or more). The CLI reference page uses level 2 headings for each command
-  (e.g., <code>## jj root</code>), so the Table of Contents might break if any command
-  documentation uses level 1 or level 2 headings.</li>
+<li>For example, <code dir="auto">jj rebase --help</code>.</li>
+<li>Markdown can be used, but make sure to use at least level 3 headings (<code dir="auto">###</code>
+or more). The CLI reference page uses level 2 headings for each command
+(e.g., <code dir="auto">## jj root</code>), so the Table of Contents might break if any command
+documentation uses level 1 or level 2 headings.</li>
 </ul>
 </li>
 <li>
-<p>Default aliases (i.e., those defined in <a href="https://github.com/jj-vcs/jj/blob/main/cli/src/config/misc.toml"><code>misc.toml</code></a>) are not
-  automatically shown by <code>clap</code>, since it doesn't know about them. Mention these
-  at the end of the first line for the command in question in the format
-  <code>[default alias: &lt;alias&gt;]</code>. For example, the first line of <code>jj describe</code> is:</p>
-<div class="highlight"><pre><span></span><code>Update the change description or other metadata [default alias: desc]
-</code></pre></div>
+<p>Default aliases (i.e., those defined in <a href="https://github.com/jj-vcs/jj/blob/main/cli/src/config/misc.toml"><code dir="auto">misc.toml</code></a>) are not
+automatically shown by <code dir="auto">clap</code>, since it doesn’t know about them. Mention these
+at the end of the first line for the command in question in the format
+<code dir="auto">[default alias: &#x3C;alias>]</code>. For example, the first line of <code dir="auto">jj describe</code> is:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Update the change description or other metadata [default alias: desc]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="Update the change description or other metadata [default alias: desc]"><div></div></button></div></figure></div>
 </li>
 <li>
 <p>Very loose guidance, but if you are adding a new command, prefer single
-  "action" words (e.g., verbs) over compound words or portmanteaus. It can be a
-  good idea to add a new subcommand instead. Please ask for feedback on names if
-  you are struggling to come up with something or are unsure about a name.</p>
+“action” words (e.g., verbs) over compound words or portmanteaus. It can be a
+good idea to add a new subcommand instead. Please ask for feedback on names if
+you are struggling to come up with something or are unsure about a name.</p>
 </li>
 <li>
 <p>If you are unsure how your comment will look after being processed, run the
-  <code>test_generate_markdown_docs_in_docs_dir</code> test to generate
-  <code>cli-reference@.md.snap</code>.</p>
+<code dir="auto">test_generate_markdown_docs_in_docs_dir</code> test to generate
+<code dir="auto">cli-reference@.md.snap</code>.</p>
 </li>
 </ul>
-<h3 id="command-argument-option-comments">Command argument / option comments<a class="headerlink" href="#command-argument-option-comments" title="Permanent link">&para;</a></h3>
-<p>Specifically for <code>jj</code> command arguments / options:</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="command-argument-option-comments">Command argument / option comments</h3><a class="sl-anchor-link" href="#command-argument-option-comments"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Command argument / option comments”</span></a></div>
+<p>Specifically for <code dir="auto">jj</code> command arguments / options:</p>
 <ul>
 <li>
 <p>As above, write an appropriate short first line for the arg, but do not
-  include a trailing period / full stop. See <code>jj &lt;command&gt; -h</code> for examples
-  (<code>--help</code> will show the full doc comment for each arg, while the short form
-  <code>-h</code> will only show the first line).</p>
+include a trailing period / full stop. See <code dir="auto">jj &#x3C;command> -h</code> for examples
+(<code dir="auto">--help</code> will show the full doc comment for each arg, while the short form
+<code dir="auto">-h</code> will only show the first line).</p>
 <ul>
 <li>
 <p>Since arguments can be things or actions or whatever, there is no hard rule
-  for the form of the first line. If it is a noun, such as <code>-R</code>/<code>--repository</code>
-  or <code>--config</code>, a good first line could be the answer to the question "What
-  is <code>&lt;arg&gt;</code>?" If it is a verb, such as <code>--quiet</code>, try to stick with
-  imperative mood (as if you're telling the command how to behave if this flag
-  is present). Use your own judgment for what might be clearest for users.</p>
+for the form of the first line. If it is a noun, such as <code dir="auto">-R</code>/<code dir="auto">--repository</code>
+or <code dir="auto">--config</code>, a good first line could be the answer to the question “What
+is <code dir="auto">&#x3C;arg></code>?” If it is a verb, such as <code dir="auto">--quiet</code>, try to stick with
+imperative mood (as if you’re telling the command how to behave if this flag
+is present). Use your own judgment for what might be clearest for users.</p>
 </li>
 <li>
-<p>If the argument can be repeated, append "(can be repeated)" to the end of
-  the first line.</p>
+<p>If the argument can be repeated, append “(can be repeated)” to the end of
+the first line.</p>
 </li>
 <li>
 <p>If the argument can be repeated, prefer to make the argument name singular
-  instead of plural, but speak about the "things" in the plural in the
-  documentation. This makes the experience of specifying the values on the
-  command line simpler and more consistent.</p>
+instead of plural, but speak about the “things” in the plural in the
+documentation. This makes the experience of specifying the values on the
+command line simpler and more consistent.</p>
 <ul>
 <li>Note that the name of the struct field can be different from the name of
-  the argument according to <code>clap</code>:
-  <div class="highlight"><pre><span></span><code><span class="cp">#[arg(long = </span><span class="s">&quot;flag&quot;</span><span class="cp">)]</span>
-<span class="n">my_values</span><span class="p">:</span><span class="w"> </span><span class="nc">MyType</span><span class="p">,</span>
-</code></pre></div>
-  This section is mostly discussing the user-facing argument / option names;
-  how you name variables is up to you.</li>
+the argument according to <code dir="auto">clap</code>:
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="rust"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">#[arg(long </span><span style="--0:#C792EA;--1:#8844AE">=</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#ECC48D;--1:#984E4D">flag</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">)]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">my_values</span><span style="--0:#7FDBCA;--1:#096E72">:</span><span style="--0:#D6DEEB;--1:#403F53"> MyType,</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="#[arg(long = &#x22;flag&#x22;)]my_values: MyType,"><div></div></button></div></figure></div>
+This section is mostly discussing the user-facing argument / option names;
+how you name variables is up to you.</li>
 </ul>
 </li>
 </ul>
-<div class="highlight"><pre><span></span><code>CORRECT / PREFERRED:
---ignore-working-copy  Don&#39;t snapshot the working copy, and don&#39;t update it
---quiet                Silence non-primary command output
---no-pager             Disable the pager
---config &lt;NAME=VALUE&gt;  Additional configuration options (can be repeated)
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>INCORRECT / LESS PREFERRED:
---ignore-working-copy   No snapshotting (so working copy is ignored).
---quiet                 Provide this option to skip non-primary command output.
---no-pager              Disables the pager.
---configs &lt;NAME=VALUE&gt;  Override some configuration options.
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">CORRECT / PREFERRED:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--ignore-working-copy  Don't snapshot the working copy, and don't update it</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--quiet                Silence non-primary command output</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--no-pager             Disable the pager</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--config &#x3C;NAME=VALUE>  Additional configuration options (can be repeated)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="CORRECT / PREFERRED:--ignore-working-copy  Don&#x27;t snapshot the working copy, and don&#x27;t update it--quiet                Silence non-primary command output--no-pager             Disable the pager--config <NAME=VALUE>  Additional configuration options (can be repeated)"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">INCORRECT / LESS PREFERRED:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--ignore-working-copy   No snapshotting (so working copy is ignored).</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--quiet                 Provide this option to skip non-primary command output.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--no-pager              Disables the pager.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">--configs &#x3C;NAME=VALUE>  Override some configuration options.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="INCORRECT / LESS PREFERRED:--ignore-working-copy   No snapshotting (so working copy is ignored).--quiet                 Provide this option to skip non-primary command output.--no-pager              Disables the pager.--configs <NAME=VALUE>  Override some configuration options."><div></div></button></div></figure></div>
 </li>
 <li>
-<p>Short options and visible aliases are automatically shown by <code>clap</code>, so no
-  need to mention them explicitly (for simple cases). However, it may be good to
-  mention conflicting arguments / options or how options interact with each
-  other if applicable.</p>
+<p>Short options and visible aliases are automatically shown by <code dir="auto">clap</code>, so no
+need to mention them explicitly (for simple cases). However, it may be good to
+mention conflicting arguments / options or how options interact with each
+other if applicable.</p>
 </li>
 <li>
 <p>If an argument has a default value, mention what it is, probably in the full
-  description (i.e., not the first line).</p>
+description (i.e., not the first line).</p>
 <ul>
 <li>In cases where this default comes from a configurable setting, such as
-  <code>revsets.log</code> for <code>--revisions</code> in <code>jj log</code>, mention the setting. Prefer not
-  to also spell out the default value of the setting, since that introduces
-  toil and potential inconsistency if the default ever changes in the future.</li>
+<code dir="auto">revsets.log</code> for <code dir="auto">--revisions</code> in <code dir="auto">jj log</code>, mention the setting. Prefer not
+to also spell out the default value of the setting, since that introduces
+toil and potential inconsistency if the default ever changes in the future.</li>
 </ul>
 </li>
 <li>
 <p>If you are unsure how your comment will look after being processed, run the
-  <code>test_generate_markdown_docs_in_docs_dir</code> test to generate
-  <code>cli-reference@.md.snap</code>.</p>
+<code dir="auto">test_generate_markdown_docs_in_docs_dir</code> test to generate
+<code dir="auto">cli-reference@.md.snap</code>.</p>
 </li>
 </ul>
-<h3 id="fileset-revset-templating-language-functions">Fileset / revset / templating language functions<a class="headerlink" href="#fileset-revset-templating-language-functions" title="Permanent link">&para;</a></h3>
+<div class="sl-heading-wrapper level-h3"><h3 id="fileset-revset-templating-language-functions">Fileset / revset / templating language functions</h3><a class="sl-anchor-link" href="#fileset-revset-templating-language-functions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Fileset / revset / templating language functions”</span></a></div>
 <p>(Note: In the templating language, this guidance also applies to all type
 methods.)</p>
-<h4 id="function-signatures">Function signatures<a class="headerlink" href="#function-signatures" title="Permanent link">&para;</a></h4>
+<div class="sl-heading-wrapper level-h4"><h4 id="function-signatures">Function signatures</h4><a class="sl-anchor-link" href="#function-signatures"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Function signatures”</span></a></div>
 <ul>
 <li>
 <p>Function signatures are written similar to Rust:</p>
-<div class="highlight"><pre><span></span><code>function_name(arg1: Type1, arg2: Type2) -&gt; ReturnType
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">function_name(arg1: Type1, arg2: Type2) -> ReturnType</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="function_name(arg1: Type1, arg2: Type2) -> ReturnType"><div></div></button></div></figure></div>
 <p>(Note that types are only applicable to the templating language and can be
 omitted from the fileset and revset language documentation.)</p>
 </li>
 <li>
-<p>For optional parameters, put square brackets around the <code>arg: Type</code> part;
-  importantly, do not put the brackets around any surrounding commas.</p>
-<div class="highlight"><pre><span></span><code>CORRECT:
-parents(x, [depth])
-if(condition: Boolean, then: Template, [else: Template]) -&gt; Template
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>INCORRECT:
-parents(x[, depth])
-if(condition: Boolean, then: Template[, else]) -&gt; Template
-</code></pre></div>
+<p>For optional parameters, put square brackets around the <code dir="auto">arg: Type</code> part;
+importantly, do not put the brackets around any surrounding commas.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">parents(x, [depth])</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">if(condition: Boolean, then: Template, [else: Template]) -> Template</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="CORRECT:parents(x, [depth])if(condition: Boolean, then: Template, [else: Template]) -> Template"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">parents(x[, depth])</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">if(condition: Boolean, then: Template[, else]) -> Template</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="INCORRECT:parents(x[, depth])if(condition: Boolean, then: Template[, else]) -> Template"><div></div></button></div></figure></div>
 </li>
 <li>
-<p>For named parameters (rare), put the parameter name in the format <code>[name=]</code>
-  before the <code>arg: Type</code> part, with no spaces. Note that this should also be
-  included in the square brackets indicating that the parameter is optional.
-  <code>name</code> and <code>arg</code> may be the same, but they don't have to be.</p>
+<p>For named parameters (rare), put the parameter name in the format <code dir="auto">[name=]</code>
+before the <code dir="auto">arg: Type</code> part, with no spaces. Note that this should also be
+included in the square brackets indicating that the parameter is optional.
+<code dir="auto">name</code> and <code dir="auto">arg</code> may be the same, but they don’t have to be.</p>
 <p>(Note that currently, named parameters must be optional, since they are
 intended as a way for users to skip previous optional parameters and provide a
 later one instead. However, this may change in the future, especially if named
 parameters make their way to the templating language.)</p>
-<div class="highlight"><pre><span></span><code>CORRECT:
-remote_bookmarks([name_pattern], [[remote=]remote_pattern])
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>INCORRECT:
-remote_bookmarks([name_pattern], [remote] = [remote_pattern])
-remote_bookmarks([name_pattern], [remote=remote_pattern])
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">remote_bookmarks([name_pattern], [[remote=]remote_pattern])</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="CORRECT:remote_bookmarks([name_pattern], [[remote=]remote_pattern])"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">remote_bookmarks([name_pattern], [remote] = [remote_pattern])</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">remote_bookmarks([name_pattern], [remote=remote_pattern])</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="INCORRECT:remote_bookmarks([name_pattern], [remote] = [remote_pattern])remote_bookmarks([name_pattern], [remote=remote_pattern])"><div></div></button></div></figure></div>
 </li>
 <li>
-<p>For variadic parameters, add an ellipsis (<code>...</code>) after the <code>arg: Type</code> part.</p>
-<div class="highlight"><pre><span></span><code>CORRECT:
-coalesce(revsets...)
-concat(content: Template...) -&gt; Template
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>INCORRECT:
-coalesce(...revsets)
-concat(*content: Template) -&gt; Template
-</code></pre></div>
+<p>For variadic parameters, add an ellipsis (<code dir="auto">...</code>) after the <code dir="auto">arg: Type</code> part.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">coalesce(revsets...)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">concat(content: Template...) -> Template</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="CORRECT:coalesce(revsets...)concat(content: Template...) -> Template"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">coalesce(...revsets)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">concat(*content: Template) -> Template</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="INCORRECT:coalesce(...revsets)concat(*content: Template) -> Template"><div></div></button></div></figure></div>
 </li>
 </ul>
-<h4 id="descriptions">Descriptions<a class="headerlink" href="#descriptions" title="Permanent link">&para;</a></h4>
+<div class="sl-heading-wrapper level-h4"><h4 id="descriptions">Descriptions</h4><a class="sl-anchor-link" href="#descriptions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Descriptions”</span></a></div>
 <ul>
 <li>
 <p>For the first sentence:</p>
 <ul>
 <li>
-<p>In the fileset language, "functions" act as "filters for files". Follow the
-  general Rust style of writing the first sentence in third-person singular
-  present indicative form.</p>
+<p>In the fileset language, “functions” act as “filters for files”. Follow the
+general Rust style of writing the first sentence in third-person singular
+present indicative form.</p>
 </li>
 <li>
-<p>In the revset language, "functions" evaluate to "a set of revisions".
-  Writing a "Returns" prefix for every function is redundant and unnecessary;
-  instead, write the first sentence as if there is an implicit "The return
-  value is..." or "The return values are..." in front of the first sentence.</p>
+<p>In the revset language, “functions” evaluate to “a set of revisions”.
+Writing a “Returns” prefix for every function is redundant and unnecessary;
+instead, write the first sentence as if there is an implicit “The return
+value is…” or “The return values are…” in front of the first sentence.</p>
 </li>
 <li>
-<p>In the templating language, "functions" will "accept inputs, do things, and
-  return an output". Follow the general Rust style of writing the first
-  sentence in third-person singular present indicative form.</p>
+<p>In the templating language, “functions” will “accept inputs, do things, and
+return an output”. Follow the general Rust style of writing the first
+sentence in third-person singular present indicative form.</p>
 </li>
 </ul>
-<div class="highlight"><pre><span></span><code>CORRECT:
-all(): Matches all files.
-
-root(): The virtual commit that is the oldest ancestor of all other commits.
-none(): No commits.
-none(): Nothing.
-
-json(value: Serialize) -&gt; String: Serializes `value` in JSON format.
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>INCORRECT:
-all(): All files.
-
-root(): Returns the virtual commit that is the oldest ancestor of all other commits.
-none(): Returns nothing.
-
-json(value: Serialize) -&gt; String: Serialize `value` in JSON format.
-json(value: Serialize) -&gt; String: The `value` in JSON format.
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">CORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">all(): Matches all files.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">root(): The virtual commit that is the oldest ancestor of all other commits.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">none(): No commits.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">none(): Nothing.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">json(value: Serialize) -> String: Serializes `value` in JSON format.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="CORRECT:all(): Matches all files.root(): The virtual commit that is the oldest ancestor of all other commits.none(): No commits.none(): Nothing.json(value: Serialize) -> String: Serializes &#x60;value&#x60; in JSON format."><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">INCORRECT:</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">all(): All files.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">root(): Returns the virtual commit that is the oldest ancestor of all other commits.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">none(): Returns nothing.</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">json(value: Serialize) -> String: Serialize `value` in JSON format.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">json(value: Serialize) -> String: The `value` in JSON format.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="INCORRECT:all(): All files.root(): Returns the virtual commit that is the oldest ancestor of all other commits.none(): Returns nothing.json(value: Serialize) -> String: Serialize &#x60;value&#x60; in JSON format.json(value: Serialize) -> String: The &#x60;value&#x60; in JSON format."><div></div></button></div></figure></div>
 </li>
 <li>
 <p>All following sentences should be written as complete sentences.</p>
 </li>
 <li>
 <p>We tend to write the entire description as a single paragraph following the
-  function signature, but add line breaks for any examples of usages.</p>
+function signature, but add line breaks for any examples of usages.</p>
 </li>
 <li>
-<p>Use <code>backticks</code> to reference arguments of the function instead of simply
-  saying "the content" or "the width".</p>
+<p>Use <code dir="auto">backticks</code> to reference arguments of the function instead of simply
+saying “the content” or “the width”.</p>
 </li>
 <li>
-<p>If a parameter's purpose is obvious, it does not need to be explicitly
-  mentioned in the description, but try to make sure it is clear what all
-  parameters do.</p>
+<p>If a parameter’s purpose is obvious, it does not need to be explicitly
+mentioned in the description, but try to make sure it is clear what all
+parameters do.</p>
 </li>
 <li>
 <p>Mention default values for optional parameters, or what happens if not given.</p>
@@ -2998,106 +528,47 @@ json(value: Serialize) -&gt; String: The `value` in JSON format.
 </li>
 <li>
 <p>For type methods in the templating language, try to document every method,
-  even if obvious. This will give you the chance to mention any edge cases,
-  default behaviors, or differences from other methods.</p>
+even if obvious. This will give you the chance to mention any edge cases,
+default behaviors, or differences from other methods.</p>
 </li>
 </ul>
-<h2 id="toml">TOML<a class="headerlink" href="#toml" title="Permanent link">&para;</a></h2>
-<p>Try to wrap lines and comments to 80 columns. We don't have a formatter yet.</p>
-<p>For TOML that gets compiled into the binary (in <code>cli/src/config</code>):</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="toml">TOML</h2><a class="sl-anchor-link" href="#toml"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “TOML”</span></a></div>
+<p>Try to wrap lines and comments to 80 columns. We don’t have a formatter yet.</p>
+<p>For TOML that gets compiled into the binary (in <code dir="auto">cli/src/config</code>):</p>
 <ul>
 <li>
-<p>For <code>[revsets]</code> and <code>[templates]</code>, prefer to delegate to a function alias
-  (named <code>builtin_...</code>) if the definition is a little longer or more complex.
-  This allows users to reference the existing default in their own aliases; this
-  is not possible with the values from the <code>[revsets]</code> or <code>[templates]</code> tables
-  directly.</p>
+<p>For <code dir="auto">[revsets]</code> and <code dir="auto">[templates]</code>, prefer to delegate to a function alias
+(named <code dir="auto">builtin_...</code>) if the definition is a little longer or more complex.
+This allows users to reference the existing default in their own aliases; this
+is not possible with the values from the <code dir="auto">[revsets]</code> or <code dir="auto">[templates]</code> tables
+directly.</p>
 </li>
 <li>
-<p>For <code>[revset-aliases]</code>, do not define any non-function aliases, since they may
-  conflict with user symbols such as bookmarks or tags. Historically we have not
-  added many default revset aliases, so there isn't much else to say.</p>
+<p>For <code dir="auto">[revset-aliases]</code>, do not define any non-function aliases, since they may
+conflict with user symbols such as bookmarks or tags. Historically we have not
+added many default revset aliases, so there isn’t much else to say.</p>
 </li>
 <li>
-<p>For <code>[template-aliases]</code>, all non-function aliases (that are not 'constants')
-  must be prefixed with <code>builtin_</code>, and they should preferably have a
-  corresponding function overload that the non-function alias calls with <code>self</code>.
-  Non-function aliases are provided for CLI convenience since they don't require
-  shell quoting, so only add one if it makes sense to (for example, if it is a
-  complete value for a <code>--template</code> flag).</p>
+<p>For <code dir="auto">[template-aliases]</code>, all non-function aliases (that are not ‘constants’)
+must be prefixed with <code dir="auto">builtin_</code>, and they should preferably have a
+corresponding function overload that the non-function alias calls with <code dir="auto">self</code>.
+Non-function aliases are provided for CLI convenience since they don’t require
+shell quoting, so only add one if it makes sense to (for example, if it is a
+complete value for a <code dir="auto">--template</code> flag).</p>
 </li>
 <li>
-<p>For <code>[template-aliases]</code>, prefer to name functions with the prefix <code>format_</code>.</p>
+<p>For <code dir="auto">[template-aliases]</code>, prefer to name functions with the prefix <code dir="auto">format_</code>.</p>
 </li>
 <li>
-<p>For <code>[colors]</code>, prefer to define colors for labels rather than for the color
-  or style. That is, do not add a <code>colors.red = "red"</code> entry, since this makes
-  it harder for users to customize a specific label in a specific output.
-  Instead, make sure labels reflect their context or purpose, such as <code>prefix</code>,
-  <code>author</code>, <code>conflict</code>, etc.</p>
+<p>For <code dir="auto">[colors]</code>, prefer to define colors for labels rather than for the color
+or style. That is, do not add a <code dir="auto">colors.red = "red"</code> entry, since this makes
+it harder for users to customize a specific label in a specific output.
+Instead, make sure labels reflect their context or purpose, such as <code dir="auto">prefix</code>,
+<code dir="auto">author</code>, <code dir="auto">conflict</code>, etc.</p>
 </li>
 <li>
-<p>For <code>[colors]</code>, avoid the <code>"bright yellow"</code> color as a default; it is
-  difficult to read on xterm's default theme. See
-  <a href="https://github.com/jj-vcs/jj/issues/528">#528</a>.</p>
+<p>For <code dir="auto">[colors]</code>, avoid the <code dir="auto">"bright yellow"</code> color as a default; it is
+difficult to read on xterm’s default theme. See
+<a href="https://github.com/jj-vcs/jj/issues/528">#528</a>.</p>
 </li>
-</ul>
-
-
-
-
-
-
-
-
-
-
-
-
-                
-              </article>
-            </div>
-          
-          
-  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
-
-<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
-        </div>
-        
-      </main>
-      
-        <footer class="md-footer">
-  
-  <div class="md-footer-meta md-typeset">
-    <div class="md-footer-meta__inner md-grid">
-      <div class="md-copyright">
-  
-  
-    Made with
-    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
-      Material for MkDocs
-    </a>
-  
-</div>
-      
-    </div>
-  </div>
-</footer>
-      
-    </div>
-    <div class="md-dialog" data-md-component="dialog">
-      <div class="md-dialog__inner md-typeset"></div>
-    </div>
-    
-    
-    
-      
-      
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.code.copy", "content.tabs.link", "navigation.instant"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
-    
-    
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
-      
-    
-  </body>
-</html>
+</ul></div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/prerelease/code-of-conduct/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Code of conduct</span></span></a><a href="/prerelease/project-decisions/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Project decisions</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

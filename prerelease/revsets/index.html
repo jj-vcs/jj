@@ -1,2552 +1,252 @@
-
-<!doctype html>
-<html lang="en" class="no-js">
-  <head>
-    
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      
-      
-      
-        <link rel="canonical" href="https://docs.jj-vcs.dev/latest/revsets/">
-      
-      
-        <link rel="prev" href="../filesets/">
-      
-      
-        <link rel="next" href="../templates/">
-      
-      
-        
-      
-      
-      <link rel="icon" href="../images/favicon-96x96.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
-    
-    
-      
-        <title>Revset language - Jujutsu docs (prerelease)</title>
-      
-    
-    
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
-      
-        
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
-      
-      
-
-
-    
-    
-      
-    
-    
-      
-        
-        
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CGoogle+Sans+Code:400,400i,700,700i&display=fallback">
-        <style>:root{--md-text-font:"Roboto";--md-code-font:"Google Sans Code"}</style>
-      
-    
-    
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
-    
-      
-
-    
-    
-  </head>
-  
-  
-    
-    
-      
-    
-    
-    
-    
-    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
-  
-    
-    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
-    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
-    <label class="md-overlay" for="__drawer"></label>
-    <div data-md-component="skip">
-      
-        
-        <a href="#revsets" class="md-skip">
-          Skip to content
-        </a>
-      
-    </div>
-    <div data-md-component="announce">
-      
-    </div>
-    
-      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
-        
-      </div>
-    
-    
-      
-
-  
-
-<header class="md-header md-header--shadow" data-md-component="header">
-  <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="Jujutsu docs (prerelease)" class="md-header__button md-logo" aria-label="Jujutsu docs (prerelease)" data-md-component="logo">
-      
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
-
-    </a>
-    <label class="md-header__button md-icon" for="__drawer">
-      
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
-    </label>
-    <div class="md-header__title" data-md-component="header-title">
-      <div class="md-header__ellipsis">
-        <div class="md-header__topic">
-          <span class="md-ellipsis">
-            Jujutsu docs (prerelease)
-          </span>
-        </div>
-        <div class="md-header__topic" data-md-component="header-topic">
-          <span class="md-ellipsis">
-            
-              Revset language
-            
-          </span>
-        </div>
-      </div>
-    </div>
-    
-      
-        <form class="md-header__option" data-md-component="palette">
-  
-    
-    
-    
-    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_0">
-    
-      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_1" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
-      </label>
-    
-  
-    
-    
-    
-    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue-grey" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
-    
-      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_2" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
-      </label>
-    
-  
-    
-    
-    
-    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue-grey" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_2">
-    
-      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_0" hidden>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
-      </label>
-    
-  
-</form>
-      
-    
-    
-      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
-    
-    
-    
-      
-      
-        <label class="md-header__button md-icon" for="__search">
-          
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
-        </label>
-        <div class="md-search" data-md-component="search" role="dialog">
-  <label class="md-search__overlay" for="__search"></label>
-  <div class="md-search__inner" role="search">
-    <form class="md-search__form" name="search">
-      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
-      <label class="md-search__icon md-icon" for="__search">
-        
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
-        
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
-      </label>
-      <nav class="md-search__options" aria-label="Search">
-        
-        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
-          
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </button>
-      </nav>
-      
-    </form>
-    <div class="md-search__output">
-      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
-        <div class="md-search-result" data-md-component="search-result">
-          <div class="md-search-result__meta">
-            Initializing search
-          </div>
-          <ol class="md-search-result__list" role="presentation"></ol>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-      
-    
-    
-      <div class="md-header__source">
-        <a href="https://github.com/jj-vcs/jj" title="Go to repository" class="md-source" data-md-component="source">
-  <div class="md-source__icon md-icon">
-    
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
-  </div>
-  <div class="md-source__repository">
-    jj-vcs/jj
-  </div>
-</a>
-      </div>
-    
-  </nav>
-  
-</header>
-    
-    <div class="md-container" data-md-component="container">
-      
-      
-        
-          
-        
-      
-      <main class="md-main" data-md-component="main">
-        <div class="md-main__inner md-grid">
-          
-            
-              
-              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
-                <div class="md-sidebar__scrollwrap">
-                  <div class="md-sidebar__inner">
-                    
-
-
-
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
-  <label class="md-nav__title" for="__drawer">
-    <a href=".." title="Jujutsu docs (prerelease)" class="md-nav__button md-logo" aria-label="Jujutsu docs (prerelease)" data-md-component="logo">
-      
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
-
-    </a>
-    Jujutsu docs (prerelease)
-  </label>
-  
-    <div class="md-nav__source">
-      <a href="https://github.com/jj-vcs/jj" title="Go to repository" class="md-source" data-md-component="source">
-  <div class="md-source__icon md-icon">
-    
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
-  </div>
-  <div class="md-source__repository">
-    jj-vcs/jj
-  </div>
-</a>
-    </div>
-  
-  <ul class="md-nav__list" data-md-scrollfix>
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href=".." class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Home
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
-        
-          
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Getting started
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_2">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Getting started
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../install-and-setup/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Installation and setup
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tutorial/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Tutorial and bird's eye view
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../gerrit/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working with Gerrit
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../github/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working with GitHub
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../windows/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working on Windows
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../FAQ/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    FAQ
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../testimonials/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Testimonials
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../community_tools/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Community-built tools
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Concepts
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Concepts
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../working-copy/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Working copy
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../bookmarks/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Bookmarks
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../conflicts/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Conflicts
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../operation-log/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Operation log
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../glossary/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Glossary
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
-        
-          
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Guides
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Guides
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guides/cli-revision-options/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    CLI options for specifying revisions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guides/divergence/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Divergent changes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guides/multiple-remotes/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Multiple remotes
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-    
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
-        
-          
-          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Reference
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_8">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Reference
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Configuration
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../filesets/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Fileset language
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
-      
-      
-        
-      
-      
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Revset language
-  
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
-      <a href="./" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Revset language
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-        
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#hidden-revisions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Hidden revisions
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#symbols" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Symbols
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Symbols">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#priority" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Priority
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#operators" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Operators
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#functions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functions
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#string-patterns" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        String patterns
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#date-patterns" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Date patterns
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#aliases" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Aliases
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Aliases">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#alias-descriptions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Alias descriptions
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#built-in-aliases" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Built-in Aliases
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#examples" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Examples
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-      
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../templates/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Templating language
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../cli-reference/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    CLI reference
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
-        
-          
-          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Comparisons
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Comparisons
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-comparison/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Git comparison
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-command-table/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Git command table
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-compatibility/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Git compatibility
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../git-experts/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Jujutsu for Git experts
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../sapling-comparison/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Sapling comparison
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../related-work/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Other related work
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
-        
-          
-          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Technical details
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_10">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Technical details
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../core_tenets/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Core tenets
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/concurrency/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Concurrency
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/conflicts/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Conflicts
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../technical/revset-evaluation/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Revset evaluation
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
-        
-          
-          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Contributing
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_11">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Contributing
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../contributing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Guidelines and "How to...?"
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../code-of-conduct/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Code of conduct
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../style_guide/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Style guide
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../project-decisions/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Project decisions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design_docs/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design docs
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design_doc_blueprint/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design doc blueprint
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../releasing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Releasing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../governance/temporary-voting/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Temporary voting for governance
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../governance/GOVERNANCE/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Governance
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-    
-    <li class="md-nav__item md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" >
-        
-          
-          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="0">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Design docs
-  
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_12">
-            <span class="md-nav__icon md-icon"></span>
-            
-  
-    Design docs
-  
-
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/git-submodules/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    git-submodules
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/git-submodule-storage/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    git-submodule-storage
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/run/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    jj run
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/sparse-v2/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Sparse patterns v2
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/copy-tracking/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Copy tracking and tracing
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/secure-config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Secure config
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/managed-config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Managed config
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../design/jj-converge-command/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    jj converge (aka resolve-divergence)
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-          </ul>
-        </nav>
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../roadmap/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Development roadmap
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../changelog/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Changelog
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-  </ul>
-</nav>
-                  </div>
-                </div>
-              </div>
-            
-            
-              
-              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
-                <div class="md-sidebar__scrollwrap">
-                  <div class="md-sidebar__inner">
-                    
-
-<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      Table of contents
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#hidden-revisions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Hidden revisions
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#symbols" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Symbols
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Symbols">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#priority" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Priority
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#operators" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Operators
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#functions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Functions
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#string-patterns" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        String patterns
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#date-patterns" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Date patterns
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#aliases" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Aliases
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Aliases">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#alias-descriptions" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Alias descriptions
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#built-in-aliases" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Built-in Aliases
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#examples" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Examples
-      
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-                  </div>
-                </div>
-              </div>
-            
-          
-          
-            <div class="md-content" data-md-component="content">
-              
-              <article class="md-content__inner md-typeset">
-                
-                  
-
-
-  
-    <a href="https://github.com/jj-vcs/jj/edit/main/docs/revsets.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
-      
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20.71 7.04c.39-.39.39-1.04 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75M3 17.25V21h3.75L17.81 9.93l-3.75-3.75z"/></svg>
-    </a>
-  
-  
-
-
-<h1 id="revsets">Revsets<a class="headerlink" href="#revsets" title="Permanent link">&para;</a></h1>
-<p>Jujutsu supports a functional language for selecting a set of revisions.
-Expressions in this language are called "revsets" (the idea comes from
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Revsets | Jujutsu docs</title><link rel="canonical" href="https://docs.jj-vcs.dev/latest/revsets/"/><link rel="sitemap" href="/prerelease/sitemap-index.xml"/><link rel="shortcut icon" href="/prerelease/images/jj-logo.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.13"/><meta name="generator" content="Starlight v0.43.1"/><meta property="og:title" content="Revsets"/><meta property="og:type" content="article"/><meta property="og:url" content="https://docs.jj-vcs.dev/prerelease/revsets/"/><meta property="og:locale" content="en"/><meta property="og:site_name" content="Jujutsu docs"/><meta name="twitter:card" content="summary_large_image"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/prerelease/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/prerelease/_astro/common.BidquhDP.css"><style>@layer starlight.components.icon{svg[data-astro-cid-hkc32dio]{color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/prerelease/_astro/page.CaUbzZF0.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/prerelease/" class="site-title sl-flex" data-astro-cid-6rvad3va><img alt src="/prerelease/_astro/jj-logo.CIiglsa3.svg" width="1024" height="1024" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Jujutsu docs</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/prerelease/_astro/Search.astro_astro_type_script_index_0_lang.BLZh6FPQ.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/jj-vcs/jj" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a><a href="https://discord.gg/dkmfj3aGQN" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>Discord</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M20.32 4.37a19.8 19.8 0 0 0-4.93-1.51 13.78 13.78 0 0 0-.64 1.28 18.27 18.27 0 0 0-5.5 0 12.64 12.64 0 0 0-.64-1.28h-.05A19.74 19.74 0 0 0 3.64 4.4 20.26 20.26 0 0 0 .11 18.09l.02.02a19.9 19.9 0 0 0 6.04 3.03l.04-.02a14.24 14.24 0 0 0 1.23-2.03.08.08 0 0 0-.05-.07 13.1 13.1 0 0 1-1.9-.92.08.08 0 0 1 .02-.1 10.2 10.2 0 0 0 .41-.31h.04a14.2 14.2 0 0 0 12.1 0l.04.01a9.63 9.63 0 0 0 .4.32.08.08 0 0 1-.03.1 12.29 12.29 0 0 1-1.9.91.08.08 0 0 0-.02.1 15.97 15.97 0 0 0 1.27 2.01h.04a19.84 19.84 0 0 0 6.03-3.05v-.03a20.12 20.12 0 0 0-3.57-13.69ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.22 0 2.18 1.1 2.16 2.42 0 1.34-.94 2.42-2.16 2.42Z"/></svg></a></div><div class="version-switcher" style="display: none;" data-astro-cid-g3bouzgm><label for="3c3c4e28-1b44-418e-955d-31c5fe5ef8be" class="sl-hidden" data-astro-cid-g3bouzgm>Select documentation version</label><select id="3c3c4e28-1b44-418e-955d-31c5fe5ef8be" class="version-select" data-astro-cid-g3bouzgm><option data-astro-cid-g3bouzgm>Loading versions...</option></select></div><script>(function(){const siteBase = "/";
+
+    // Fetch versions client-side and populate the dropdown
+    async function loadVersions() {
+      try {
+        const response = await fetch(`${siteBase}versions.json`);
+        if (!response.ok) {
+          // No versions.json available (e.g., in development)
+          return;
+        }
+
+        const versions = await response.json();
+        if (!versions || versions.length === 0) return;
+
+        // Determine current version from URL path
+        const pathMatch = window.location.pathname.slice(siteBase.length - 1).match(/^\/([^\/]+)/);
+        let currentVersion = 'unknown';
+
+        if (pathMatch) {
+          const pathVersion = pathMatch[1];
+          // Check if this is a direct version match
+          let versionObj = versions.find(v => v.version === pathVersion);
+          // Check if this matches an alias
+          if (!versionObj) {
+            versionObj = versions.find(v => v.aliases && v.aliases.includes(pathVersion));
+          }
+          currentVersion = versionObj?.version || pathVersion;
+        }
+
+        for (const select of document.querySelectorAll(".version-switcher > select.version-select")) {
+          // Clear and populate the select
+          select.innerHTML = '';
+          versions.forEach(v => {
+            const option = document.createElement('option');
+            option.value = v.version;
+
+            // Display title with alias if it has one
+            const displayTitle = v.aliases && v.aliases.length > 0
+              ? `${v.title} (${v.aliases.join(', ')})`
+              : v.title;
+            option.textContent = displayTitle;
+
+            if (v.version === currentVersion) {
+              option.selected = true;
+            }
+
+            select.appendChild(option);
+          });
+
+          // Show the container
+          select.parentElement.style.display = 'flex';
+
+          // Add change handler
+          select.addEventListener('change', (e) => {
+            const selectedVersion = e.target.value;
+            const currentPath = window.location.pathname.slice(siteBase.length - 1);
+            const versionRegex = /^\/[^\/]+/;
+            const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
+            window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
+          });
+        }
+      } catch (error) {
+        console.debug('Could not load versions.json:', error);
+      }
+    }
+
+    // The VersionSwitcher component exists twice in the DOM. Once for the
+    // desktop header bar and once for the mobile hamburger menu. Only one is
+    // visible at a time, but both exist. Because of that, we use this guard to
+    // avoid loading the versions.json file twice.
+    if (!globalThis.jjLoadVersionsStarted) {
+      globalThis.jjLoadVersionsStarted = true;
+      // Load versions when DOM is ready
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadVersions);
+      } else {
+        loadVersions();
+      }
+    }
+  })();</script><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="0ywn63j" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Home</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Getting started</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/install-and-setup/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Installation and setup</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/tutorial/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Tutorial and bird&#39;s eye view</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/gerrit/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working with Gerrit</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/github/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working with GitHub</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/windows/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working on Windows</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/faq/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAQ</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/testimonials/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Testimonials</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/community_tools/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Community-built tools</span></a></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Concepts</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/working-copy/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Working copy</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/bookmarks/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Bookmarks</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/conflicts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Conflicts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/operation-log/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Operation log</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/glossary/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Glossary</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Guides</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/guides/cli-revision-options/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>CLI options for specifying revisions</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/guides/divergence/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Divergent changes</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/guides/multiple-remotes/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Multiple remotes</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Reference</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Configuration</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/filesets/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Fileset language</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/revsets/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Revset language</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/templates/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Templating language</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/cli-reference/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>CLI reference</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Comparisons</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-comparison/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Git comparison</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-command-table/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Git command table</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-compatibility/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Git compatibility</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/git-experts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Jujutsu for Git experts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/sapling-comparison/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Sapling comparison</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/related-work/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Other related work</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Technical details</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/core_tenets/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Core tenets</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/architecture/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Architecture</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/concurrency/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Concurrency</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/conflicts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Conflicts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/technical/revset-evaluation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Revset evaluation</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Contributing</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/contributing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Guidelines and &quot;How to...?&quot;</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/code-of-conduct/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Code of conduct</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/style_guide/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Style guide</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/project-decisions/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Project decisions</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design_docs/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Design docs</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design_doc_blueprint/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Design doc blueprint</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/releasing/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Releasing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/governance/temporary-voting/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Temporary voting for governance</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/governance/governance/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Governance</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Design docs</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/git-submodules/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>git-submodules</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/git-submodule-storage/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>git-submodule-storage</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/run/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>jj run</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/sparse-v2/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Sparse patterns v2</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/copy-tracking/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Copy tracking and tracing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/secure-config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Secure config</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/managed-config/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Managed config</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/design/jj-converge-command/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>jj converge (aka resolve-divergence)</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/roadmap/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Development roadmap</span></a></li><li data-astro-cid-rmhv4bp6><a href="/prerelease/changelog/" class="large" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Changelog</span></a></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/jj-vcs/jj" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a><a href="https://discord.gg/dkmfj3aGQN" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>Discord</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M20.32 4.37a19.8 19.8 0 0 0-4.93-1.51 13.78 13.78 0 0 0-.64 1.28 18.27 18.27 0 0 0-5.5 0 12.64 12.64 0 0 0-.64-1.28h-.05A19.74 19.74 0 0 0 3.64 4.4 20.26 20.26 0 0 0 .11 18.09l.02.02a19.9 19.9 0 0 0 6.04 3.03l.04-.02a14.24 14.24 0 0 0 1.23-2.03.08.08 0 0 0-.05-.07 13.1 13.1 0 0 1-1.9-.92.08.08 0 0 1 .02-.1 10.2 10.2 0 0 0 .41-.31h.04a14.2 14.2 0 0 0 12.1 0l.04.01a9.63 9.63 0 0 0 .4.32.08.08 0 0 1-.03.1 12.29 12.29 0 0 1-1.9.91.08.08 0 0 0-.02.1 15.97 15.97 0 0 0 1.27 2.01h.04a19.84 19.84 0 0 0 6.03-3.05v-.03a20.12 20.12 0 0 0-3.57-13.69ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.22 0 2.18 1.1 2.16 2.42 0 1.34-.94 2.42-2.16 2.42Z"/></svg></a></div><div class="version-switcher" style="display: none;" data-astro-cid-g3bouzgm><label for="69f91dc8-c0a5-4434-b011-2d9db621ecb6" class="sl-hidden" data-astro-cid-g3bouzgm>Select documentation version</label><select id="69f91dc8-c0a5-4434-b011-2d9db621ecb6" class="version-select" data-astro-cid-g3bouzgm><option data-astro-cid-g3bouzgm>Loading versions...</option></select></div><script>(function(){const siteBase = "/";
+
+    // Fetch versions client-side and populate the dropdown
+    async function loadVersions() {
+      try {
+        const response = await fetch(`${siteBase}versions.json`);
+        if (!response.ok) {
+          // No versions.json available (e.g., in development)
+          return;
+        }
+
+        const versions = await response.json();
+        if (!versions || versions.length === 0) return;
+
+        // Determine current version from URL path
+        const pathMatch = window.location.pathname.slice(siteBase.length - 1).match(/^\/([^\/]+)/);
+        let currentVersion = 'unknown';
+
+        if (pathMatch) {
+          const pathVersion = pathMatch[1];
+          // Check if this is a direct version match
+          let versionObj = versions.find(v => v.version === pathVersion);
+          // Check if this matches an alias
+          if (!versionObj) {
+            versionObj = versions.find(v => v.aliases && v.aliases.includes(pathVersion));
+          }
+          currentVersion = versionObj?.version || pathVersion;
+        }
+
+        for (const select of document.querySelectorAll(".version-switcher > select.version-select")) {
+          // Clear and populate the select
+          select.innerHTML = '';
+          versions.forEach(v => {
+            const option = document.createElement('option');
+            option.value = v.version;
+
+            // Display title with alias if it has one
+            const displayTitle = v.aliases && v.aliases.length > 0
+              ? `${v.title} (${v.aliases.join(', ')})`
+              : v.title;
+            option.textContent = displayTitle;
+
+            if (v.version === currentVersion) {
+              option.selected = true;
+            }
+
+            select.appendChild(option);
+          });
+
+          // Show the container
+          select.parentElement.style.display = 'flex';
+
+          // Add change handler
+          select.addEventListener('change', (e) => {
+            const selectedVersion = e.target.value;
+            const currentPath = window.location.pathname.slice(siteBase.length - 1);
+            const versionRegex = /^\/[^\/]+/;
+            const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
+            window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
+          });
+        }
+      } catch (error) {
+        console.debug('Could not load versions.json:', error);
+      }
+    }
+
+    // The VersionSwitcher component exists twice in the DOM. Once for the
+    // desktop header bar and once for the mobile hamburger menu. Only one is
+    // visible at a time, but both exist. Because of that, we use this guard to
+    // avoid loading the versions.json file twice.
+    if (!globalThis.jjLoadVersionsStarted) {
+      globalThis.jjLoadVersionsStarted = true;
+      // Load versions when DOM is ready
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadVersions);
+      } else {
+        loadVersions();
+      }
+    }
+  })();</script><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#hidden-revisions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Hidden revisions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#symbols" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Symbols</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#priority" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Priority</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#operators" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Operators</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#functions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Functions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#string-patterns" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>String patterns</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#date-patterns" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Date patterns</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#aliases" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Aliases</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#alias-descriptions" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Alias descriptions</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#built-in-aliases" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Built-in Aliases</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#examples" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Examples</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/prerelease/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#hidden-revisions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Hidden revisions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#symbols" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Symbols</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#priority" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Priority</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#operators" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Operators</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#functions" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Functions</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#string-patterns" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>String patterns</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#date-patterns" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Date patterns</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#aliases" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Aliases</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#alias-descriptions" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Alias descriptions</span></a></li><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#built-in-aliases" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Built-in Aliases</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#examples" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Examples</span></a></li></ul></nav></starlight-toc><script type="module" src="/prerelease/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Revsets</h1></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content"><p>Jujutsu supports a functional language for selecting a set of revisions.
+Expressions in this language are called “revsets” (the idea comes from
 <a href="https://www.mercurial-scm.org/repo/hg/help/revsets">Mercurial</a>). The language
 consists of symbols, operators, and functions.</p>
-<p>Most <code>jj</code> commands accept a revset (or multiple). Many commands, such as
-<code>jj edit &lt;revset&gt;</code> expect the revset to resolve to a single commit; it is an
+<p>Most <code dir="auto">jj</code> commands accept a revset (or multiple). Many commands, such as
+<code dir="auto">jj edit &#x3C;revset></code> expect the revset to resolve to a single commit; it is an
 error to pass a revset that resolves to more than one commit (or zero commits)
 to such commands.</p>
-<p>The words "revisions" and "commits" are used interchangeably in this document.</p>
-<h2 id="hidden-revisions">Hidden revisions<a class="headerlink" href="#hidden-revisions" title="Permanent link">&para;</a></h2>
+<p>The words “revisions” and “commits” are used interchangeably in this document.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="hidden-revisions">Hidden revisions</h2><a class="sl-anchor-link" href="#hidden-revisions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Hidden revisions”</span></a></div>
 <p>Most revsets search only the <a href="../glossary/#visible-commits">visible commits</a>.
 Other commits are only included if you explicitly mention them (e.g. by commit
-ID, <code>&lt;name&gt;@&lt;remote&gt;</code> symbol, or <code>at_operation()</code> function).</p>
+ID, <code dir="auto">&#x3C;name>@&#x3C;remote></code> symbol, or <code dir="auto">at_operation()</code> function).</p>
 <p>If hidden commits are specified, their ancestors also become available to the
-search space. They are included in <code>all()</code>, <code>x..</code>, <code>~x</code>, etc., but not in
-<code>..visible_heads()</code>, etc. For example, <code>hidden_id | all()</code> is equivalent to
-<code>hidden_id | ::(hidden_id | visible_heads())</code>.</p>
-<h2 id="symbols">Symbols<a class="headerlink" href="#symbols" title="Permanent link">&para;</a></h2>
-<p>The <code>@</code> expression refers to the working copy commit in the current workspace.
-Use <code>&lt;workspace name&gt;@</code> to refer to the working-copy commit in another
-workspace. Use <code>&lt;name&gt;@&lt;remote&gt;</code> to refer to a remote-tracking tag / bookmark.</p>
+search space. They are included in <code dir="auto">all()</code>, <code dir="auto">x..</code>, <code dir="auto">~x</code>, etc., but not in
+<code dir="auto">..visible_heads()</code>, etc. For example, <code dir="auto">hidden_id | all()</code> is equivalent to
+<code dir="auto">hidden_id | ::(hidden_id | visible_heads())</code>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="symbols">Symbols</h2><a class="sl-anchor-link" href="#symbols"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Symbols”</span></a></div>
+<p>The <code dir="auto">@</code> expression refers to the working copy commit in the current workspace.
+Use <code dir="auto">&#x3C;workspace name>@</code> to refer to the working-copy commit in another
+workspace. Use <code dir="auto">&#x3C;name>@&#x3C;remote></code> to refer to a remote-tracking tag / bookmark.</p>
 <p>A full commit ID refers to a single commit. A unique prefix of the full commit
 ID can also be used. It is an error to use a non-unique prefix.</p>
 <p>A full change ID refers to a visible commit with that change ID. A unique prefix
 of the full change ID can also be used. It is an error to use a non-unique
 prefix or <a href="../glossary/#divergent-change">a divergent change ID</a>. To refer to a
 <a href="#hidden-revisions">hidden</a> commit or <a href="../glossary/#divergent-change">divergent change</a>, a
-<a href="../glossary/#change-offset">change offset</a> can be added using <code>&lt;change ID&gt;/&lt;offset&gt;</code> syntax.</p>
+<a href="../glossary/#change-offset">change offset</a> can be added using <code dir="auto">&#x3C;change ID>/&#x3C;offset></code> syntax.</p>
 <p>Use <a href="../templates/#stringliteral-type">single or double quotes</a> to prevent a symbol from being
-interpreted as an expression. For example, <code>"x-"</code> is the symbol <code>x-</code>, not the
-parents of symbol <code>x</code>. Taking shell quoting into account, you may need to use
-something like <code>jj log -r '"x-"'</code>.</p>
-<h3 id="priority">Priority<a class="headerlink" href="#priority" title="Permanent link">&para;</a></h3>
+interpreted as an expression. For example, <code dir="auto">"x-"</code> is the symbol <code dir="auto">x-</code>, not the
+parents of symbol <code dir="auto">x</code>. Taking shell quoting into account, you may need to use
+something like <code dir="auto">jj log -r '"x-"'</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="priority">Priority</h3><a class="sl-anchor-link" href="#priority"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Priority”</span></a></div>
 <p>Jujutsu attempts to resolve a symbol in the following order:</p>
 <ol>
 <li>Tag name</li>
@@ -2554,578 +254,566 @@ something like <code>jj log -r '"x-"'</code>.</p>
 <li>Commit ID or change ID</li>
 </ol>
 <p>To override the priority, use the appropriate <a href="#functions">revset function</a>. For
-example, to resolve <code>abc</code> as a commit ID even if there happens to be a bookmark
-by the same name, use <code>commit_id(abc)</code>. This is particularly useful in scripts.</p>
-<h2 id="operators">Operators<a class="headerlink" href="#operators" title="Permanent link">&para;</a></h2>
-<p>The following operators are supported. <code>x</code> and <code>y</code> below can be any revset, not
+example, to resolve <code dir="auto">abc</code> as a commit ID even if there happens to be a bookmark
+by the same name, use <code dir="auto">commit_id(abc)</code>. This is particularly useful in scripts.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="operators">Operators</h2><a class="sl-anchor-link" href="#operators"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Operators”</span></a></div>
+<p>The following operators are supported. <code dir="auto">x</code> and <code dir="auto">y</code> below can be any revset, not
 only symbols.</p>
 <p>Operators are listed in order of binding power from strongest to weakest, e.g.
-<code>x | y &amp; z</code> is interpreted as <code>x | (y &amp; z)</code> since <code>&amp;</code> has stronger binding power
-than <code>|</code>. Infix operators of the same binding power are parsed from left to
-right, e.g. <code>x ~ y &amp; z</code> is interpreted as <code>(x ~ y) &amp; z</code> rather than <code>x ~ (y &amp;
-z)</code>.</p>
-<p>As seen above, parentheses can be used to control evaluation order, e.g. <code>(x &amp;
-y) | z</code> or <code>x &amp; (y | z)</code>.</p>
+<code dir="auto">x | y &#x26; z</code> is interpreted as <code dir="auto">x | (y &#x26; z)</code> since <code dir="auto">&#x26;</code> has stronger binding power
+than <code dir="auto">|</code>. Infix operators of the same binding power are parsed from left to
+right, e.g. <code dir="auto">x ~ y &#x26; z</code> is interpreted as <code dir="auto">(x ~ y) &#x26; z</code> rather than <code dir="auto">x ~ (y &#x26; z)</code>.</p>
+<p>As seen above, parentheses can be used to control evaluation order, e.g. <code dir="auto">(x &#x26; y) | z</code> or <code dir="auto">x &#x26; (y | z)</code>.</p>
 <!-- The following list is based on `PRATT` in `revset_parser.rs`. -->
-
 <ol>
 <li>
 <ul>
-<li><code>f(x)</code>: Function call.</li>
+<li><code dir="auto">f(x)</code>: Function call.</li>
 </ul>
 </li>
 <li>
 <ul>
-<li><code>x-</code>: Parents of <code>x</code>, can be empty.</li>
-<li><code>x+</code>: Children of <code>x</code>, can be empty.</li>
+<li><code dir="auto">x-</code>: Parents of <code dir="auto">x</code>, can be empty.</li>
+<li><code dir="auto">x+</code>: Children of <code dir="auto">x</code>, can be empty.</li>
 </ul>
 </li>
 <li>
 <ul>
-<li><code>p:x</code>: String/date pattern or pattern alias named <code>p</code>.</li>
+<li><code dir="auto">p:x</code>: String/date pattern or pattern alias named <code dir="auto">p</code>.</li>
 </ul>
 </li>
 <li>
 <ul>
-<li><code>x::</code>: Descendants of <code>x</code>, including the commits in <code>x</code> itself. Equivalent to
-     <code>x::visible_heads()</code> if no hidden revisions are mentioned.</li>
-<li><code>x..</code>: Revisions that are not ancestors of <code>x</code>. Equivalent to <code>~::x</code>, and
-   <code>x..visible_heads()</code> if no hidden revisions are mentioned.</li>
-<li><code>::x</code>: Ancestors of <code>x</code>, including the commits in <code>x</code> itself. Shorthand for
-   <code>root()::x</code>.</li>
-<li><code>..x</code>: Ancestors of <code>x</code>, including the commits in <code>x</code> itself, but excluding
-   the root commit. Shorthand for <code>root()..x</code>. Equivalent to <code>::x ~ root()</code>.</li>
 <li>
-<p><code>x::y</code>: Descendants of <code>x</code> that are also ancestors of <code>y</code>. Equivalent
-   to <code>x:: &amp; ::y</code>. For single commits <code>x</code> and <code>y</code>, this is similar to
-   <code>git log --ancestry-path x..y</code>, except that Git excludes <code>x</code> itself.</p>
+<p><code dir="auto">x::</code>: Descendants of <code dir="auto">x</code>, including the commits in <code dir="auto">x</code> itself. Equivalent to
+<code dir="auto">x::visible_heads()</code> if no hidden revisions are mentioned.</p>
+</li>
+<li>
+<p><code dir="auto">x..</code>: Revisions that are not ancestors of <code dir="auto">x</code>. Equivalent to <code dir="auto">~::x</code>, and
+<code dir="auto">x..visible_heads()</code> if no hidden revisions are mentioned.</p>
+</li>
+<li>
+<p><code dir="auto">::x</code>: Ancestors of <code dir="auto">x</code>, including the commits in <code dir="auto">x</code> itself. Shorthand for
+<code dir="auto">root()::x</code>.</p>
+</li>
+<li>
+<p><code dir="auto">..x</code>: Ancestors of <code dir="auto">x</code>, including the commits in <code dir="auto">x</code> itself, but excluding
+the root commit. Shorthand for <code dir="auto">root()..x</code>. Equivalent to <code dir="auto">::x ~ root()</code>.</p>
+</li>
+<li>
+<p><code dir="auto">x::y</code>: Descendants of <code dir="auto">x</code> that are also ancestors of <code dir="auto">y</code>. Equivalent
+to <code dir="auto">x:: &#x26; ::y</code>. For single commits <code dir="auto">x</code> and <code dir="auto">y</code>, this is similar to
+<code dir="auto">git log --ancestry-path x..y</code>, except that Git excludes <code dir="auto">x</code> itself.</p>
 <p>This is called the DAG (directed acyclic graph) range operator.</p>
 </li>
 <li>
-<p><code>x..y</code>: Ancestors of <code>y</code> that are not also ancestors of <code>x</code>. Equivalent to
-   <code>::y ~ ::x</code>. This is what <code>git log</code> calls <code>x..y</code> (i.e. the same as we call it).
-   Note that this is <em>not</em> a "path" between <code>x</code> and <code>y</code> in the commit graph -- <code>x</code>
-   and <code>y</code> do not need to be related by ancestry.</p>
+<p><code dir="auto">x..y</code>: Ancestors of <code dir="auto">y</code> that are not also ancestors of <code dir="auto">x</code>. Equivalent to
+<code dir="auto">::y ~ ::x</code>. This is what <code dir="auto">git log</code> calls <code dir="auto">x..y</code> (i.e. the same as we call it).
+Note that this is <em>not</em> a “path” between <code dir="auto">x</code> and <code dir="auto">y</code> in the commit graph — <code dir="auto">x</code>
+and <code dir="auto">y</code> do not need to be related by ancestry.</p>
 <p>This is called the range operator.</p>
 </li>
 <li>
-<p><code>::</code>: All visible commits in the repo. Equivalent to <code>all()</code>, and
-   <code>root()::visible_heads()</code> if no hidden revisions are mentioned.</p>
+<p><code dir="auto">::</code>: All visible commits in the repo. Equivalent to <code dir="auto">all()</code>, and
+<code dir="auto">root()::visible_heads()</code> if no hidden revisions are mentioned.</p>
 </li>
-<li><code>..</code>: All visible commits in the repo, but excluding the root commit.
-   Equivalent to <code>~root()</code>, and <code>root()..visible_heads()</code> if no hidden revisions
-   are mentioned.</li>
+<li>
+<p><code dir="auto">..</code>: All visible commits in the repo, but excluding the root commit.
+Equivalent to <code dir="auto">~root()</code>, and <code dir="auto">root()..visible_heads()</code> if no hidden revisions
+are mentioned.</p>
+</li>
 </ul>
 </li>
 <li>
 <ul>
-<li><code>~x</code>: Revisions that are not in <code>x</code>.</li>
+<li><code dir="auto">~x</code>: Revisions that are not in <code dir="auto">x</code>.</li>
 </ul>
 </li>
 <li>
 <ul>
-<li><code>x &amp; y</code>: Revisions that are in both <code>x</code> and <code>y</code>.</li>
-<li><code>x ~ y</code>: Revisions that are in <code>x</code> but not in <code>y</code>.</li>
+<li><code dir="auto">x &#x26; y</code>: Revisions that are in both <code dir="auto">x</code> and <code dir="auto">y</code>.</li>
+<li><code dir="auto">x ~ y</code>: Revisions that are in <code dir="auto">x</code> but not in <code dir="auto">y</code>.</li>
 </ul>
 </li>
 <li>
 <ul>
-<li><code>x | y</code>: Revisions that are in either <code>x</code> or <code>y</code> (or both).</li>
+<li><code dir="auto">x | y</code>: Revisions that are in either <code dir="auto">x</code> or <code dir="auto">y</code> (or both).</li>
 </ul>
 </li>
 </ol>
-<p><strong>Note:</strong> The <code>..</code> operator does not distribute over union (<code>|</code>) on its left
-side. For example, <code>(A | B)..</code> is <strong>not</strong> equivalent to <code>A.. | B..</code>. The
-expression <code>(A | B)..</code> means "commits that are not ancestors of A <em>and</em> not
-ancestors of B", while <code>A.. | B..</code> means "commits that are not ancestors of A
-<em>or</em> not ancestors of B". In fact, <code>(A | B).. = A.. &amp; B..</code>. See the examples
+<p><strong>Note:</strong> The <code dir="auto">..</code> operator does not distribute over union (<code dir="auto">|</code>) on its left
+side. For example, <code dir="auto">(A | B)..</code> is <strong>not</strong> equivalent to <code dir="auto">A.. | B..</code>. The
+expression <code dir="auto">(A | B)..</code> means “commits that are not ancestors of A <em>and</em> not
+ancestors of B”, while <code dir="auto">A.. | B..</code> means “commits that are not ancestors of A
+<em>or</em> not ancestors of B”. In fact, <code dir="auto">(A | B).. = A.. &#x26; B..</code>. See the examples
 below for concrete illustrations.</p>
 <!-- The following format will be understood by the web site generator, and will
  generate a folded section that can be unfolded at will. -->
-
-<details class="examples">
+<details>
 <summary>Examples</summary>
-<p>Given this history:
-<div class="highlight"><pre><span></span><code>D
-|\
-B C
-|/
-A
-|
-root()
-</code></pre></div></p>
-<p><strong>Operator</strong> <code>x-</code></p>
+<p>Given this history:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/prerelease/_astro/ec.w36nc.css"><script type="module" src="/prerelease/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">D</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">|\</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">B C</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">|/</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">A</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">|</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">root()</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="D|\B C|/A|root()"><div></div></button></div></figure></div>
+<p><strong>Operator</strong> <code dir="auto">x-</code></p>
 <ul>
-<li><code>D-</code> ⇒ <code>{C,B}</code></li>
-<li><code>B-</code> ⇒ <code>{A}</code></li>
-<li><code>A-</code> ⇒ <code>{root()}</code></li>
-<li><code>root()-</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>none()-</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>(D|A)-</code> ⇒ <code>{C,B,root()}</code></li>
-<li><code>(C|B)-</code> ⇒ <code>{A}</code></li>
+<li><code dir="auto">D-</code> ⇒ <code dir="auto">{C,B}</code></li>
+<li><code dir="auto">B-</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">A-</code> ⇒ <code dir="auto">{root()}</code></li>
+<li><code dir="auto">root()-</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">none()-</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">(D|A)-</code> ⇒ <code dir="auto">{C,B,root()}</code></li>
+<li><code dir="auto">(C|B)-</code> ⇒ <code dir="auto">{A}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>x+</code></p>
+<p><strong>Operator</strong> <code dir="auto">x+</code></p>
 <ul>
-<li><code>D+</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>B+</code> ⇒ <code>{D}</code></li>
-<li><code>A+</code> ⇒ <code>{B,C}</code></li>
-<li><code>root()+</code> ⇒ <code>{A}</code></li>
-<li><code>none()+</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>(C|B)+</code> ⇒ <code>{D}</code></li>
-<li><code>(B|root())+</code> ⇒ <code>{D,A}</code></li>
+<li><code dir="auto">D+</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">B+</code> ⇒ <code dir="auto">{D}</code></li>
+<li><code dir="auto">A+</code> ⇒ <code dir="auto">{B,C}</code></li>
+<li><code dir="auto">root()+</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">none()+</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">(C|B)+</code> ⇒ <code dir="auto">{D}</code></li>
+<li><code dir="auto">(B|root())+</code> ⇒ <code dir="auto">{D,A}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>x::</code></p>
+<p><strong>Operator</strong> <code dir="auto">x::</code></p>
 <ul>
-<li><code>D::</code> ⇒ <code>{D}</code></li>
-<li><code>B::</code> ⇒ <code>{D,B}</code></li>
-<li><code>A::</code> ⇒ <code>{D,C,B,A}</code></li>
-<li><code>root()::</code> ⇒ <code>{D,C,B,A,root()}</code></li>
-<li><code>none()::</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>(C|B)::</code> ⇒ <code>{D,C,B}</code></li>
+<li><code dir="auto">D::</code> ⇒ <code dir="auto">{D}</code></li>
+<li><code dir="auto">B::</code> ⇒ <code dir="auto">{D,B}</code></li>
+<li><code dir="auto">A::</code> ⇒ <code dir="auto">{D,C,B,A}</code></li>
+<li><code dir="auto">root()::</code> ⇒ <code dir="auto">{D,C,B,A,root()}</code></li>
+<li><code dir="auto">none()::</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">(C|B)::</code> ⇒ <code dir="auto">{D,C,B}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>x..</code></p>
+<p><strong>Operator</strong> <code dir="auto">x..</code></p>
 <ul>
-<li><code>D..</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>B..</code> ⇒ <code>{D,C}</code> (note that, unlike <code>B::</code>, this includes <code>C</code>)</li>
-<li><code>A..</code> ⇒ <code>{D,C,B}</code></li>
-<li><code>root()..</code> ⇒ <code>{D,C,B,A}</code></li>
-<li><code>none()..</code> ⇒ <code>{D,C,B,A,root()}</code></li>
-<li><code>(C|B)..</code> ⇒ <code>{D}</code></li>
+<li><code dir="auto">D..</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">B..</code> ⇒ <code dir="auto">{D,C}</code> (note that, unlike <code dir="auto">B::</code>, this includes <code dir="auto">C</code>)</li>
+<li><code dir="auto">A..</code> ⇒ <code dir="auto">{D,C,B}</code></li>
+<li><code dir="auto">root()..</code> ⇒ <code dir="auto">{D,C,B,A}</code></li>
+<li><code dir="auto">none()..</code> ⇒ <code dir="auto">{D,C,B,A,root()}</code></li>
+<li><code dir="auto">(C|B)..</code> ⇒ <code dir="auto">{D}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>::x</code></p>
+<p><strong>Operator</strong> <code dir="auto">::x</code></p>
 <ul>
-<li><code>::D</code> ⇒ <code>{D,C,B,A,root()}</code></li>
-<li><code>::B</code> ⇒ <code>{B,A,root()}</code></li>
-<li><code>::A</code> ⇒ <code>{A,root()}</code></li>
-<li><code>::root()</code> ⇒ <code>{root()}</code></li>
-<li><code>::none()</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>::(C|B)</code> ⇒ <code>{C,B,A,root()}</code></li>
+<li><code dir="auto">::D</code> ⇒ <code dir="auto">{D,C,B,A,root()}</code></li>
+<li><code dir="auto">::B</code> ⇒ <code dir="auto">{B,A,root()}</code></li>
+<li><code dir="auto">::A</code> ⇒ <code dir="auto">{A,root()}</code></li>
+<li><code dir="auto">::root()</code> ⇒ <code dir="auto">{root()}</code></li>
+<li><code dir="auto">::none()</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">::(C|B)</code> ⇒ <code dir="auto">{C,B,A,root()}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>..x</code></p>
+<p><strong>Operator</strong> <code dir="auto">..x</code></p>
 <ul>
-<li><code>..D</code> ⇒ <code>{D,C,B,A}</code></li>
-<li><code>..B</code> ⇒ <code>{B,A}</code></li>
-<li><code>..A</code> ⇒ <code>{A}</code></li>
-<li><code>..root()</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>..none()</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>..(C|B)</code> ⇒ <code>{C,B,A}</code></li>
+<li><code dir="auto">..D</code> ⇒ <code dir="auto">{D,C,B,A}</code></li>
+<li><code dir="auto">..B</code> ⇒ <code dir="auto">{B,A}</code></li>
+<li><code dir="auto">..A</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">..root()</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">..none()</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">..(C|B)</code> ⇒ <code dir="auto">{C,B,A}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>x::y</code></p>
+<p><strong>Operator</strong> <code dir="auto">x::y</code></p>
 <ul>
-<li><code>D::D</code> ⇒ <code>{D}</code></li>
-<li><code>B::D</code> ⇒ <code>{D,B}</code> (note that, unlike <code>B..D</code>, this includes <code>B</code> and excludes <code>C</code>)</li>
-<li><code>B::C</code> ⇒ <code>{}</code> (empty set) (note that, unlike <code>B..C</code>, this excludes <code>C</code>)</li>
-<li><code>A::D</code> ⇒ <code>{D,C,B,A}</code></li>
-<li><code>root()::D</code> ⇒ <code>{D,C,B,A,root()}</code></li>
-<li><code>none()::D</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>D::B</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>(C|B)::(C|B)</code> ⇒ <code>{C,B}</code></li>
+<li><code dir="auto">D::D</code> ⇒ <code dir="auto">{D}</code></li>
+<li><code dir="auto">B::D</code> ⇒ <code dir="auto">{D,B}</code> (note that, unlike <code dir="auto">B..D</code>, this includes <code dir="auto">B</code> and excludes <code dir="auto">C</code>)</li>
+<li><code dir="auto">B::C</code> ⇒ <code dir="auto">{}</code> (empty set) (note that, unlike <code dir="auto">B..C</code>, this excludes <code dir="auto">C</code>)</li>
+<li><code dir="auto">A::D</code> ⇒ <code dir="auto">{D,C,B,A}</code></li>
+<li><code dir="auto">root()::D</code> ⇒ <code dir="auto">{D,C,B,A,root()}</code></li>
+<li><code dir="auto">none()::D</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">D::B</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">(C|B)::(C|B)</code> ⇒ <code dir="auto">{C,B}</code></li>
 </ul>
-<p><strong>Operator</strong> <code>x..y</code></p>
+<p><strong>Operator</strong> <code dir="auto">x..y</code></p>
 <ul>
-<li><code>D..D</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>B..D</code> ⇒ <code>{D,C}</code> (note that, unlike <code>B::D</code>, this includes <code>C</code> and excludes <code>B</code>)</li>
-<li><code>B..C</code> ⇒ <code>{C}</code> (note that, unlike <code>B::C</code>, this includes <code>C</code>)</li>
-<li><code>A..D</code> ⇒ <code>{D,C,B}</code></li>
-<li><code>root()..D</code> ⇒ <code>{D,C,B,A}</code></li>
-<li><code>none()..D</code> ⇒ <code>{D,C,B,A,root()}</code></li>
-<li><code>D..B</code> ⇒ <code>{}</code> (empty set)</li>
-<li><code>(C|B)..(C|B)</code> ⇒ <code>{}</code> (empty set)</li>
+<li><code dir="auto">D..D</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">B..D</code> ⇒ <code dir="auto">{D,C}</code> (note that, unlike <code dir="auto">B::D</code>, this includes <code dir="auto">C</code> and excludes <code dir="auto">B</code>)</li>
+<li><code dir="auto">B..C</code> ⇒ <code dir="auto">{C}</code> (note that, unlike <code dir="auto">B::C</code>, this includes <code dir="auto">C</code>)</li>
+<li><code dir="auto">A..D</code> ⇒ <code dir="auto">{D,C,B}</code></li>
+<li><code dir="auto">root()..D</code> ⇒ <code dir="auto">{D,C,B,A}</code></li>
+<li><code dir="auto">none()..D</code> ⇒ <code dir="auto">{D,C,B,A,root()}</code></li>
+<li><code dir="auto">D..B</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
+<li><code dir="auto">(C|B)..(C|B)</code> ⇒ <code dir="auto">{}</code> (empty set)</li>
 </ul>
-<p><strong>Non-distributivity of <code>..</code> over union (left side)</strong></p>
-<p>Using the same graph, observe that <code>(C|B)..</code> ⇒ <code>{D}</code>, but:</p>
+<p><strong>Non-distributivity of <code dir="auto">..</code> over union (left side)</strong></p>
+<p>Using the same graph, observe that <code dir="auto">(C|B)..</code> ⇒ <code dir="auto">{D}</code>, but:</p>
 <ul>
-<li><code>C..</code> ⇒ <code>{D,B}</code></li>
-<li><code>B..</code> ⇒ <code>{D,C}</code></li>
-<li><code>C.. | B..</code> ⇒ <code>{D,C,B}</code></li>
-<li><code>C.. &amp; B..</code> ⇒ <code>{D}</code></li>
+<li><code dir="auto">C..</code> ⇒ <code dir="auto">{D,B}</code></li>
+<li><code dir="auto">B..</code> ⇒ <code dir="auto">{D,C}</code></li>
+<li><code dir="auto">C.. | B..</code> ⇒ <code dir="auto">{D,C,B}</code></li>
+<li><code dir="auto">C.. &#x26; B..</code> ⇒ <code dir="auto">{D}</code></li>
 </ul>
-<p>So <code>(C|B)..</code> ≠ <code>C.. | B..</code>, but <code>(C|B).. = C.. &amp; B..</code>. The <code>..</code> operator
+<p>So <code dir="auto">(C|B)..</code> ≠ <code dir="auto">C.. | B..</code>, but <code dir="auto">(C|B).. = C.. &#x26; B..</code>. The <code dir="auto">..</code> operator
 converts union to intersection on its left side.</p>
 </details>
-<h2 id="functions">Functions<a class="headerlink" href="#functions" title="Permanent link">&para;</a></h2>
+<div class="sl-heading-wrapper level-h2"><h2 id="functions">Functions</h2><a class="sl-anchor-link" href="#functions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Functions”</span></a></div>
 <p>You can also specify revisions by using functions. Some functions take other
 revsets (expressions) as arguments.</p>
-<details class="note">
+<details>
 <summary>Function argument syntax</summary>
 <p>In this documentation, optional arguments are indicated with square
-brackets like <code>[arg]</code>. Some arguments also have an optional label which can
+brackets like <code dir="auto">[arg]</code>. Some arguments also have an optional label which can
 be used to specify that argument without specifying all previous arguments.</p>
-<p>For instance, <code>remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>
+<p>For instance, <code dir="auto">remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>
 indicates that all of the following usages are valid:</p>
 <ul>
-<li><code>remote_bookmarks()</code></li>
-<li><code>remote_bookmarks("main")</code></li>
-<li><code>remote_bookmarks("main", "origin")</code></li>
-<li><code>remote_bookmarks("main", remote="origin")</code></li>
-<li><code>remote_bookmarks(remote="origin")</code></li>
+<li><code dir="auto">remote_bookmarks()</code></li>
+<li><code dir="auto">remote_bookmarks("main")</code></li>
+<li><code dir="auto">remote_bookmarks("main", "origin")</code></li>
+<li><code dir="auto">remote_bookmarks("main", remote="origin")</code></li>
+<li><code dir="auto">remote_bookmarks(remote="origin")</code></li>
 </ul>
 </details>
 <ul>
 <li>
-<p><code>parents(x, [depth])</code>: <code>parents(x)</code> is the same as <code>x-</code>.
-  <code>parents(x, depth)</code> returns the parents of <code>x</code> at the given <code>depth</code>. For
-  instance, <code>parents(x, 3)</code> is equivalent to <code>x---</code>.</p>
+<p><code dir="auto">parents(x, [depth])</code>: <code dir="auto">parents(x)</code> is the same as <code dir="auto">x-</code>.
+<code dir="auto">parents(x, depth)</code> returns the parents of <code dir="auto">x</code> at the given <code dir="auto">depth</code>. For
+instance, <code dir="auto">parents(x, 3)</code> is equivalent to <code dir="auto">x---</code>.</p>
 </li>
 <li>
-<p><code>children(x, [depth])</code>: <code>children(x)</code> is the same as <code>x+</code>.
-  <code>children(x, depth)</code> returns the children of <code>x</code> at the given <code>depth</code>. For
-  instance, <code>children(x, 3)</code> is equivalent to <code>x+++</code>.</p>
+<p><code dir="auto">children(x, [depth])</code>: <code dir="auto">children(x)</code> is the same as <code dir="auto">x+</code>.
+<code dir="auto">children(x, depth)</code> returns the children of <code dir="auto">x</code> at the given <code dir="auto">depth</code>. For
+instance, <code dir="auto">children(x, 3)</code> is equivalent to <code dir="auto">x+++</code>.</p>
 </li>
 <li>
-<p><code>ancestors(x, [depth])</code>: <code>ancestors(x)</code> is the same as <code>::x</code>.
-  <code>ancestors(x, depth)</code> returns the ancestors of <code>x</code> limited to the given
-  <code>depth</code>.</p>
+<p><code dir="auto">ancestors(x, [depth])</code>: <code dir="auto">ancestors(x)</code> is the same as <code dir="auto">::x</code>.
+<code dir="auto">ancestors(x, depth)</code> returns the ancestors of <code dir="auto">x</code> limited to the given
+<code dir="auto">depth</code>.</p>
 </li>
 <li>
-<p><code>descendants(x, [depth])</code>: <code>descendants(x)</code> is the same as <code>x::</code>.
-  <code>descendants(x, depth)</code> returns the descendants of <code>x</code> limited to the given
-  <code>depth</code>.</p>
+<p><code dir="auto">descendants(x, [depth])</code>: <code dir="auto">descendants(x)</code> is the same as <code dir="auto">x::</code>.
+<code dir="auto">descendants(x, depth)</code> returns the descendants of <code dir="auto">x</code> limited to the given
+<code dir="auto">depth</code>.</p>
 </li>
 <li>
-<p><code>first_parent(x, [depth])</code>: <code>first_parent(x)</code> is similar to <code>parents(x)</code>, but
-  for merges, it only returns the first parent instead of returning all parents.
-  The <code>depth</code> argument also works similarly, so <code>first_parent(x, 2)</code> is
-  equivalent to <code>first_parent(first_parent(x))</code>.</p>
+<p><code dir="auto">first_parent(x, [depth])</code>: <code dir="auto">first_parent(x)</code> is similar to <code dir="auto">parents(x)</code>, but
+for merges, it only returns the first parent instead of returning all parents.
+The <code dir="auto">depth</code> argument also works similarly, so <code dir="auto">first_parent(x, 2)</code> is
+equivalent to <code dir="auto">first_parent(first_parent(x))</code>.</p>
 </li>
 <li>
-<p><code>first_ancestors(x, [depth])</code>: Similar to <code>ancestors(x, [depth])</code>, but only
-  traverses the first parent of each commit. In Git, the first parent of a merge
-  commit is conventionally the branch into which changes are being merged, so
-  <code>first_ancestors()</code> can be used to exclude changes made on other branches.</p>
+<p><code dir="auto">first_ancestors(x, [depth])</code>: Similar to <code dir="auto">ancestors(x, [depth])</code>, but only
+traverses the first parent of each commit. In Git, the first parent of a merge
+commit is conventionally the branch into which changes are being merged, so
+<code dir="auto">first_ancestors()</code> can be used to exclude changes made on other branches.</p>
 </li>
 <li>
-<p><code>reachable(srcs, domain)</code>: All commits reachable from <code>srcs</code>, traversing all
-  parent and child edges, such that the entire path is within <code>domain</code>. This is
-  useful for finding all related commits in a branch or feature without
-  traversing outside a defined scope. For example, <code>reachable(@, mutable())</code>
-  returns the stack of commits you are working on.</p>
+<p><code dir="auto">reachable(srcs, domain)</code>: All commits reachable from <code dir="auto">srcs</code>, traversing all
+parent and child edges, such that the entire path is within <code dir="auto">domain</code>. This is
+useful for finding all related commits in a branch or feature without
+traversing outside a defined scope. For example, <code dir="auto">reachable(@, mutable())</code>
+returns the stack of commits you are working on.</p>
 </li>
 <li>
-<p><code>connected(x)</code>: Same as <code>x::x</code>. Useful when <code>x</code> includes several commits.</p>
+<p><code dir="auto">connected(x)</code>: Same as <code dir="auto">x::x</code>. Useful when <code dir="auto">x</code> includes several commits.</p>
 </li>
 <li>
-<p><code>all()</code>: All visible commits and ancestors of commits explicitly mentioned.</p>
+<p><code dir="auto">all()</code>: All visible commits and ancestors of commits explicitly mentioned.</p>
 </li>
 <li>
-<p><code>none()</code>: No commits. This function is rarely useful; it is provided for
-  completeness.</p>
+<p><code dir="auto">none()</code>: No commits. This function is rarely useful; it is provided for
+completeness.</p>
 </li>
 <li>
-<p><code>change_id(prefix)</code>: Commits with the given change ID prefix. If the specified
-  change is divergent, this resolves to multiple commits. It is an error to use a
-  non-unique prefix. Unmatched prefix isn't an error.</p>
+<p><code dir="auto">change_id(prefix)</code>: Commits with the given change ID prefix. If the specified
+change is divergent, this resolves to multiple commits. It is an error to use a
+non-unique prefix. Unmatched prefix isn’t an error.</p>
 </li>
 <li>
-<p><code>commit_id(prefix)</code>: Commits with the given commit ID prefix. It is an error
-  to use a non-unique prefix. Unmatched prefix isn't an error.</p>
+<p><code dir="auto">commit_id(prefix)</code>: Commits with the given commit ID prefix. It is an error
+to use a non-unique prefix. Unmatched prefix isn’t an error.</p>
 </li>
 <li>
-<p><code>bookmarks([pattern])</code>: All local bookmark targets. If <code>pattern</code> is specified,
-  this selects the bookmarks whose name match the given <a href="#string-patterns">string
-  pattern</a>. For example, <code>bookmarks(*push*)</code> would match the
-  bookmarks <code>push-123</code> and <code>repushed</code> but not the bookmark <code>main</code>. If a bookmark
-  is in a conflicted state, all its possible targets are included.</p>
+<p><code dir="auto">bookmarks([pattern])</code>: All local bookmark targets. If <code dir="auto">pattern</code> is specified,
+this selects the bookmarks whose name match the given <a href="#string-patterns">string
+pattern</a>. For example, <code dir="auto">bookmarks(*push*)</code> would match the
+bookmarks <code dir="auto">push-123</code> and <code dir="auto">repushed</code> but not the bookmark <code dir="auto">main</code>. If a bookmark
+is in a conflicted state, all its possible targets are included.</p>
 </li>
 <li>
-<p><code>remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>: All remote
-  bookmarks targets across all remotes. If just the <code>name_pattern</code> is specified,
-  the bookmarks whose names match the given <a href="#string-patterns">string pattern</a>
-  across all remotes are selected. If both <code>name_pattern</code> and <code>remote_pattern</code>
-  are specified, the selection is further restricted to just the remotes whose
-  names match <code>remote_pattern</code>.</p>
-<p>For example, <code>remote_bookmarks(*push*, *ri*)</code> would match the bookmarks
-<code>push-123@origin</code> and <code>repushed@private</code> but not <code>push-123@upstream</code> or
-<code>main@origin</code> or <code>main@upstream</code>. If a bookmark is in a conflicted state, all
+<p><code dir="auto">remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>: All remote
+bookmarks targets across all remotes. If just the <code dir="auto">name_pattern</code> is specified,
+the bookmarks whose names match the given <a href="#string-patterns">string pattern</a>
+across all remotes are selected. If both <code dir="auto">name_pattern</code> and <code dir="auto">remote_pattern</code>
+are specified, the selection is further restricted to just the remotes whose
+names match <code dir="auto">remote_pattern</code>.</p>
+<p>For example, <code dir="auto">remote_bookmarks(*push*, *ri*)</code> would match the bookmarks
+<code dir="auto">push-123@origin</code> and <code dir="auto">repushed@private</code> but not <code dir="auto">push-123@upstream</code> or
+<code dir="auto">main@origin</code> or <code dir="auto">main@upstream</code>. If a bookmark is in a conflicted state, all
 its possible targets are included.</p>
-<p>Git-tracking bookmarks are excluded by default. Use <code>remote="git"</code> or
-<code>remote="*"</code> to select bookmarks including <code>@git</code> ones.</p>
+<p>Git-tracking bookmarks are excluded by default. Use <code dir="auto">remote="git"</code> or
+<code dir="auto">remote="*"</code> to select bookmarks including <code dir="auto">@git</code> ones.</p>
 </li>
 <li>
-<p><code>tracked_remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>: All
-  targets of tracked remote bookmarks. Supports the same optional arguments as
-  <code>remote_bookmarks()</code>.</p>
+<p><code dir="auto">tracked_remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>: All
+targets of tracked remote bookmarks. Supports the same optional arguments as
+<code dir="auto">remote_bookmarks()</code>.</p>
 </li>
 <li>
-<p><code>untracked_remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>: All
-  targets of untracked remote bookmarks. Supports the same optional arguments as
-  <code>remote_bookmarks()</code>.</p>
+<p><code dir="auto">untracked_remote_bookmarks([name_pattern], [[remote=]remote_pattern])</code>: All
+targets of untracked remote bookmarks. Supports the same optional arguments as
+<code dir="auto">remote_bookmarks()</code>.</p>
 </li>
 <li>
-<p><code>tags([pattern])</code>: All tag targets. If <code>pattern</code> is specified, this selects
-  the tags whose name match the given <a href="#string-patterns">string pattern</a>. For
-  example, <code>tags(*v1*)</code> would match the tags <code>v123</code> and <code>rev1</code> but not the tag
-  <code>v2</code>. If a tag is in a conflicted state, all its possible targets are
-  included.</p>
+<p><code dir="auto">tags([pattern])</code>: All tag targets. If <code dir="auto">pattern</code> is specified, this selects
+the tags whose name match the given <a href="#string-patterns">string pattern</a>. For
+example, <code dir="auto">tags(*v1*)</code> would match the tags <code dir="auto">v123</code> and <code dir="auto">rev1</code> but not the tag
+<code dir="auto">v2</code>. If a tag is in a conflicted state, all its possible targets are
+included.</p>
 </li>
 <li>
-<p><code>remote_tags([name_pattern], [[remote=]remote_pattern])</code>: All remote tags
-  targets across all remotes. See <code>remote_bookmarks()</code> for arguments.</p>
+<p><code dir="auto">remote_tags([name_pattern], [[remote=]remote_pattern])</code>: All remote tags
+targets across all remotes. See <code dir="auto">remote_bookmarks()</code> for arguments.</p>
 </li>
 <li>
-<p><code>tracked_remote_tags([name_pattern], [[remote=]remote_pattern])</code>: All targets
-  of tracked remote tags. Supports the same optional arguments as
-  <code>remote_tags()</code>.</p>
+<p><code dir="auto">tracked_remote_tags([name_pattern], [[remote=]remote_pattern])</code>: All targets
+of tracked remote tags. Supports the same optional arguments as
+<code dir="auto">remote_tags()</code>.</p>
 </li>
 <li>
-<p><code>untracked_remote_tags([name_pattern], [[remote=]remote_pattern])</code>: All
-  targets of untracked remote tags. Supports the same optional arguments as
-  <code>remote_tags()</code>.</p>
+<p><code dir="auto">untracked_remote_tags([name_pattern], [[remote=]remote_pattern])</code>: All
+targets of untracked remote tags. Supports the same optional arguments as
+<code dir="auto">remote_tags()</code>.</p>
 </li>
 <li>
-<p><code>visible_heads()</code>: All visible heads (same as <code>heads(all())</code> if no hidden
-  revisions are mentioned).</p>
+<p><code dir="auto">visible_heads()</code>: All visible heads (same as <code dir="auto">heads(all())</code> if no hidden
+revisions are mentioned).</p>
 </li>
 <li>
-<p><code>root()</code>: The virtual commit that is the oldest ancestor of all other commits.</p>
+<p><code dir="auto">root()</code>: The virtual commit that is the oldest ancestor of all other commits.</p>
 </li>
 <li>
-<p><code>heads(x)</code>: Commits in <code>x</code> that are not ancestors of other commits in <code>x</code>.
-  Equivalent to <code>x ~ ::x-</code>. Note that this is different from
-  <a href="https://repo.mercurial-scm.org/hg/help/revsets">Mercurial's</a> <code>heads(x)</code>
-  function, which is equivalent to <code>x ~ x-</code>.</p>
+<p><code dir="auto">heads(x)</code>: Commits in <code dir="auto">x</code> that are not ancestors of other commits in <code dir="auto">x</code>.
+Equivalent to <code dir="auto">x ~ ::x-</code>. Note that this is different from
+<a href="https://repo.mercurial-scm.org/hg/help/revsets">Mercurial’s</a> <code dir="auto">heads(x)</code>
+function, which is equivalent to <code dir="auto">x ~ x-</code>.</p>
 </li>
 <li>
-<p><code>roots(x)</code>: Commits in <code>x</code> that are not descendants of other commits in <code>x</code>.
-  Equivalent to <code>x ~ x+::</code>. Note that this is different from
-  <a href="https://repo.mercurial-scm.org/hg/help/revsets">Mercurial's</a> <code>roots(x)</code>
-  function, which is equivalent to <code>x ~ x+</code>.</p>
+<p><code dir="auto">roots(x)</code>: Commits in <code dir="auto">x</code> that are not descendants of other commits in <code dir="auto">x</code>.
+Equivalent to <code dir="auto">x ~ x+::</code>. Note that this is different from
+<a href="https://repo.mercurial-scm.org/hg/help/revsets">Mercurial’s</a> <code dir="auto">roots(x)</code>
+function, which is equivalent to <code dir="auto">x ~ x+</code>.</p>
 </li>
 <li>
-<p><code>latest(x, [count])</code>: Latest <code>count</code> commits in <code>x</code>, based on committer
-  timestamp. The default <code>count</code> is 1.</p>
+<p><code dir="auto">latest(x, [count])</code>: Latest <code dir="auto">count</code> commits in <code dir="auto">x</code>, based on committer
+timestamp. The default <code dir="auto">count</code> is 1.</p>
 </li>
 <li>
-<p><code>fork_point(x)</code>: The fork point of all commits in <code>x</code>. The fork point is the
-  common ancestor(s) of all commits in <code>x</code> which do not have any descendants
-  that are also common ancestors of all commits in <code>x</code>. It is equivalent to
-  the revset <code>heads(::x_1 &amp; ::x_2 &amp; ... &amp; ::x_N)</code>, where <code>x_{1..N}</code> are commits
-  in <code>x</code>. If <code>x</code> resolves to a single commit, <code>fork_point(x)</code> resolves to <code>x</code>.</p>
-<p><code>fork_point(x | y)</code> is what <code>git merge-base x y</code> calculates (but unlike <code>git
-merge-base --fork-point</code>, the <code>fork_point()</code> function does <em>not</em> take a
-bookmark's history into account).</p>
+<p><code dir="auto">fork_point(x)</code>: The fork point of all commits in <code dir="auto">x</code>. The fork point is the
+common ancestor(s) of all commits in <code dir="auto">x</code> which do not have any descendants
+that are also common ancestors of all commits in <code dir="auto">x</code>. It is equivalent to
+the revset <code dir="auto">heads(::x_1 &#x26; ::x_2 &#x26; ... &#x26; ::x_N)</code>, where <code dir="auto">x_{1..N}</code> are commits
+in <code dir="auto">x</code>. If <code dir="auto">x</code> resolves to a single commit, <code dir="auto">fork_point(x)</code> resolves to <code dir="auto">x</code>.</p>
+<p><code dir="auto">fork_point(x | y)</code> is what <code dir="auto">git merge-base x y</code> calculates (but unlike <code dir="auto">git merge-base --fork-point</code>, the <code dir="auto">fork_point()</code> function does <em>not</em> take a
+bookmark’s history into account).</p>
 </li>
 <li>
-<p><code>merge_point(x)</code>: The merge point of all commits in <code>x</code>. Similar to the fork
-  point, the merge point is the common descendant(s) of all commits in <code>x</code> which
-  do not have any ancestors that are also common descendants of all commits in
-  <code>x</code>. It is equivalent to the revset <code>roots(x_1:: &amp; x_2:: &amp; ... &amp; x_N::)</code>,
-  where <code>x_{1..N}</code> are commits in <code>x</code>. If <code>x</code> resolves to a single commit,
-  <code>merge_point(x)</code> resolves to <code>x</code>.</p>
+<p><code dir="auto">merge_point(x)</code>: The merge point of all commits in <code dir="auto">x</code>. Similar to the fork
+point, the merge point is the common descendant(s) of all commits in <code dir="auto">x</code> which
+do not have any ancestors that are also common descendants of all commits in
+<code dir="auto">x</code>. It is equivalent to the revset <code dir="auto">roots(x_1:: &#x26; x_2:: &#x26; ... &#x26; x_N::)</code>,
+where <code dir="auto">x_{1..N}</code> are commits in <code dir="auto">x</code>. If <code dir="auto">x</code> resolves to a single commit,
+<code dir="auto">merge_point(x)</code> resolves to <code dir="auto">x</code>.</p>
 </li>
 <li>
-<p><code>bisect(x)</code>: Finds commits in the input set for which about half of the input
-  set are descendants. The current implementation deals somewhat poorly with
-  non-linear history.</p>
+<p><code dir="auto">bisect(x)</code>: Finds commits in the input set for which about half of the input
+set are descendants. The current implementation deals somewhat poorly with
+non-linear history.</p>
 </li>
 <li>
-<p><code>exactly(x, count)</code>: Evaluates <code>x</code>, and errors if it is not of exactly size
-  <code>count</code>. Otherwise, returns <code>x</code>. This is useful in particular with <code>count=1</code>
-  when you want to ensure that some revset expression has exactly one target.</p>
+<p><code dir="auto">exactly(x, count)</code>: Evaluates <code dir="auto">x</code>, and errors if it is not of exactly size
+<code dir="auto">count</code>. Otherwise, returns <code dir="auto">x</code>. This is useful in particular with <code dir="auto">count=1</code>
+when you want to ensure that some revset expression has exactly one target.</p>
 </li>
 <li>
-<p><code>merges()</code>: Merge commits.</p>
+<p><code dir="auto">merges()</code>: Merge commits.</p>
 </li>
 <li>
-<p><code>forks()</code>: Fork commits, i.e. those with more than 1 child.</p>
+<p><code dir="auto">forks()</code>: Fork commits, i.e. those with more than 1 child.</p>
 </li>
 <li>
-<p><code>description(pattern)</code>: Commits that have a description matching the given
-  <a href="#string-patterns">string pattern</a>.</p>
+<p><code dir="auto">description(pattern)</code>: Commits that have a description matching the given
+<a href="#string-patterns">string pattern</a>.</p>
 <p>A non-empty description is usually terminated with newline character. For
-example, <code>description("")</code> matches commits without description, and
-<code>description("foo\n")</code> matches commits with description <code>"foo\n"</code>.</p>
+example, <code dir="auto">description("")</code> matches commits without description, and
+<code dir="auto">description("foo\n")</code> matches commits with description <code dir="auto">"foo\n"</code>.</p>
 </li>
 <li>
-<p><code>subject(pattern)</code>: Commits that have a subject matching the given <a href="#string-patterns">string
-  pattern</a>. A subject is the first line of the description
-  (without newline character.)</p>
+<p><code dir="auto">subject(pattern)</code>: Commits that have a subject matching the given <a href="#string-patterns">string
+pattern</a>. A subject is the first line of the description
+(without newline character.)</p>
 </li>
 <li>
-<p><code>author(pattern)</code>: Commits with the author's name or email matching the given
-  <a href="#string-patterns">string pattern</a>. Equivalent to <code>author_name(pattern) |
-  author_email(pattern)</code>.</p>
+<p><code dir="auto">author(pattern)</code>: Commits with the author’s name or email matching the given
+<a href="#string-patterns">string pattern</a>. Equivalent to <code dir="auto">author_name(pattern) | author_email(pattern)</code>.</p>
 </li>
 <li>
-<p><code>author_name(pattern)</code>: Commits with the author's name matching the given
-  <a href="#string-patterns">string pattern</a>.</p>
+<p><code dir="auto">author_name(pattern)</code>: Commits with the author’s name matching the given
+<a href="#string-patterns">string pattern</a>.</p>
 </li>
 <li>
-<p><code>author_email(pattern)</code>: Commits with the author's email matching the given
-  <a href="#string-patterns">string pattern</a>.</p>
+<p><code dir="auto">author_email(pattern)</code>: Commits with the author’s email matching the given
+<a href="#string-patterns">string pattern</a>.</p>
 </li>
 <li>
-<p><code>author_date(pattern)</code>: Commits with <a href="../glossary/#author-date">author dates</a>
-  matching the specified <a href="#date-patterns">date pattern</a>.</p>
+<p><code dir="auto">author_date(pattern)</code>: Commits with <a href="../glossary/#author-date">author dates</a>
+matching the specified <a href="#date-patterns">date pattern</a>.</p>
 </li>
 <li>
-<p><code>mine()</code>: Commits where the author's email matches the email of the current
-  user. Equivalent to <code>author_email(exact-i:&lt;user-email&gt;)</code></p>
+<p><code dir="auto">mine()</code>: Commits where the author’s email matches the email of the current
+user. Equivalent to <code dir="auto">author_email(exact-i:&#x3C;user-email>)</code></p>
 </li>
 <li>
-<p><code>committer(pattern)</code>: Commits with the committer's name or email matching the
-  given <a href="#string-patterns">string pattern</a>. Equivalent to
-  <code>committer_name(pattern) | committer_email(pattern)</code>.</p>
+<p><code dir="auto">committer(pattern)</code>: Commits with the committer’s name or email matching the
+given <a href="#string-patterns">string pattern</a>. Equivalent to
+<code dir="auto">committer_name(pattern) | committer_email(pattern)</code>.</p>
 </li>
 <li>
-<p><code>committer_name(pattern)</code>: Commits with the committer's name matching the
-  given <a href="#string-patterns">string pattern</a>.</p>
+<p><code dir="auto">committer_name(pattern)</code>: Commits with the committer’s name matching the
+given <a href="#string-patterns">string pattern</a>.</p>
 </li>
 <li>
-<p><code>committer_email(pattern)</code>: Commits with the committer's email matching the
-  given <a href="#string-patterns">string pattern</a>.</p>
+<p><code dir="auto">committer_email(pattern)</code>: Commits with the committer’s email matching the
+given <a href="#string-patterns">string pattern</a>.</p>
 </li>
 <li>
-<p><code>committer_date(pattern)</code>: Commits with
-  <a href="../glossary/#committer-date">committer dates</a> matching the specified <a href="#date-patterns">date
-  pattern</a>.</p>
+<p><code dir="auto">committer_date(pattern)</code>: Commits with
+<a href="../glossary/#committer-date">committer dates</a> matching the specified <a href="#date-patterns">date
+pattern</a>.</p>
 </li>
 <li>
-<p><code>signed()</code>: Commits that are cryptographically signed.</p>
+<p><code dir="auto">signed()</code>: Commits that are cryptographically signed.</p>
 </li>
 <li>
-<p><code>empty()</code>: Commits modifying no files. This also includes <code>merges()</code> without
-  user modifications and <code>root()</code>.</p>
+<p><code dir="auto">empty()</code>: Commits modifying no files. This also includes <code dir="auto">merges()</code> without
+user modifications and <code dir="auto">root()</code>.</p>
 </li>
 <li>
-<p><code>files(expression)</code>: Commits modifying paths matching the given <a href="../filesets/">fileset
-  expression</a>.</p>
-<p>Paths are relative to the directory <code>jj</code> was invoked from. A directory name
+<p><code dir="auto">files(expression)</code>: Commits modifying paths matching the given <a href="../filesets/">fileset
+expression</a>.</p>
+<p>Paths are relative to the directory <code dir="auto">jj</code> was invoked from. A directory name
 will match all files in that directory and its subdirectories.</p>
-<p>For example, <code>files(foo)</code> will match files <code>foo</code>, <code>foo/bar</code>, <code>foo/bar/baz</code>.
-It will <em>not</em> match <code>foobar</code> or <code>bar/foo</code>.</p>
-<p>Some file patterns might need quoting because the <code>expression</code> must also be
-parsable as a revset. For example, <code>.</code> has to be quoted in <code>files(".")</code>.</p>
+<p>For example, <code dir="auto">files(foo)</code> will match files <code dir="auto">foo</code>, <code dir="auto">foo/bar</code>, <code dir="auto">foo/bar/baz</code>.
+It will <em>not</em> match <code dir="auto">foobar</code> or <code dir="auto">bar/foo</code>.</p>
+<p>Some file patterns might need quoting because the <code dir="auto">expression</code> must also be
+parsable as a revset. For example, <code dir="auto">.</code> has to be quoted in <code dir="auto">files(".")</code>.</p>
 </li>
 <li>
-<p><code>diff_lines(text, [files])</code>: Commits containing diffs matching the given
-  <code>text</code> pattern line by line.</p>
-<p>The search paths can be narrowed by the <code>files</code> expression. All modified files
+<p><code dir="auto">diff_lines(text, [files])</code>: Commits containing diffs matching the given
+<code dir="auto">text</code> pattern line by line.</p>
+<p>The search paths can be narrowed by the <code dir="auto">files</code> expression. All modified files
 are scanned by default, but it is likely to change in future version to
 respect the command line path arguments.</p>
-<p>For example, <code>diff_lines("*TODO*", "src")</code> will search revisions where "TODO"
-is added to or removed from files under "src".</p>
+<p>For example, <code dir="auto">diff_lines("*TODO*", "src")</code> will search revisions where “TODO”
+is added to or removed from files under “src”.</p>
 </li>
 <li>
-<p><code>diff_lines_added(text, [files])</code>: like <code>diff_lines()</code> above, but matches only
-  the "added" side of the diff.</p>
+<p><code dir="auto">diff_lines_added(text, [files])</code>: like <code dir="auto">diff_lines()</code> above, but matches only
+the “added” side of the diff.</p>
 </li>
 <li>
-<p><code>diff_lines_removed(text, [files])</code>: like <code>diff_lines()</code> above, but matches
-  only the "removed" side of the diff.</p>
+<p><code dir="auto">diff_lines_removed(text, [files])</code>: like <code dir="auto">diff_lines()</code> above, but matches
+only the “removed” side of the diff.</p>
 </li>
 <li>
-<p><code>conflicts()</code>: Commits that have files in a conflicted state.</p>
+<p><code dir="auto">conflicts()</code>: Commits that have files in a conflicted state.</p>
 </li>
 <li>
-<p><code>divergent()</code>: Commits that are <a href="../glossary/#divergent-change">divergent</a>.</p>
+<p><code dir="auto">divergent()</code>: Commits that are <a href="../glossary/#divergent-change">divergent</a>.</p>
 </li>
 <li>
-<p><code>present(x)</code>: Same as <code>x</code>, but evaluated to <code>none()</code> if any of the commits
-  in <code>x</code> doesn't exist (e.g. is an unknown bookmark name.)</p>
+<p><code dir="auto">present(x)</code>: Same as <code dir="auto">x</code>, but evaluated to <code dir="auto">none()</code> if any of the commits
+in <code dir="auto">x</code> doesn’t exist (e.g. is an unknown bookmark name.)</p>
 </li>
 <li>
-<p><code>coalesce(revsets...)</code>: Commits in the first revset in the list of <code>revsets</code>
-  which does not evaluate to <code>none()</code>. If all revsets evaluate to <code>none()</code>, then
-  the result of <code>coalesce</code> will also be <code>none()</code>.</p>
+<p><code dir="auto">coalesce(revsets...)</code>: Commits in the first revset in the list of <code dir="auto">revsets</code>
+which does not evaluate to <code dir="auto">none()</code>. If all revsets evaluate to <code dir="auto">none()</code>, then
+the result of <code dir="auto">coalesce</code> will also be <code dir="auto">none()</code>.</p>
 </li>
 <li>
-<p><code>working_copies()</code>: The working copy commits across all the workspaces.</p>
+<p><code dir="auto">working_copies()</code>: The working copy commits across all the workspaces.</p>
 </li>
 <li>
-<p><code>at_operation(op, x)</code>: Evaluates <code>x</code> at the specified <a href="../glossary/#operation">operation</a>. For
-  example, <code>at_operation(@-, visible_heads())</code> will return all heads which were
-  visible at the previous operation.</p>
-<p>Since <code>at_operation(op, x)</code> brings all commits that were visible at the
-operation to the search space, <code>at_operation(op, x) | all()</code> is equivalent to
-<code>at_operation(op, x) | ::(at_operation(op, x | visible_heads()) |
-visible_heads())</code>.</p>
+<p><code dir="auto">at_operation(op, x)</code>: Evaluates <code dir="auto">x</code> at the specified <a href="../glossary/#operation">operation</a>. For
+example, <code dir="auto">at_operation(@-, visible_heads())</code> will return all heads which were
+visible at the previous operation.</p>
+<p>Since <code dir="auto">at_operation(op, x)</code> brings all commits that were visible at the
+operation to the search space, <code dir="auto">at_operation(op, x) | all()</code> is equivalent to
+<code dir="auto">at_operation(op, x) | ::(at_operation(op, x | visible_heads()) | visible_heads())</code>.</p>
 </li>
 </ul>
-<details class="examples">
+<details>
 <summary>Examples</summary>
-<p>Given this history:
-<div class="highlight"><pre><span></span><code>E
-| D
-|/|
-B C
-|/
-A
-|
-root()
-</code></pre></div></p>
-<p><strong>function</strong> <code>reachable()</code></p>
-<p><code>reachable(srcs, domain)</code> finds all commits reachable from <code>srcs</code> by
-following parent or child edges, but limited to commits within <code>domain</code>.</p>
+<p>Given this history:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">E</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">| D</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">|/|</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">B C</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">|/</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">A</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">|</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">root()</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="E| D|/|B C|/A|root()"><div></div></button></div></figure></div>
+<p><strong>function</strong> <code dir="auto">reachable()</code></p>
+<p><code dir="auto">reachable(srcs, domain)</code> finds all commits reachable from <code dir="auto">srcs</code> by
+following parent or child edges, but limited to commits within <code dir="auto">domain</code>.</p>
 <ul>
-<li><code>reachable(E, A..)</code> ⇒ <code>{E,D,C,B}</code> — All commits after A are reachable</li>
-<li><code>reachable(E, B..)</code> ⇒ <code>{E}</code> — E is isolated: its only edge (to B) leaves the domain</li>
-<li><code>reachable(C, B..)</code> ⇒ <code>{D,C}</code> — C and D are connected; the C→A edge leaves the domain</li>
-<li><code>reachable(D, B..)</code> ⇒ <code>{D,C}</code> — Same result: D reaches C, but D→B leaves the domain</li>
-<li><code>reachable(A, A..)</code> ⇒ <code>{}</code> (empty set) — A is not in domain <code>A..</code>, so it's ignored</li>
+<li><code dir="auto">reachable(E, A..)</code> ⇒ <code dir="auto">{E,D,C,B}</code> — All commits after A are reachable</li>
+<li><code dir="auto">reachable(E, B..)</code> ⇒ <code dir="auto">{E}</code> — E is isolated: its only edge (to B) leaves the domain</li>
+<li><code dir="auto">reachable(C, B..)</code> ⇒ <code dir="auto">{D,C}</code> — C and D are connected; the C→A edge leaves the domain</li>
+<li><code dir="auto">reachable(D, B..)</code> ⇒ <code dir="auto">{D,C}</code> — Same result: D reaches C, but D→B leaves the domain</li>
+<li><code dir="auto">reachable(A, A..)</code> ⇒ <code dir="auto">{}</code> (empty set) — A is not in domain <code dir="auto">A..</code>, so it’s ignored</li>
 </ul>
-<p><strong>function</strong> <code>connected()</code></p>
+<p><strong>function</strong> <code dir="auto">connected()</code></p>
 <ul>
-<li><code>connected(E|A)</code> ⇒ <code>{E,B,A}</code></li>
-<li><code>connected(D|A)</code> ⇒ <code>{D,C,B,A}</code></li>
-<li><code>connected(A)</code> ⇒ <code>{A}</code></li>
+<li><code dir="auto">connected(E|A)</code> ⇒ <code dir="auto">{E,B,A}</code></li>
+<li><code dir="auto">connected(D|A)</code> ⇒ <code dir="auto">{D,C,B,A}</code></li>
+<li><code dir="auto">connected(A)</code> ⇒ <code dir="auto">{A}</code></li>
 </ul>
-<p><strong>function</strong> <code>heads()</code></p>
+<p><strong>function</strong> <code dir="auto">heads()</code></p>
 <ul>
-<li><code>heads(E|D)</code> ⇒ <code>{E,D}</code></li>
-<li><code>heads(E|C)</code> ⇒ <code>{E,C}</code></li>
-<li><code>heads(E|B)</code> ⇒ <code>{E}</code></li>
-<li><code>heads(E|A)</code> ⇒ <code>{E}</code></li>
-<li><code>heads(A)</code> ⇒ <code>{A}</code></li>
+<li><code dir="auto">heads(E|D)</code> ⇒ <code dir="auto">{E,D}</code></li>
+<li><code dir="auto">heads(E|C)</code> ⇒ <code dir="auto">{E,C}</code></li>
+<li><code dir="auto">heads(E|B)</code> ⇒ <code dir="auto">{E}</code></li>
+<li><code dir="auto">heads(E|A)</code> ⇒ <code dir="auto">{E}</code></li>
+<li><code dir="auto">heads(A)</code> ⇒ <code dir="auto">{A}</code></li>
 </ul>
-<p><strong>function</strong> <code>roots()</code></p>
+<p><strong>function</strong> <code dir="auto">roots()</code></p>
 <ul>
-<li><code>roots(E|D)</code> ⇒ <code>{E,D}</code></li>
-<li><code>roots(E|C)</code> ⇒ <code>{E,C}</code></li>
-<li><code>roots(E|B)</code> ⇒ <code>{B}</code></li>
-<li><code>roots(E|A)</code> ⇒ <code>{A}</code></li>
-<li><code>roots(A)</code> ⇒ <code>{A}</code></li>
+<li><code dir="auto">roots(E|D)</code> ⇒ <code dir="auto">{E,D}</code></li>
+<li><code dir="auto">roots(E|C)</code> ⇒ <code dir="auto">{E,C}</code></li>
+<li><code dir="auto">roots(E|B)</code> ⇒ <code dir="auto">{B}</code></li>
+<li><code dir="auto">roots(E|A)</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">roots(A)</code> ⇒ <code dir="auto">{A}</code></li>
 </ul>
-<p><strong>function</strong> <code>fork_point()</code></p>
+<p><strong>function</strong> <code dir="auto">fork_point()</code></p>
 <ul>
-<li><code>fork_point(E|D)</code> ⇒ <code>{B}</code></li>
-<li><code>fork_point(E|C)</code> ⇒ <code>{A}</code></li>
-<li><code>fork_point(E|B)</code> ⇒ <code>{B}</code></li>
-<li><code>fork_point(E|A)</code> ⇒ <code>{A}</code></li>
-<li><code>fork_point(D|C)</code> ⇒ <code>{C}</code></li>
-<li><code>fork_point(D|B)</code> ⇒ <code>{B}</code></li>
-<li><code>fork_point(B|C)</code> ⇒ <code>{A}</code></li>
-<li><code>fork_point(A)</code> ⇒ <code>{A}</code></li>
-<li><code>fork_point(none())</code> ⇒ <code>{}</code></li>
+<li><code dir="auto">fork_point(E|D)</code> ⇒ <code dir="auto">{B}</code></li>
+<li><code dir="auto">fork_point(E|C)</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">fork_point(E|B)</code> ⇒ <code dir="auto">{B}</code></li>
+<li><code dir="auto">fork_point(E|A)</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">fork_point(D|C)</code> ⇒ <code dir="auto">{C}</code></li>
+<li><code dir="auto">fork_point(D|B)</code> ⇒ <code dir="auto">{B}</code></li>
+<li><code dir="auto">fork_point(B|C)</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">fork_point(A)</code> ⇒ <code dir="auto">{A}</code></li>
+<li><code dir="auto">fork_point(none())</code> ⇒ <code dir="auto">{}</code></li>
 </ul>
 </details>
-<h2 id="string-patterns">String patterns<a class="headerlink" href="#string-patterns" title="Permanent link">&para;</a></h2>
+<div class="sl-heading-wrapper level-h2"><h2 id="string-patterns">String patterns</h2><a class="sl-anchor-link" href="#string-patterns"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “String patterns”</span></a></div>
 <p>Functions that perform string matching support the following pattern syntax (the
 quotes are optional).</p>
-<p>By default, <code>"string"</code> is parsed as a <code>glob:</code> pattern.</p>
+<p>By default, <code dir="auto">"string"</code> is parsed as a <code dir="auto">glob:</code> pattern.</p>
 <ul>
-<li><code>exact:"string"</code>: Matches strings exactly equal to <code>string</code>.</li>
-<li><code>glob:"pattern"</code>: Matches strings with Unix-style shell <a href="https://docs.rs/globset/latest/globset/#syntax">wildcard
-  <code>pattern</code></a>.</li>
-<li><code>regex:"pattern"</code>: Matches substrings with <a href="https://docs.rs/regex/latest/regex/#syntax">regular
-  expression <code>pattern</code></a>.</li>
-<li><code>substring:"string"</code>: Matches strings that contain <code>string</code>.</li>
+<li><code dir="auto">exact:"string"</code>: Matches strings exactly equal to <code dir="auto">string</code>.</li>
+<li><code dir="auto">glob:"pattern"</code>: Matches strings with Unix-style shell <a href="https://docs.rs/globset/latest/globset/#syntax">wildcard
+<code dir="auto">pattern</code></a>.</li>
+<li><code dir="auto">regex:"pattern"</code>: Matches substrings with <a href="https://docs.rs/regex/latest/regex/#syntax">regular
+expression <code dir="auto">pattern</code></a>.</li>
+<li><code dir="auto">substring:"string"</code>: Matches strings that contain <code dir="auto">string</code>.</li>
 </ul>
-<p>You can append <code>-i</code> after the kind to match case‐insensitively (e.g.
-<code>glob-i:"fix*jpeg*"</code>).</p>
+<p>You can append <code dir="auto">-i</code> after the kind to match case‐insensitively (e.g.
+<code dir="auto">glob-i:"fix*jpeg*"</code>).</p>
 <p>String patterns can be combined by using logical operators
-(e.g. <code>bookmarks(~glob:"ci/*")</code>):</p>
+(e.g. <code dir="auto">bookmarks(~glob:"ci/*")</code>):</p>
 <ul>
-<li><code>~x</code>: Matches everything but <code>x</code>.</li>
-<li><code>x &amp; y</code>: Matches both <code>x</code> and <code>y</code>.</li>
-<li><code>x ~ y</code>: Matches <code>x</code> but not <code>y</code>.</li>
-<li><code>x | y</code>: Matches either <code>x</code> or <code>y</code> (or both).</li>
+<li><code dir="auto">~x</code>: Matches everything but <code dir="auto">x</code>.</li>
+<li><code dir="auto">x &#x26; y</code>: Matches both <code dir="auto">x</code> and <code dir="auto">y</code>.</li>
+<li><code dir="auto">x ~ y</code>: Matches <code dir="auto">x</code> but not <code dir="auto">y</code>.</li>
+<li><code dir="auto">x | y</code>: Matches either <code dir="auto">x</code> or <code dir="auto">y</code> (or both).</li>
 </ul>
-<h2 id="date-patterns">Date patterns<a class="headerlink" href="#date-patterns" title="Permanent link">&para;</a></h2>
+<div class="sl-heading-wrapper level-h2"><h2 id="date-patterns">Date patterns</h2><a class="sl-anchor-link" href="#date-patterns"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Date patterns”</span></a></div>
 <p>Functions that perform date matching support the following pattern syntax:</p>
 <ul>
-<li><code>after:"string"</code>: Matches dates exactly at or after the given date.</li>
-<li><code>before:"string"</code>: Matches dates before, but not including, the given date.</li>
+<li><code dir="auto">after:"string"</code>: Matches dates exactly at or after the given date.</li>
+<li><code dir="auto">before:"string"</code>: Matches dates before, but not including, the given date.</li>
 </ul>
 <p>Date strings can be specified in several forms, including:</p>
 <ul>
@@ -3140,178 +828,96 @@ quotes are optional).</p>
 <li>yesterday 10:30</li>
 <li>yesterday 15:30</li>
 </ul>
-<h2 id="aliases">Aliases<a class="headerlink" href="#aliases" title="Permanent link">&para;</a></h2>
-<p>New symbols, functions, and <code>&lt;name&gt;:&lt;value&gt;</code> patterns can be defined in the
+<div class="sl-heading-wrapper level-h2"><h2 id="aliases">Aliases</h2><a class="sl-anchor-link" href="#aliases"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Aliases”</span></a></div>
+<p>New symbols, functions, and <code dir="auto">&#x3C;name>:&#x3C;value></code> patterns can be defined in the
 config file, by using any combination of the predefined symbols/functions and
 other aliases.</p>
 <p>Alias functions can be overloaded by the number of parameters. However, builtin
-function will be shadowed by name, and can't co-exist with aliases.</p>
+function will be shadowed by name, and can’t co-exist with aliases.</p>
 <p>For example:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[revset-aliases]</span>
-<span class="n">HEAD</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;@-&#39;</span>
-<span class="s1">&#39;user()&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;user(&quot;me@example.org&quot;)&#39;</span>
-<span class="s1">&#39;user(x)&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;author(x) | committer(x)&#39;</span>
-<span class="s1">&#39;grep:x&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;description(regex:x)&#39;</span>
-</code></pre></div>
-<h3 id="alias-descriptions">Alias descriptions<a class="headerlink" href="#alias-descriptions" title="Permanent link">&para;</a></h3>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[revset-aliases]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">HEAD</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">@-</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">'user()'</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">user("me@example.org")</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">'user(x)'</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">author(x) | committer(x)</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">'grep:x'</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">description(regex:x)</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[revset-aliases]HEAD = &#x27;@-&#x27;&#x27;user()&#x27; = &#x27;user(&#x22;me@example.org&#x22;)&#x27;&#x27;user(x)&#x27; = &#x27;author(x) | committer(x)&#x27;&#x27;grep:x&#x27; = &#x27;description(regex:x)&#x27;"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="alias-descriptions">Alias descriptions</h3><a class="sl-anchor-link" href="#alias-descriptions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Alias descriptions”</span></a></div>
 <p>Alias descriptions can be surfaced in shell completions by defining the alias
-as a table with <code>.doc</code> and <code>.definition</code> properties. For example:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[revset-aliases]</span>
-<span class="n">HEAD</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">definition</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">&#39;@-&#39;</span><span class="p">,</span><span class="w"> </span><span class="n">doc</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s1">&#39;The parent of the working-copy commit&#39;</span><span class="w"> </span><span class="p">}</span>
-</code></pre></div>
+as a table with <code dir="auto">.doc</code> and <code dir="auto">.definition</code> properties. For example:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[revset-aliases]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">HEAD</span><span style="--0:#D6DEEB;--1:#403F53"> = { </span><span style="--0:#C5E478;--1:#3B61B0">definition</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">@-</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#C5E478;--1:#3B61B0">doc</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">The parent of the working-copy commit</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53"> }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[revset-aliases]HEAD = { definition = &#x27;@-&#x27;, doc = &#x27;The parent of the working-copy commit&#x27; }"><div></div></button></div></figure></div>
 <p>You can also use the dotted key syntax:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[revset-aliases]</span>
-<span class="n">HEAD</span><span class="p">.</span><span class="n">definition</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;@-&#39;</span>
-<span class="n">HEAD</span><span class="p">.</span><span class="n">doc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;The parent of the working-copy commit&#39;</span>
-</code></pre></div>
-<h3 id="built-in-aliases">Built-in Aliases<a class="headerlink" href="#built-in-aliases" title="Permanent link">&para;</a></h3>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[revset-aliases]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">HEAD.definition</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">@-</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">HEAD.doc</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">The parent of the working-copy commit</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[revset-aliases]HEAD.definition = &#x27;@-&#x27;HEAD.doc = &#x27;The parent of the working-copy commit&#x27;"><div></div></button></div></figure></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="built-in-aliases">Built-in Aliases</h3><a class="sl-anchor-link" href="#built-in-aliases"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Built-in Aliases”</span></a></div>
 <p>The following aliases are built-in and used for certain operations. These functions
 are defined as aliases in order to allow you to overwrite them as needed.
 See <a href="https://github.com/jj-vcs/jj/blob/main/cli/src/config/revsets.toml">revsets.toml</a>
 for a comprehensive list.</p>
 <ul>
 <li>
-<p><code>trunk()</code>: Resolves to the head commit for the default bookmark of the default
-  remote, or the remote named <code>upstream</code> or <code>origin</code>. This is set at the
-  repository level upon initialization of a Jujutsu repository.</p>
+<p><code dir="auto">trunk()</code>: Resolves to the head commit for the default bookmark of the default
+remote, or the remote named <code dir="auto">upstream</code> or <code dir="auto">origin</code>. This is set at the
+repository level upon initialization of a Jujutsu repository.</p>
 <p>If the default bookmark cannot be resolved during initialization, the default
-global configuration tries the bookmarks <code>main</code>, <code>master</code>, and <code>trunk</code> on the
-<code>upstream</code> and <code>origin</code> remotes. If more than one potential trunk commit
+global configuration tries the bookmarks <code dir="auto">main</code>, <code dir="auto">master</code>, and <code dir="auto">trunk</code> on the
+<code dir="auto">upstream</code> and <code dir="auto">origin</code> remotes. If more than one potential trunk commit
 exists, the newest one is chosen. If none of the bookmarks exist, the revset
-evaluates to <code>root()</code>.</p>
+evaluates to <code dir="auto">root()</code>.</p>
 <p>You can <a href="../config/">override</a> this as appropriate. If you do, make sure it
 always resolves to exactly one commit. For example:</p>
-<div class="highlight"><pre><span></span><code><span class="k">[revset-aliases]</span>
-<span class="s1">&#39;trunk()&#39;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;your-bookmark@your-remote&#39;</span>
-</code></pre></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="toml"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">[revset-aliases]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">'trunk()'</span><span style="--0:#D6DEEB;--1:#403F53"> = </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">your-bookmark@your-remote</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="[revset-aliases]&#x27;trunk()&#x27; = &#x27;your-bookmark@your-remote&#x27;"><div></div></button></div></figure></div>
 </li>
 <li>
-<p><code>builtin_log()</code>: Resolves to <code>present(@) |
-  ancestors(immutable_heads().., 2) | trunk()</code>. It is used as the default value
-  for <code>revsets.log</code>, which is the set of revisions shown by <code>jj log</code> if no
-  revisions or paths are specified.</p>
+<p><code dir="auto">builtin_log()</code>: Resolves to <code dir="auto">present(@) | ancestors(immutable_heads().., 2) | trunk()</code>. It is used as the default value
+for <code dir="auto">revsets.log</code>, which is the set of revisions shown by <code dir="auto">jj log</code> if no
+revisions or paths are specified.</p>
 </li>
 <li>
-<p><code>builtin_immutable_heads()</code>: Resolves to <code>trunk() | tags() |
-  untracked_remote_bookmarks() | untracked_remote_tags()</code>. It is used as the
-  default definition for <code>immutable_heads()</code> below. It is not recommended to
-  redefine this alias. Prefer to redefine <code>immutable_heads()</code> instead.</p>
+<p><code dir="auto">builtin_immutable_heads()</code>: Resolves to <code dir="auto">trunk() | tags() | untracked_remote_bookmarks() | untracked_remote_tags()</code>. It is used as the
+default definition for <code dir="auto">immutable_heads()</code> below. It is not recommended to
+redefine this alias. Prefer to redefine <code dir="auto">immutable_heads()</code> instead.</p>
 </li>
 <li>
-<p><code>immutable_heads()</code>: The heads of the set of immutable commits (not "heads
-  that are immutable"). Resolves to <code>trunk() | tags() |
-  untracked_remote_bookmarks() | untracked_remote_tags()</code> by default. It is
-  actually defined as <code>builtin_immutable_heads()</code>, and can be overridden as
-  required. The full set of immutable commits is <code>::immutable_heads()</code> (i.e.,
-  <code>immutable()</code>). See <a href="../config/#set-of-immutable-commits">here</a> for details.</p>
+<p><code dir="auto">immutable_heads()</code>: The heads of the set of immutable commits (not “heads
+that are immutable”). Resolves to <code dir="auto">trunk() | tags() | untracked_remote_bookmarks() | untracked_remote_tags()</code> by default. It is
+actually defined as <code dir="auto">builtin_immutable_heads()</code>, and can be overridden as
+required. The full set of immutable commits is <code dir="auto">::immutable_heads()</code> (i.e.,
+<code dir="auto">immutable()</code>). See <a href="../config/#set-of-immutable-commits">here</a> for details.</p>
 </li>
 <li>
-<p><code>immutable()</code>: The set of commits that <code>jj</code> treats as immutable. This is
-  equivalent to <code>::(immutable_heads() | root())</code>. It is not recommended to redefine
-  this alias. Note that modifying this will <em>not</em> change whether a commit is immutable.
-  To do that, edit <code>immutable_heads()</code>.</p>
+<p><code dir="auto">immutable()</code>: The set of commits that <code dir="auto">jj</code> treats as immutable. This is
+equivalent to <code dir="auto">::(immutable_heads() | root())</code>. It is not recommended to redefine
+this alias. Note that modifying this will <em>not</em> change whether a commit is immutable.
+To do that, edit <code dir="auto">immutable_heads()</code>.</p>
 </li>
 <li>
-<p><code>mutable()</code>: The set of commits that <code>jj</code> treats as mutable. This is
-  equivalent to <code>~immutable()</code>. It is not recommended to redefine this alias.
-  Note that modifying this will <em>not</em> change whether a commit is immutable.
-  To do that, edit <code>immutable_heads()</code>.</p>
+<p><code dir="auto">mutable()</code>: The set of commits that <code dir="auto">jj</code> treats as mutable. This is
+equivalent to <code dir="auto">~immutable()</code>. It is not recommended to redefine this alias.
+Note that modifying this will <em>not</em> change whether a commit is immutable.
+To do that, edit <code dir="auto">immutable_heads()</code>.</p>
 </li>
 <li>
-<p><code>visible()</code>: The set of visible commits. Resolves to <code>::visible_heads()</code>.
-  This is equal to <code>all()</code> unless your revset includes
-  <a href="#hidden-revisions">hidden revisions</a>.</p>
+<p><code dir="auto">visible()</code>: The set of visible commits. Resolves to <code dir="auto">::visible_heads()</code>.
+This is equal to <code dir="auto">all()</code> unless your revset includes
+<a href="#hidden-revisions">hidden revisions</a>.</p>
 </li>
 <li>
-<p><code>hidden()</code>: The set of hidden commits. Resolves to <code>~visible()</code>. This is empty
-  unless your revset includes <a href="#hidden-revisions">hidden revisions</a>. Note that
-  this is <em>not</em> <a href="https://github.com/jj-vcs/jj/issues/2623">the set of all previously visible
-  commits</a>.</p>
+<p><code dir="auto">hidden()</code>: The set of hidden commits. Resolves to <code dir="auto">~visible()</code>. This is empty
+unless your revset includes <a href="#hidden-revisions">hidden revisions</a>. Note that
+this is <em>not</em> <a href="https://github.com/jj-vcs/jj/issues/2623">the set of all previously visible
+commits</a>.</p>
 </li>
 </ul>
-<h2 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h2>
-<p>Show the parent(s) of the working-copy commit (like <code>git log -1 HEAD</code>):</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span>@-
-</code></pre></div>
-<p>Show all ancestors of the working copy (like plain <code>git log</code>)</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span>::@
-</code></pre></div>
+<div class="sl-heading-wrapper level-h2"><h2 id="examples">Examples</h2><a class="sl-anchor-link" href="#examples"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Examples”</span></a></div>
+<p>Show the parent(s) of the working-copy commit (like <code dir="auto">git log -1 HEAD</code>):</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">@-</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r @-"><div></div></button></div></figure></div>
+<p>Show all ancestors of the working copy (like plain <code dir="auto">git log</code>)</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">::@</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r ::@"><div></div></button></div></figure></div>
 <p>Show commits not on any remote bookmark:</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;remote_bookmarks()..&#39;</span>
-</code></pre></div>
-<p>Show commits not on <code>origin</code> (if you have other remotes like <code>fork</code>):</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;remote_bookmarks(remote=origin)..&#39;</span>
-</code></pre></div>
-<p>Show the initial commits in the repo (the ones Git calls "root commits"):</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;root()+&#39;</span>
-</code></pre></div>
-<p>Show some important commits (like <code>git log --simplify-by-decoration</code>):</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;tags() | bookmarks()&#39;</span>
-</code></pre></div>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">remote_bookmarks()..</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r &#x27;remote_bookmarks()..&#x27;"><div></div></button></div></figure></div>
+<p>Show commits not on <code dir="auto">origin</code> (if you have other remotes like <code dir="auto">fork</code>):</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">remote_bookmarks(remote=origin)..</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r &#x27;remote_bookmarks(remote=origin)..&#x27;"><div></div></button></div></figure></div>
+<p>Show the initial commits in the repo (the ones Git calls “root commits”):</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">root()+</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r &#x27;root()+&#x27;"><div></div></button></div></figure></div>
+<p>Show some important commits (like <code dir="auto">git log --simplify-by-decoration</code>):</p>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">tags() | bookmarks()</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r &#x27;tags() | bookmarks()&#x27;"><div></div></button></div></figure></div>
 <p>Show local commits leading up to the working copy, as well as descendants of
 those commits:</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;(remote_bookmarks()..@)::&#39;</span>
-</code></pre></div>
-<p>Show commits authored by "martinvonz" and containing the word "reset" in the
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">(remote_bookmarks()..@)::</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r &#x27;(remote_bookmarks()..@)::&#x27;"><div></div></button></div></figure></div>
+<p>Show commits authored by “martinvonz” and containing the word “reset” in the
 description:</p>
-<div class="highlight"><pre><span></span><code>jj<span class="w"> </span>log<span class="w"> </span>-r<span class="w"> </span><span class="s1">&#39;author(*martinvonz*) &amp; description(*reset*)&#39;</span>
-</code></pre></div>
-
-
-
-
-
-
-
-
-
-
-
-
-                
-              </article>
-            </div>
-          
-          
-  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
-
-<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
-        </div>
-        
-      </main>
-      
-        <footer class="md-footer">
-  
-  <div class="md-footer-meta md-typeset">
-    <div class="md-footer-meta__inner md-grid">
-      <div class="md-copyright">
-  
-  
-    Made with
-    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
-      Material for MkDocs
-    </a>
-  
-</div>
-      
-    </div>
-  </div>
-</footer>
-      
-    </div>
-    <div class="md-dialog" data-md-component="dialog">
-      <div class="md-dialog__inner md-typeset"></div>
-    </div>
-    
-    
-    
-      
-      
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.action.edit", "content.code.copy", "content.tabs.link", "navigation.instant"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "provider": "mike"}}</script>
-    
-    
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
-      
-    
-  </body>
-</html>
+<div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="shell"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">jj</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">log</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-r</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">author(*martinvonz*) &#x26; description(*reset*)</span><span style="--0:#D9F5DD;--1:#111111">'</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="jj log -r &#x27;author(*martinvonz*) &#x26; description(*reset*)&#x27;"><div></div></button></div></figure></div></div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/prerelease/filesets/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Fileset language</span></span></a><a href="/prerelease/templates/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Templating language</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
