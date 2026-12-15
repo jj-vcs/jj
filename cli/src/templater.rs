@@ -43,8 +43,6 @@ use crate::formatter::Formatter;
 use crate::formatter::FormatterExt as _;
 use crate::formatter::LabeledScope;
 use crate::formatter::PlainTextFormatter;
-use crate::template_builder::ValueProperty;
-use crate::template_value::TemplateValue;
 use crate::text_util;
 use crate::time_util;
 
@@ -684,15 +682,6 @@ pub trait TemplatePropertyExt: TemplateProperty {
         Self: Sized + 'a,
     {
         Box::new(self)
-    }
-
-    /// Converts this property into wrapped (or tagged) type.
-    fn into_dyn_wrapped<'a>(self) -> ValueProperty<'a>
-    where
-        Self: Sized + 'a,
-        Self::Output: TemplateValue,
-    {
-        ValueProperty::new(self)
     }
 }
 

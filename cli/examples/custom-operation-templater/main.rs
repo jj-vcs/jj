@@ -16,6 +16,7 @@ use jj_cli::cli_util::CliRunner;
 use jj_cli::operation_templater::OperationTemplateLanguage;
 use jj_cli::operation_templater::OperationTemplateLanguageExtension;
 use jj_cli::template_builder::TemplateSymbolTable;
+use jj_cli::template_builder::ValueProperty;
 use jj_cli::templater::TemplatePropertyExt as _;
 use jj_lib::extensions_map::ExtensionsMap;
 use jj_lib::object_id::ObjectId as _;
@@ -57,7 +58,7 @@ impl OperationTemplateLanguageExtension for HexCounter {
             |_language, _diagnostics, _build_context, property, call| {
                 call.expect_no_arguments()?;
                 let out_property = property.map(|operation| num_digits_in_id(operation.id()));
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             },
         );
         methods.insert(
@@ -82,7 +83,7 @@ impl OperationTemplateLanguageExtension for HexCounter {
 
                 let out_property =
                     property.map(move |operation| num_char_in_id(operation, char_arg));
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             },
         );
     }

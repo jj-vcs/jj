@@ -31,6 +31,7 @@ use crate::config::resolved_config_values;
 use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
 use crate::template_builder::TemplateSymbolTable;
+use crate::template_builder::ValueProperty;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
 use crate::templater::ConfigValueWrapper;
@@ -182,7 +183,7 @@ fn register_symbols(table: &mut TemplateSymbolTable<'static, ConfigTemplateLangu
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|annotated| annotated.name.to_string());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -191,7 +192,7 @@ fn register_symbols(table: &mut TemplateSymbolTable<'static, ConfigTemplateLangu
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|annotated| ConfigValueWrapper::new(annotated.value));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -199,7 +200,7 @@ fn register_symbols(table: &mut TemplateSymbolTable<'static, ConfigTemplateLangu
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|annotated| annotated.source.to_string());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -207,7 +208,7 @@ fn register_symbols(table: &mut TemplateSymbolTable<'static, ConfigTemplateLangu
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|annotated| annotated.path);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -215,7 +216,7 @@ fn register_symbols(table: &mut TemplateSymbolTable<'static, ConfigTemplateLangu
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|annotated| annotated.is_overridden);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }

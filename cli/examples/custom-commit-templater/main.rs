@@ -20,6 +20,7 @@ use jj_cli::cli_util::CliRunner;
 use jj_cli::commit_templater::CommitTemplateLanguage;
 use jj_cli::commit_templater::CommitTemplateLanguageExtension;
 use jj_cli::template_builder::TemplateSymbolTable;
+use jj_cli::template_builder::ValueProperty;
 use jj_cli::templater::TemplatePropertyExt as _;
 use jj_lib::backend::CommitId;
 use jj_lib::commit::Commit;
@@ -140,7 +141,7 @@ impl CommitTemplateLanguageExtension for HexCounter {
                     .count(language.repo());
                 let out_property =
                     property.map(move |commit| num_digits_in_id(commit.id()) == most_digits);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             },
         );
         methods.insert(
@@ -148,7 +149,7 @@ impl CommitTemplateLanguageExtension for HexCounter {
             |_language, _diagnostics, _build_context, property, call| {
                 call.expect_no_arguments()?;
                 let out_property = property.map(|commit| num_digits_in_id(commit.id()));
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             },
         );
         methods.insert(
@@ -172,7 +173,7 @@ impl CommitTemplateLanguageExtension for HexCounter {
                 )?;
 
                 let out_property = property.map(move |commit| num_char_in_id(commit, char_arg));
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             },
         );
     }

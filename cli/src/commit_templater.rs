@@ -105,6 +105,7 @@ use crate::revset_util::UserRevsetEvaluationError;
 use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
 use crate::template_builder::TemplateSymbolTable;
+use crate::template_builder::ValueProperty;
 use crate::template_builder::expect_stringify_expression;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
@@ -428,7 +429,7 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
                                 .with_source(err)
                         })
                 })?;
-            Ok(Literal(commits).into_dyn_wrapped())
+            Ok(ValueProperty::new(Literal(commits)))
         } else {
             let repo = language.repo;
             let revset_parse_context = language.revset_parse_context.clone();
@@ -448,7 +449,7 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
                     .block_on()?;
                 Ok(commits)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         }
     });
     functions.insert(
@@ -472,7 +473,7 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
                 drop(remote_property);
                 Literal(String::new())
             };
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -484,7 +485,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit| commit.description().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -493,7 +494,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property = self_property
                 .map(|commit| trailer::parse_description_trailers(commit.description()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -501,7 +502,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit| commit.change_id().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -509,7 +510,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit| commit.id().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -520,7 +521,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 let commits = commit.parents().block_on()?;
                 Ok(commits)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -528,7 +529,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit| commit.author().clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -536,7 +537,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit| commit.committer().clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -545,7 +546,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let user_email = language.revset_parse_context.user_email.to_owned();
             let out_property = self_property.map(move |commit| commit.author().email == user_email);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -553,7 +554,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(CryptographicSignature::new);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -562,7 +563,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let repo = language.repo;
             let out_property = self_property.map(|commit| extract_working_copies(repo, &commit));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -573,7 +574,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let name = language.workspace_name.clone();
             let out_property = self_property
                 .map(move |commit| Some(commit.id()) == repo.view().get_wc_commit_id(&name));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -586,7 +587,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 .clone();
             let out_property =
                 self_property.map(move |commit| collect_distinct_refs(index.get(commit.id())));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -599,7 +600,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 .clone();
             let out_property =
                 self_property.map(move |commit| collect_local_refs(index.get(commit.id())));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -612,7 +613,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 .clone();
             let out_property =
                 self_property.map(move |commit| collect_remote_refs(index.get(commit.id())));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -622,7 +623,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let index = language.keyword_cache.tags_index(language.repo).clone();
             let out_property =
                 self_property.map(move |commit| collect_distinct_refs(index.get(commit.id())));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -632,7 +633,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let index = language.keyword_cache.tags_index(language.repo).clone();
             let out_property =
                 self_property.map(move |commit| collect_local_refs(index.get(commit.id())));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -642,7 +643,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let index = language.keyword_cache.tags_index(language.repo).clone();
             let out_property =
                 self_property.map(move |commit| collect_remote_refs(index.get(commit.id())));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -656,7 +657,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 let divergent = maybe_targets.is_some_and(|targets| targets.is_divergent());
                 Ok(divergent)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -669,7 +670,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 let maybe_targets = repo.resolve_change_id(commit.change_id()).block_on()?;
                 Ok(maybe_targets.is_none_or(|targets| !targets.has_visible(commit.id())))
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -686,7 +687,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .transpose()?;
                 Ok(offset)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -699,7 +700,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 .clone();
             let out_property =
                 self_property.and_then(move |commit| Ok(is_immutable(commit.id()).block_on()?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -719,7 +720,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 let is_contained = revset.containing_fn();
                 let out_property =
                     self_property.and_then(move |commit| Ok(is_contained(commit.id()).block_on()?));
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             } else {
                 let repo = language.repo;
                 let revset_parse_context = language.revset_parse_context.clone();
@@ -736,7 +737,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                         )?;
                         Ok(revset.containing_fn()(commit.id()).block_on()?)
                     });
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             }
         },
     );
@@ -745,7 +746,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit| commit.has_conflict());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -755,7 +756,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let repo = language.repo;
             let out_property =
                 self_property.and_then(|commit| Ok(commit.is_empty(repo.index()).block_on()?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -774,7 +775,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let out_property = self_property.and_then(move |commit| {
                 Ok(TreeDiff::from_commit(repo, &commit, matcher.clone()).block_on()?)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -798,7 +799,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .block_on()?;
                 Ok(entries)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -814,7 +815,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .block_on()?;
                 Ok(entries)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -824,7 +825,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let repo = language.repo;
             let out_property =
                 self_property.map(|commit| commit.id() == repo.store().root_commit_id());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -921,7 +922,7 @@ fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.commit);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -929,7 +930,7 @@ fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.operation);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -940,7 +941,7 @@ fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable
                 let commits = entry.predecessors().block_on()?;
                 Ok(commits)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -966,7 +967,7 @@ fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable
                     copy_records: Rc::new(CopyRecords::default()), // TODO: copy tracking
                 })
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1223,7 +1224,7 @@ fn register_workspace_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|ws_ref| RefSymbolBuf(ws_ref.name.into()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1233,7 +1234,7 @@ fn register_workspace_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let current_workspace_name = language.workspace_name.clone();
             let out_property =
                 self_property.map(move |ws_ref| ws_ref.name == current_workspace_name);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1241,7 +1242,7 @@ fn register_workspace_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|ws_ref| ws_ref.target);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1254,7 +1255,7 @@ fn register_workspace_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             // unavailable. Use `jj workspace root --name` for strict path diagnostics.
             let out_property = self_property
                 .and_then(|ws_ref| Ok(workspace_store.get_workspace_path(&ws_ref.name)?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1278,7 +1279,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| commit_ref.name.clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1286,7 +1287,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| commit_ref.remote.clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1294,7 +1295,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| commit_ref.is_present());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1302,7 +1303,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| !commit_ref.is_resolved());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1314,7 +1315,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 let maybe_id = commit_ref.target.as_normal();
                 Ok(maybe_id.map(|id| repo.store().get_commit(id)).transpose()?)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1329,7 +1330,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .try_collect()?;
                 Ok(commits)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1344,7 +1345,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .try_collect()?;
                 Ok(commits)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1352,7 +1353,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| commit_ref.is_tracked());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1360,7 +1361,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| commit_ref.is_tracking_present());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1370,7 +1371,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let repo = language.repo;
             let out_property =
                 self_property.and_then(|commit_ref| commit_ref.tracking_ahead_count(repo));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1380,7 +1381,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let repo = language.repo;
             let out_property =
                 self_property.and_then(|commit_ref| commit_ref.tracking_behind_count(repo));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1388,7 +1389,7 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|commit_ref| commit_ref.synced);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1530,7 +1531,7 @@ fn register_repo_path_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let out_property = self_property.and_then(move |path| match path_converter {
                 RepoPathUiConverter::Fs { cwd: _, base } => Ok(path.to_fs_path(base)?),
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1539,7 +1540,7 @@ fn register_repo_path_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let path_converter = language.path_converter;
             let out_property = self_property.map(|path| path_converter.format_file_path(&path));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1547,7 +1548,7 @@ fn register_repo_path_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|path| Some(path.parent()?.to_owned()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1579,7 +1580,7 @@ fn register_change_id_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             // "reverse" hex (z-k), instead of the "forward" / normal hex
             // (0-9a-f) we want here.
             let out_property = self_property.map(|id| id.hex());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1624,7 +1625,7 @@ where
                 id_str.truncate(len.unwrap_or(12));
                 id_str
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1666,7 +1667,7 @@ where
                 let rest = hex.split_off(prefix_len);
                 Ok(ShortestIdPrefix { prefix: hex, rest })
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1707,7 +1708,7 @@ fn register_shortest_id_prefix_methods(table: &mut CommitTemplateSymbolTable<'_>
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|id| id.prefix);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1715,7 +1716,7 @@ fn register_shortest_id_prefix_methods(table: &mut CommitTemplateSymbolTable<'_>
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|id| id.rest);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1723,7 +1724,7 @@ fn register_shortest_id_prefix_methods(table: &mut CommitTemplateSymbolTable<'_>
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|id| id.to_upper());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1731,7 +1732,7 @@ fn register_shortest_id_prefix_methods(table: &mut CommitTemplateSymbolTable<'_>
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|id| id.to_lower());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1826,7 +1827,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             // TODO: cache and reuse diff entries within the current evaluation?
             let out_property =
                 self_property.and_then(|diff| Ok(diff.collect_entries().block_on()?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1870,7 +1871,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .block_on()
                 })
             });
-            Ok(out_property.into_value_template().into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property.into_value_template()))
         },
     );
     methods.insert(
@@ -1911,7 +1912,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     .block_on()
                 })
             });
-            Ok(out_property.into_value_template().into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property.into_value_template()))
         },
     );
     methods.insert(
@@ -1967,7 +1968,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     })
                 },
             );
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1981,7 +1982,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     diff_util::show_diff_summary(formatter, tree_diff, &path_converter).block_on()
                 })
             });
-            Ok(out_property.into_value_template().into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property.into_value_template()))
         },
     );
     // TODO: add support for external tools
@@ -2038,7 +2039,7 @@ fn register_tree_diff_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.path.target);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2048,7 +2049,7 @@ fn register_tree_diff_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let path_converter = language.path_converter;
             let out_property =
                 self_property.map(move |entry| format_diff_path(&entry.path, path_converter));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2056,7 +2057,7 @@ fn register_tree_diff_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.status().label().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2064,7 +2065,7 @@ fn register_tree_diff_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.status().char().to_string());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2072,7 +2073,7 @@ fn register_tree_diff_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(TreeDiffEntry::into_source_entry);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2080,7 +2081,7 @@ fn register_tree_diff_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(TreeDiffEntry::into_target_entry);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2099,7 +2100,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.path);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2107,7 +2108,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.value.as_normal().cloned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2116,7 +2117,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|entry| entry.value.simplify().removes().cloned().collect_vec());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2125,7 +2126,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|entry| entry.value.simplify().adds().cloned().collect_vec());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2133,7 +2134,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| !entry.value.is_resolved());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2142,7 +2143,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property = self_property
                 .and_then(|entry| Ok(i64::try_from(entry.value.simplify().num_sides())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2151,7 +2152,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|entry| describe_file_type(&entry.value).to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2160,7 +2161,7 @@ fn register_tree_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|entry| is_executable_file(&entry.value).unwrap_or_default());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2172,7 +2173,7 @@ fn register_tree_value_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|tree_value| tree_value_object_id(&tree_value));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2181,7 +2182,7 @@ fn register_tree_value_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|tree_value| tree_value_file_type(&tree_value).to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2189,7 +2190,7 @@ fn register_tree_value_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|tree_value| tree_value_executable(&tree_value));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2266,7 +2267,7 @@ fn register_diff_stats_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|fm| Ok(fm.stats.entries().to_vec()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2275,7 +2276,7 @@ fn register_diff_stats_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.and_then(|fm| Ok(i64::try_from(fm.stats.count_total_added())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2284,7 +2285,7 @@ fn register_diff_stats_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.and_then(|fm| Ok(i64::try_from(fm.stats.count_total_removed())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2296,7 +2297,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.path.target);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2306,7 +2307,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let path_converter = language.path_converter;
             let out_property =
                 self_property.map(move |entry| format_diff_path(&entry.path, path_converter));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2314,7 +2315,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.status.label().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2322,7 +2323,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|entry| entry.status.char().to_string());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2334,7 +2335,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     entry.added_removed.map_or(0, |(added, _)| added),
                 )?)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2346,7 +2347,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     entry.added_removed.map_or(0, |(_, removed)| removed),
                 )?)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2355,7 +2356,7 @@ fn register_diff_stat_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.and_then(|entry| Ok(i64::try_from(entry.bytes_delta)?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2405,7 +2406,7 @@ fn register_cryptographic_signature_methods(table: &mut CommitTemplateSymbolTabl
                 Err(SignError::InvalidSignatureFormat) => Ok("invalid".to_string()),
                 Err(err) => Err(err.into()),
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2413,7 +2414,7 @@ fn register_cryptographic_signature_methods(table: &mut CommitTemplateSymbolTabl
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|sig| Ok(sig.key()?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2421,7 +2422,7 @@ fn register_cryptographic_signature_methods(table: &mut CommitTemplateSymbolTabl
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|sig| Ok(sig.display()?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2443,7 +2444,7 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|line| line.commit);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2451,7 +2452,7 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|line| line.content);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2459,7 +2460,7 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|line| Ok(i64::try_from(line.line_number)?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2468,7 +2469,7 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             let out_property =
                 self_property.and_then(|line| Ok(i64::try_from(line.original_line_number)?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2476,7 +2477,7 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|line| line.first_line_in_hunk);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2484,7 +2485,7 @@ fn register_annotation_line_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|line| Ok(i64::try_from(line.hunk_index)?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2502,7 +2503,7 @@ fn register_trailer_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|trailer| trailer.key);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2510,7 +2511,7 @@ fn register_trailer_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|trailer| trailer.value);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2525,7 +2526,7 @@ fn register_trailer_list_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 expect_stringify_expression(language, diagnostics, build_ctx, key_node)?;
             let out_property = (self_property, key_property)
                 .map(|(trailers, key)| trailers.iter().any(|t| t.key == key));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2555,7 +2556,6 @@ mod tests {
 
     use super::*;
     use crate::template_builder::BuildContext;
-    use crate::template_builder::ValueProperty;
     use crate::templater::TemplateRenderer;
 
     // TemplateBuildFunctionFn defined for<'a>
@@ -2778,7 +2778,7 @@ mod tests {
             let [value_node] = function.expect_exact_arguments()?;
             let value = expect_stringify_expression(language, diagnostics, build_ctx, value_node)?;
             let out_property = value.map(RefSymbolBuf);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         });
         let sym = |s: &str| RefSymbolBuf(s.to_owned());
 
