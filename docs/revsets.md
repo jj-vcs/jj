@@ -557,7 +557,9 @@ By default, `"string"` is parsed as a `glob:` pattern.
 * `substring:"string"`: Matches strings that contain `string`.
 
 You can append `-i` after the kind to match case‐insensitively (e.g.
-`glob-i:"fix*jpeg*"`).
+`glob-i:"fix*jpeg*"`). The `exact-i`, `substring-i`, and `glob-i` patterns only
+ignore case for ASCII letters. The `regex-i` pattern ignores case for Unicode
+letters.
 
 String patterns can be combined by using logical operators
 (e.g. `bookmarks(~glob:"ci/*")`):
