@@ -2562,7 +2562,7 @@ mod tests {
     type BuildFunctionFn = for<'a> fn(
         &CommitTemplateLanguage<'a>,
         &mut TemplateDiagnostics,
-        &BuildContext<'a, '_>,
+        &BuildContext<'_>,
         &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>>;
 

@@ -15,7 +15,6 @@
 //! Tools for lazily evaluating templates that produce text in a fallible
 //! manner.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::error;
 use std::fmt;
@@ -858,6 +857,21 @@ impl<C, T: TemplateProperty<C>> TemplateProperty<C> for CaptureResults<T> {
     }
 }
 
+/// Extracts all properties, fails fast on the first error.
+pub struct CollectList<T>(pub Vec<T>);
+
+impl<C, T: TemplateProperty<C>> TemplateProperty<C> for CollectList<T> {
+    type Output = Vec<T::Output>;
+
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        self.0.iter().map(|p| p.extract(context)).collect()
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        self.0.iter().map(|p| p.extract_static()).collect()
+    }
+}
+
 /// Attempts to render or extract contents in order, returns the first
 /// successful output.
 pub struct TryList<T>(Vec<T>);
@@ -961,57 +975,6 @@ where
 
     fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
         (self.function)(context, self.property.extract(context)?)
-    }
-
-    fn extract_static(&self) -> Option<Self::Output> {
-        None
-    }
-}
-
-/// Property which will be compiled into template once, and substituted later.
-#[derive(Clone, Debug)]
-pub struct PropertyPlaceholder<O> {
-    value: Rc<RefCell<Option<O>>>,
-}
-
-impl<O> PropertyPlaceholder<O> {
-    pub fn new() -> Self {
-        Self {
-            value: Rc::new(RefCell::new(None)),
-        }
-    }
-
-    pub fn set(&self, value: O) {
-        *self.value.borrow_mut() = Some(value);
-    }
-
-    pub fn take(&self) -> Option<O> {
-        self.value.borrow_mut().take()
-    }
-
-    pub fn with_value<R>(&self, value: O, f: impl FnOnce() -> R) -> R {
-        self.set(value);
-        let result = f();
-        self.take();
-        result
-    }
-}
-
-impl<O> Default for PropertyPlaceholder<O> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<C, O: Clone> TemplateProperty<C> for PropertyPlaceholder<O> {
-    type Output = O;
-
-    fn extract(&self, _context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        if let Some(value) = self.value.borrow().as_ref() {
-            Ok(value.clone())
-        } else {
-            Err(TemplatePropertyError::new("Placeholder value is not set"))
-        }
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
