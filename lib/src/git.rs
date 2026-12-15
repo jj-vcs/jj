@@ -401,7 +401,9 @@ fn parse_fetched_ref(full_name: &GitRefName) -> Option<(GitRefKind, RemoteRefSym
     .into_iter()
     .find_map(|(kind, prefix)| Some((kind, full_name.as_str().strip_prefix(prefix)?)))?;
     let (remote, name) = remote_and_name.split_once('/')?;
-    if remote == REMOTE_NAME_FOR_LOCAL_GIT_REPO {
+    // "refs/remotes/origin/HEAD" isn't a real remote-tracking branch
+    if remote == REMOTE_NAME_FOR_LOCAL_GIT_REPO || (kind == GitRefKind::Bookmark && name == "HEAD")
+    {
         return None;
     }
     let name = RefName::new(name);

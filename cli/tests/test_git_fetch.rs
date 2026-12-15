@@ -2759,3 +2759,32 @@ fn test_git_fetch_auto_track_bookmarks() {
     [EOF]
     ");
 }
+
+#[test]
+fn test_git_fetch_ignore_head_branch() {
+    let test_env = TestEnvironment::default();
+    let root_dir = test_env.work_dir("");
+    let git_repo = git::init_bare(test_env.env_root().join("origin.git"));
+    add_commit_to_branch(&git_repo, "main", "main commit");
+    add_commit_to_branch(&git_repo, "HEAD", "head branch commit");
+
+    root_dir.run_jj(["git", "init", "repo"]).success();
+    let repo_dir = test_env.work_dir("repo");
+    repo_dir
+        .run_jj(["git", "remote", "add", "origin", "../origin.git"])
+        .success();
+
+    let output = repo_dir.run_jj(["git", "fetch"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Fetching from Git remotes: origin
+    bookmark: main@origin [new] untracked
+    [EOF]
+    ");
+
+    let output = repo_dir.run_jj(["bookmark", "list", "--all-remotes"]);
+    insta::assert_snapshot!(output, @"
+    main@origin: wsxzzlzk 887db24d main commit
+    [EOF]
+    ");
+}
