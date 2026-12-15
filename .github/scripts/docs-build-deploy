@@ -33,7 +33,7 @@ git_add_site() {
 }
 
 if test "$version" = "prerelease" ; then
-    build_site "$version"
+    JJ_DOCS_TITLE="Jujutsu docs (prerelease)" build_site "$version"
 
     # The changelog is usually dirty from running `uv run changelog ...`
     # We don't need these changes anymore, now that the site is built.

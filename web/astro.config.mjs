@@ -28,7 +28,7 @@ export default defineConfig({
 		starlight({
 			plugins: [starlightStripMdExtension()],
 			routeMiddleware: './src/routeData.ts',
-			title: 'Jujutsu docs',
+			title: process.env.JJ_DOCS_TITLE ?? 'Jujutsu docs',
 			favicon: "/images/jj-logo.svg",
 			customCss: ['./src/styles/custom.css'],
 			logo: {
