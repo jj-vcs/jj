@@ -70,6 +70,7 @@ use crate::templater::CaptureResults;
 use crate::templater::CapturedResult;
 use crate::templater::CoalesceCandidates;
 use crate::templater::ConcatTemplate;
+use crate::templater::ConditionalProperty;
 use crate::templater::ConfigValueWrapper;
 use crate::templater::Email;
 use crate::templater::HyperlinkTemplate;
@@ -1075,13 +1076,21 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
         BinaryOp::LogicalOr => {
             let lhs = expect_condition_expression(language, diagnostics, build_ctx, lhs_node)?;
             let rhs = expect_condition_expression(language, diagnostics, build_ctx, rhs_node)?;
-            let out = lhs.and_then(move |l| Ok(l || rhs.extract()?));
+            let out = ConditionalProperty {
+                condition: lhs,
+                then_arm: Literal(true),
+                else_arm: rhs,
+            };
             Ok(ValueProperty::new(out))
         }
         BinaryOp::LogicalAnd => {
             let lhs = expect_condition_expression(language, diagnostics, build_ctx, lhs_node)?;
             let rhs = expect_condition_expression(language, diagnostics, build_ctx, rhs_node)?;
-            let out = lhs.and_then(move |l| Ok(l && rhs.extract()?));
+            let out = ConditionalProperty {
+                condition: lhs,
+                then_arm: rhs,
+                else_arm: Literal(false),
+            };
             Ok(ValueProperty::new(out))
         }
         BinaryOp::Eq | BinaryOp::Ne => {
@@ -2553,23 +2562,23 @@ where
         match (&then_arm.ty_spec, else_arm) {
             (_, Some(else_arm)) => {
                 let ty_spec = then_arm.ty_spec.and(else_arm.ty_spec, registry);
-                let property = condition
-                    .and_then(move |condition| match condition {
-                        true => then_arm.property.extract(),
-                        false => else_arm.property.extract(),
-                    })
-                    .into_dyn();
+                let property = ConditionalProperty {
+                    condition,
+                    then_arm: then_arm.property,
+                    else_arm: else_arm.property,
+                }
+                .into_dyn();
                 Ok(ValueProperty { ty_spec, property })
             }
             (TemplateValueTypeSpec::Type(ty), None) => {
                 let default = TemplateValueRepr::default_for(ty);
                 let ty_spec = TemplateValueTypeSpec::Type(default.actual_value_type());
-                let property = condition
-                    .and_then(move |condition| match condition {
-                        true => then_arm.property.extract(),
-                        false => Ok(default.clone()),
-                    })
-                    .into_dyn();
+                let property = ConditionalProperty {
+                    condition,
+                    then_arm: then_arm.property,
+                    else_arm: Literal(default),
+                }
+                .into_dyn();
                 Ok(ValueProperty { ty_spec, property })
             }
             (TemplateValueTypeSpec::Any(ops), None) => {
@@ -2578,12 +2587,12 @@ where
                     serialize: false,
                     template: ops.template,
                 });
-                let property = condition
-                    .and_then(move |condition| match condition {
-                        true => then_arm.property.extract(),
-                        false => Ok(default.clone()),
-                    })
-                    .into_dyn();
+                let property = ConditionalProperty {
+                    condition,
+                    then_arm: then_arm.property,
+                    else_arm: Literal(default),
+                }
+                .into_dyn();
                 Ok(ValueProperty { ty_spec, property })
             }
         }
