@@ -409,7 +409,7 @@ pub async fn edit_diff_external(
         }
     }
 
-    diffedit_wc.snapshot_results(base_ignores).await
+    Ok(diffedit_wc.snapshot_results(base_ignores).await?)
 }
 
 /// Generates textual diff by the specified `tool` and writes into `writer`.
