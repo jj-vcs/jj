@@ -456,7 +456,7 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
         "git_web_url",
         |language, diagnostics, build_ctx, function| {
             let ([], [remote_node]) = function.expect_named_arguments(&["remote"])?;
-            let remote_property: BoxedTemplateProperty<String> = match remote_node {
+            let remote_property: BoxedTemplateProperty<_, String> = match remote_node {
                 Some(node) => expect_stringify_expression(language, diagnostics, build_ctx, node)?,
                 None => Box::new(Literal("origin".to_owned())),
             };

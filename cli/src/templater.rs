@@ -359,17 +359,17 @@ where
 /// output.
 pub struct CoalesceCandidates<T>(pub Vec<T>);
 
-impl<T> TemplateProperty for CoalesceCandidates<T>
+impl<C, T> TemplateProperty<C> for CoalesceCandidates<T>
 where
-    T: TemplateProperty,
+    T: TemplateProperty<C>,
     T::Output: Template,
 {
     type Output = CoalesceTemplate;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
         let mut candidates = Vec::new();
         for property in &self.0 {
-            let template = property.extract()?;
+            let template = property.extract(context)?;
             let recorded = RecordedTemplate::record(&template)?;
             let empty = recorded.is_empty();
             if empty == Some(true) {
@@ -573,30 +573,32 @@ where
 }
 
 /// Lazily evaluated value which can fail to evaluate.
-pub trait TemplateProperty {
+pub trait TemplateProperty<C> {
     type Output;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError>;
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError>;
     fn extract_static(&self) -> Option<Self::Output>;
 }
 
-impl<P: TemplateProperty + ?Sized> TemplateProperty for Box<P> {
-    type Output = <P as TemplateProperty>::Output;
+impl<C, P: TemplateProperty<C> + ?Sized> TemplateProperty<C> for Box<P> {
+    type Output = <P as TemplateProperty<C>>::Output;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        <P as TemplateProperty>::extract(self)
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        <P as TemplateProperty<C>>::extract(self, context)
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
-        <P as TemplateProperty>::extract_static(self)
+        <P as TemplateProperty<C>>::extract_static(self)
     }
 }
 
-impl<P: TemplateProperty> TemplateProperty for Option<P> {
+impl<C, P: TemplateProperty<C>> TemplateProperty<C> for Option<P> {
     type Output = Option<P::Output>;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        self.as_ref().map(|property| property.extract()).transpose()
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        self.as_ref()
+            .map(|property| property.extract(context))
+            .transpose()
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -611,11 +613,11 @@ impl<P: TemplateProperty> TemplateProperty for Option<P> {
 macro_rules! tuple_impls {
     ($( ( $($n:tt $T:ident),+ ) )+) => {
         $(
-            impl<$($T: TemplateProperty,)+> TemplateProperty for ($($T,)+) {
+            impl<C, $($T: TemplateProperty<C>,)+> TemplateProperty<C> for ($($T,)+) {
                 type Output = ($($T::Output,)+);
 
-                fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-                    Ok(($(self.$n.extract()?,)+))
+                fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+                    Ok(($(self.$n.extract(context)?,)+))
                 }
 
                 fn extract_static(&self) -> Option<Self::Output> {
@@ -634,10 +636,10 @@ tuple_impls! {
 }
 
 /// Type-erased [`TemplateProperty`].
-pub type BoxedTemplateProperty<'a, O> = Box<dyn TemplateProperty<Output = O> + 'a>;
+pub type BoxedTemplateProperty<'a, C, O> = Box<dyn TemplateProperty<C, Output = O> + 'a>;
 
 /// [`TemplateProperty`] adapters that are useful when implementing methods.
-pub trait TemplatePropertyExt: TemplateProperty {
+pub trait TemplatePropertyExt<C>: TemplateProperty<C> {
     /// Translates to a property that will apply fallible `function` to an
     /// extracted value.
     fn and_then<O, F>(self, function: F) -> TemplateFunction<Self, F>
@@ -650,7 +652,7 @@ pub trait TemplatePropertyExt: TemplateProperty {
 
     /// Translates to a property that will apply `function` to an extracted
     /// value, leaving `Err` untouched.
-    fn map<O, F>(self, function: F) -> impl TemplateProperty<Output = O>
+    fn map<O, F>(self, function: F) -> impl TemplateProperty<C, Output = O>
     where
         Self: Sized,
         F: Fn(Self::Output) -> O,
@@ -660,9 +662,9 @@ pub trait TemplatePropertyExt: TemplateProperty {
 
     /// Translates to a property that will unwrap an extracted `Some` value of
     /// the specified option `type_name`, mapping `None` to `Err`.
-    fn try_unwrap<O>(self, type_name: &str) -> impl TemplateProperty<Output = O>
+    fn try_unwrap<O>(self, type_name: &str) -> impl TemplateProperty<C, Output = O>
     where
-        Self: TemplateProperty<Output = Option<O>> + Sized,
+        Self: TemplateProperty<C, Output = Option<O>> + Sized,
     {
         self.and_then(move |opt| {
             opt.ok_or_else(|| TemplatePropertyError::new(format!("No value set to {type_name}")))
@@ -670,7 +672,7 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 
     /// Converts this property into byte string property.
-    fn into_plain_text(self) -> impl TemplateProperty<Output = BString>
+    fn into_plain_text(self) -> impl TemplateProperty<C, Output = BString>
     where
         Self: Sized,
         Self::Output: Template,
@@ -679,7 +681,7 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 
     /// Converts this property into serialize property.
-    fn into_serialize(self) -> impl TemplateProperty<Output = BoxedSerialize>
+    fn into_serialize(self) -> impl TemplateProperty<C, Output = BoxedSerialize>
     where
         Self: Sized,
         Self::Output: serde::Serialize + 'static,
@@ -688,7 +690,7 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 
     /// Converts this property into `ValueTemplate` property.
-    fn into_value_template(self) -> impl TemplateProperty<Output = ValueTemplate>
+    fn into_value_template(self) -> impl TemplateProperty<C, Output = ValueTemplate>
     where
         Self: Sized,
         Self::Output: Template + 'static,
@@ -697,7 +699,7 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 
     /// Converts this property into boxed trait object.
-    fn into_dyn<'a>(self) -> BoxedTemplateProperty<'a, Self::Output>
+    fn into_dyn<'a>(self) -> BoxedTemplateProperty<'a, C, Self::Output>
     where
         Self: Sized + 'a,
     {
@@ -705,15 +707,15 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 }
 
-impl<P: TemplateProperty + ?Sized> TemplatePropertyExt for P {}
+impl<C, P: TemplateProperty<C> + ?Sized> TemplatePropertyExt<C> for P {}
 
 /// Adapter that wraps literal value in `TemplateProperty`.
 pub struct Literal<O>(pub O);
 
-impl<O: Clone> TemplateProperty for Literal<O> {
+impl<C, O: Clone> TemplateProperty<C> for Literal<O> {
     type Output = O;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+    fn extract(&self, _context: &C) -> Result<Self::Output, TemplatePropertyError> {
         Ok(self.0.clone())
     }
 
@@ -726,29 +728,33 @@ pub type BoxedSerialize = Box<dyn erased_serde::Serialize>;
 
 /// Wrapper for `(key, value)` property pairs that can be evaluated to
 /// serializable objects.
-pub struct SerializeMapProperty<'a> {
+pub struct SerializeMapProperty<'a, C> {
     entries: Vec<(
-        BoxedTemplateProperty<'a, BoxedSerialize>,
-        BoxedTemplateProperty<'a, BoxedSerialize>,
+        BoxedTemplateProperty<'a, C, BoxedSerialize>,
+        BoxedTemplateProperty<'a, C, BoxedSerialize>,
     )>,
 }
 
-impl<'a> SerializeMapProperty<'a> {
+impl<'a, C> SerializeMapProperty<'a, C> {
     pub fn new(
         entries: Vec<(
-            BoxedTemplateProperty<'a, BoxedSerialize>,
-            BoxedTemplateProperty<'a, BoxedSerialize>,
+            BoxedTemplateProperty<'a, C, BoxedSerialize>,
+            BoxedTemplateProperty<'a, C, BoxedSerialize>,
         )>,
     ) -> Self {
         SerializeMapProperty { entries }
     }
 }
 
-impl TemplateProperty for SerializeMapProperty<'_> {
+impl<C> TemplateProperty<C> for SerializeMapProperty<'_, C> {
     type Output = SerializeMap;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        let entries = self.entries.iter().map(|e| e.extract()).try_collect()?;
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        let entries = self
+            .entries
+            .iter()
+            .map(|e| e.extract(context))
+            .try_collect()?;
         Ok(SerializeMap { entries })
     }
 
@@ -779,18 +785,18 @@ pub struct ConditionalProperty<P, Q, R> {
     pub else_arm: R,
 }
 
-impl<P, Q, R> TemplateProperty for ConditionalProperty<P, Q, R>
+impl<C, P, Q, R> TemplateProperty<C> for ConditionalProperty<P, Q, R>
 where
-    P: TemplateProperty<Output = bool>,
-    Q: TemplateProperty,
-    R: TemplateProperty<Output = Q::Output>,
+    P: TemplateProperty<C, Output = bool>,
+    Q: TemplateProperty<C>,
+    R: TemplateProperty<C, Output = Q::Output>,
 {
     type Output = Q::Output;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        match self.condition.extract()? {
-            true => self.then_arm.extract(),
-            false => self.else_arm.extract(),
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        match self.condition.extract(context)? {
+            true => self.then_arm.extract(context),
+            false => self.else_arm.extract(context),
         }
     }
 
@@ -822,11 +828,15 @@ impl<T: Template> Template for CapturedResult<T> {
 /// Extracts all properties and captures each result, including errors.
 pub struct CaptureResults<T>(pub Vec<T>);
 
-impl<T: TemplateProperty> TemplateProperty for CaptureResults<T> {
+impl<C, T: TemplateProperty<C>> TemplateProperty<C> for CaptureResults<T> {
     type Output = Vec<CapturedResult<T::Output>>;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        Ok(self.0.iter().map(|p| CapturedResult(p.extract())).collect())
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        Ok(self
+            .0
+            .iter()
+            .map(|p| CapturedResult(p.extract(context)))
+            .collect())
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -864,15 +874,15 @@ impl<T: Template> Template for TryList<T> {
     }
 }
 
-impl<T: TemplateProperty> TemplateProperty for TryList<T> {
+impl<C, T: TemplateProperty<C>> TemplateProperty<C> for TryList<T> {
     type Output = T::Output;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
         let (last, contents) = self.0.split_last().unwrap();
-        if let Some(value) = contents.iter().find_map(|p| p.extract().ok()) {
+        if let Some(value) = contents.iter().find_map(|p| p.extract(context).ok()) {
             Ok(value)
         } else {
-            last.extract() // propagate the last error
+            last.extract(context) // propagate the last error
         }
     }
 
@@ -891,24 +901,24 @@ pub struct TemplateFunction<P, F> {
 }
 
 impl<P, F> TemplateFunction<P, F> {
-    pub fn new<O>(property: P, function: F) -> Self
+    pub fn new<C, O>(property: P, function: F) -> Self
     where
-        P: TemplateProperty,
+        P: TemplateProperty<C>,
         F: Fn(P::Output) -> Result<O, TemplatePropertyError>,
     {
         Self { property, function }
     }
 }
 
-impl<O, P, F> TemplateProperty for TemplateFunction<P, F>
+impl<C, O, P, F> TemplateProperty<C> for TemplateFunction<P, F>
 where
-    P: TemplateProperty,
+    P: TemplateProperty<C>,
     F: Fn(P::Output) -> Result<O, TemplatePropertyError>,
 {
     type Output = O;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
-        (self.function)(self.property.extract()?)
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        (self.function)(self.property.extract(context)?)
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -951,10 +961,10 @@ impl<O> Default for PropertyPlaceholder<O> {
     }
 }
 
-impl<O: Clone> TemplateProperty for PropertyPlaceholder<O> {
+impl<C, O: Clone> TemplateProperty<C> for PropertyPlaceholder<O> {
     type Output = O;
 
-    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+    fn extract(&self, _context: &C) -> Result<Self::Output, TemplatePropertyError> {
         if let Some(value) = self.value.borrow().as_ref() {
             Ok(value.clone())
         } else {
@@ -970,18 +980,18 @@ impl<O: Clone> TemplateProperty for PropertyPlaceholder<O> {
 /// Adapter that renders compiled `template` with the `placeholder` value set.
 pub struct TemplateRenderer<'a, C> {
     placeholder: PropertyPlaceholder<C>,
-    property: BoxedTemplateProperty<'a, BoxedTemplate>,
+    extract_fn: Box<dyn Fn() -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
     labels: Vec<String>,
 }
 
 impl<'a, C: Clone> TemplateRenderer<'a, C> {
     pub fn new(
         placeholder: PropertyPlaceholder<C>,
-        property: BoxedTemplateProperty<'a, BoxedTemplate>,
+        extract_fn: Box<dyn Fn() -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
     ) -> Self {
         Self {
             placeholder,
-            property,
+            extract_fn,
             labels: Vec::new(),
         }
     }
@@ -1000,7 +1010,7 @@ impl<'a, C: Clone> TemplateRenderer<'a, C> {
     pub fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
         let template = self
             .placeholder
-            .with_value(context.clone(), || CapturedResult(self.property.extract()));
+            .with_value(context.clone(), || CapturedResult((self.extract_fn)()));
         let mut wrapper = TemplateFormatter::new(formatter, format_property_error_inline);
         format_labeled(&mut wrapper, &template, &self.labels)
     }
