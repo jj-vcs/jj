@@ -212,64 +212,12 @@ impl DiffEditWorkingCopies {
         if diff_type == DiffType::ThreeWay {
             working_copies.set_right_readonly()?;
         }
-        let instructions_path_to_cleanup =
-            Self::write_edit_instructions(&working_copies, instructions)
-                .map_err(DiffCheckoutError::SetUpDir)?;
+        let instructions_path_to_cleanup = write_edit_instructions(&working_copies, instructions)
+            .map_err(DiffCheckoutError::SetUpDir)?;
         Ok(Self {
             working_copies,
             instructions_path_to_cleanup,
         })
-    }
-
-    fn write_edit_instructions(
-        working_copies: &DiffWorkingCopies,
-        instructions: Option<&str>,
-    ) -> io::Result<Option<PathBuf>> {
-        let Some(instructions) = instructions else {
-            return Ok(None);
-        };
-        let (right_wc_path, output_wc_path) = match &working_copies.output {
-            Some(output) => (
-                Some(working_copies.right.working_copy_path()),
-                output.working_copy_path(),
-            ),
-            None => (None, working_copies.right.working_copy_path()),
-        };
-        let output_instructions_path = output_wc_path.join("JJ-INSTRUCTIONS");
-        // In the unlikely event that the file already exists, then the user will simply
-        // not get any instructions.
-        if output_instructions_path.exists() {
-            return Ok(None);
-        }
-        let mut output_instructions_file = File::create(&output_instructions_path)?;
-
-        // Write out our experimental three-way merge instructions first.
-        if let Some(right_wc_path) = right_wc_path {
-            let mut right_instructions_file = File::create(right_wc_path.join("JJ-INSTRUCTIONS"))?;
-            right_instructions_file.write_all(indoc! {b"
-                The content of this pane should NOT be edited. Any edits will be
-                lost.
-
-                You are using the experimental 3-pane diff editor config. Some of
-                the following instructions may have been written with a 2-pane
-                diff editing in mind and be a little inaccurate.
-
-            "})?;
-            right_instructions_file.write_all(instructions.as_bytes())?;
-            // Note that some diff tools might not show this message and delete the contents
-            // of the output dir instead. Meld does show this message.
-            output_instructions_file.write_all(indoc! {b"
-                Please make your edits in this pane.
-
-                You are using the experimental 3-pane diff editor config. Some of
-                the following instructions may have been written with a 2-pane
-                diff editing in mind and be a little inaccurate.
-
-            "})?;
-        }
-        // Now write the passed-in instructions.
-        output_instructions_file.write_all(instructions.as_bytes())?;
-        Ok(Some(output_instructions_path))
     }
 
     pub async fn snapshot_results(
@@ -294,4 +242,55 @@ impl DiffEditWorkingCopies {
             .await?;
         Ok(output_tree_state.current_tree().clone())
     }
+}
+
+fn write_edit_instructions(
+    working_copies: &DiffWorkingCopies,
+    instructions: Option<&str>,
+) -> io::Result<Option<PathBuf>> {
+    let Some(instructions) = instructions else {
+        return Ok(None);
+    };
+    let (right_wc_path, output_wc_path) = match &working_copies.output {
+        Some(output) => (
+            Some(working_copies.right.working_copy_path()),
+            output.working_copy_path(),
+        ),
+        None => (None, working_copies.right.working_copy_path()),
+    };
+    let output_instructions_path = output_wc_path.join("JJ-INSTRUCTIONS");
+    // In the unlikely event that the file already exists, then the user will simply
+    // not get any instructions.
+    if output_instructions_path.exists() {
+        return Ok(None);
+    }
+    let mut output_instructions_file = File::create(&output_instructions_path)?;
+
+    // Write out our experimental three-way merge instructions first.
+    if let Some(right_wc_path) = right_wc_path {
+        let mut right_instructions_file = File::create(right_wc_path.join("JJ-INSTRUCTIONS"))?;
+        right_instructions_file.write_all(indoc! {b"
+            The content of this pane should NOT be edited. Any edits will be
+            lost.
+
+            You are using the experimental 3-pane diff editor config. Some of
+            the following instructions may have been written with a 2-pane
+            diff editing in mind and be a little inaccurate.
+
+        "})?;
+        right_instructions_file.write_all(instructions.as_bytes())?;
+        // Note that some diff tools might not show this message and delete the contents
+        // of the output dir instead. Meld does show this message.
+        output_instructions_file.write_all(indoc! {b"
+            Please make your edits in this pane.
+
+            You are using the experimental 3-pane diff editor config. Some of
+            the following instructions may have been written with a 2-pane
+            diff editing in mind and be a little inaccurate.
+
+        "})?;
+    }
+    // Now write the passed-in instructions.
+    output_instructions_file.write_all(instructions.as_bytes())?;
+    Ok(Some(output_instructions_path))
 }
