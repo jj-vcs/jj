@@ -616,7 +616,6 @@ tuple_impls! {
 
 /// Type-erased [`TemplateProperty`].
 pub type BoxedTemplateProperty<'a, O> = Box<dyn TemplateProperty<Output = O> + 'a>;
-pub type BoxedSerializeProperty<'a> = BoxedTemplateProperty<'a, Box<dyn erased_serde::Serialize>>;
 
 /// [`TemplateProperty`] adapters that are useful when implementing methods.
 pub trait TemplatePropertyExt: TemplateProperty {
@@ -661,12 +660,12 @@ pub trait TemplatePropertyExt: TemplateProperty {
     }
 
     /// Converts this property into serialize property.
-    fn into_serialize(self) -> impl TemplateProperty<Output = Box<dyn erased_serde::Serialize>>
+    fn into_serialize(self) -> impl TemplateProperty<Output = BoxedSerialize>
     where
         Self: Sized,
         Self::Output: serde::Serialize + 'static,
     {
-        self.map(|value| Box::new(value) as Box<dyn erased_serde::Serialize>)
+        self.map(|value| Box::new(value) as BoxedSerialize)
     }
 
     /// Converts this property into `ValueTemplate` property.
@@ -709,14 +708,24 @@ impl<O: Clone> TemplateProperty for Literal<O> {
     }
 }
 
+pub type BoxedSerialize = Box<dyn erased_serde::Serialize>;
+
 /// Wrapper for `(key, value)` property pairs that can be evaluated to
 /// serializable objects.
 pub struct SerializeMapProperty<'a> {
-    entries: Vec<(BoxedSerializeProperty<'a>, BoxedSerializeProperty<'a>)>,
+    entries: Vec<(
+        BoxedTemplateProperty<'a, BoxedSerialize>,
+        BoxedTemplateProperty<'a, BoxedSerialize>,
+    )>,
 }
 
 impl<'a> SerializeMapProperty<'a> {
-    pub fn new(entries: Vec<(BoxedSerializeProperty<'a>, BoxedSerializeProperty<'a>)>) -> Self {
+    pub fn new(
+        entries: Vec<(
+            BoxedTemplateProperty<'a, BoxedSerialize>,
+            BoxedTemplateProperty<'a, BoxedSerialize>,
+        )>,
+    ) -> Self {
         SerializeMapProperty { entries }
     }
 }
@@ -732,10 +741,7 @@ impl TemplateProperty for SerializeMapProperty<'_> {
 
 /// Wrapper for serializable `(key, value)` pairs.
 pub struct SerializeMap {
-    entries: Vec<(
-        Box<dyn erased_serde::Serialize>,
-        Box<dyn erased_serde::Serialize>,
-    )>,
+    entries: Vec<(BoxedSerialize, BoxedSerialize)>,
 }
 
 impl serde::Serialize for SerializeMap {
