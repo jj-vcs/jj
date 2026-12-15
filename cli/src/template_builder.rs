@@ -2246,13 +2246,13 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     let new_list = TemplateValueList::empty(item_ty_spec.clone());
     let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
     let property = cast_list_property(self_property)
-        .and_then(move |list| {
+        .with_context(move |context, list| {
             let items = list
                 .into_repr_iter()
                 .filter_map(|item| {
                     // Evaluate predicate with the current item
                     item_placeholder.set(item);
-                    let result = item_predicate.extract(&EvalContext {});
+                    let result = item_predicate.extract(context);
                     let item = item_placeholder.take().unwrap();
                     result.map(|pred| pred.then_some(item)).transpose()
                 })
@@ -2289,10 +2289,10 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
     let mapped = mapped_value.property;
     let property = cast_list_property(self_property)
-        .and_then(move |list| {
+        .with_context(move |context, list| {
             let items = list
                 .into_repr_iter()
-                .map(|v| item_placeholder.with_value(v, || mapped.extract(&EvalContext {})))
+                .map(|v| item_placeholder.with_value(v, || mapped.extract(context)))
                 .try_collect()?;
             Ok(new_list.with_items(items).into_repr())
         })
@@ -2325,11 +2325,9 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             )
         })?;
 
-    let out_property = cast_list_property(self_property).and_then(move |list| {
+    let out_property = cast_list_property(self_property).with_context(move |context, list| {
         list.into_repr_iter()
-            .map(|item| {
-                item_placeholder.with_value(item, || item_predicate.extract(&EvalContext {}))
-            })
+            .map(|item| item_placeholder.with_value(item, || item_predicate.extract(context)))
             .process_results(|mut predicates| predicates.any(|p| p))
     });
     Ok(ValueProperty::new(out_property))
@@ -2360,11 +2358,9 @@ fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             )
         })?;
 
-    let out_property = cast_list_property(self_property).and_then(move |list| {
+    let out_property = cast_list_property(self_property).with_context(move |context, list| {
         list.into_repr_iter()
-            .map(|item| {
-                item_placeholder.with_value(item, || item_predicate.extract(&EvalContext {}))
-            })
+            .map(|item| item_placeholder.with_value(item, || item_predicate.extract(context)))
             .process_results(|mut predicates| predicates.all(|p| p))
     });
     Ok(ValueProperty::new(out_property))
@@ -2534,13 +2530,13 @@ where
             },
         )?;
 
-        let out_property = content.and_then(move |content| {
+        let out_property = content.with_context(move |context, content| {
             let template = new_replace_template(
                 content,
                 regex.clone(),
                 captures_placeholder.clone(),
                 // The replacement must be extracted with the placeholder value.
-                |formatter| CapturedResult(replacement.extract(&EvalContext {})).format(formatter),
+                |formatter| CapturedResult(replacement.extract(context)).format(formatter),
             );
             // Drop lifetime 'a of the replacement property. Formatting
             // error is propagated here.
@@ -2679,8 +2675,8 @@ where
             |inner, (expr, placeholder)| {
                 expr.value
                     .property
-                    .and_then(move |value| {
-                        placeholder.with_value(value, || inner.extract(&EvalContext {}))
+                    .with_context(move |context, value| {
+                        placeholder.with_value(value, || inner.extract(context))
                     })
                     .into_dyn()
             },
