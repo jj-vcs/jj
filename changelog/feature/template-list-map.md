@@ -1,1 +1,1 @@
-In templates, `List.map()` can now be chained.
+In templates, `List.map()` and `if(condition, then)` can now be chained.
