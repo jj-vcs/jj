@@ -1049,7 +1049,7 @@ fn build_unary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     match op {
         UnaryOp::LogicalNot => {
             let arg = expect_condition_expression(language, diagnostics, build_ctx, arg_node)?;
-            Ok(arg.map(|v| !v).into_dyn_wrapped())
+            Ok(ValueProperty::new(arg.map(|v| !v)))
         }
         UnaryOp::Negate => {
             let arg = expect_integer_expression(language, diagnostics, build_ctx, arg_node)?;
@@ -1057,7 +1057,7 @@ fn build_unary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
                 v.checked_neg()
                     .ok_or_else(|| TemplatePropertyError::new("Attempt to negate with overflow"))
             });
-            Ok(out.into_dyn_wrapped())
+            Ok(ValueProperty::new(out))
         }
     }
 }
@@ -1076,13 +1076,13 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             let lhs = expect_condition_expression(language, diagnostics, build_ctx, lhs_node)?;
             let rhs = expect_condition_expression(language, diagnostics, build_ctx, rhs_node)?;
             let out = lhs.and_then(move |l| Ok(l || rhs.extract()?));
-            Ok(out.into_dyn_wrapped())
+            Ok(ValueProperty::new(out))
         }
         BinaryOp::LogicalAnd => {
             let lhs = expect_condition_expression(language, diagnostics, build_ctx, lhs_node)?;
             let rhs = expect_condition_expression(language, diagnostics, build_ctx, rhs_node)?;
             let out = lhs.and_then(move |l| Ok(l && rhs.extract()?));
-            Ok(out.into_dyn_wrapped())
+            Ok(ValueProperty::new(out))
         }
         BinaryOp::Eq | BinaryOp::Ne => {
             let lhs = build_expression(language, diagnostics, build_ctx, lhs_node)?;
@@ -1121,7 +1121,7 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
                 _ => unreachable!(),
             };
             let out = cmp.map(move |ord| ord.is_some_and(pred));
-            Ok(out.into_dyn_wrapped())
+            Ok(ValueProperty::new(out))
         }
         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
             let lhs = expect_integer_expression(language, diagnostics, build_ctx, lhs_node)?;
@@ -1151,7 +1151,7 @@ fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
                 }),
                 _ => unreachable!(),
             };
-            Ok(out.into_dyn_wrapped())
+            Ok(ValueProperty::new(out))
         }
     }
 }
@@ -1166,7 +1166,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|s| Ok(i64::try_from(s.len())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1178,7 +1178,7 @@ where
                 expect_byte_stringify_expression(language, diagnostics, build_ctx, needle_node)?;
             let out_property = (self_property, needle_property)
                 .map(|(haystack, needle)| haystack.contains_str(&needle));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1187,7 +1187,7 @@ where
             let [needle_node] = function.expect_exact_arguments()?;
             let needle = template_parser::expect_string_pattern(needle_node)?;
             let out_property = match_string_like(self_property, needle);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1198,7 +1198,7 @@ where
                 expect_byte_stringify_expression(language, diagnostics, build_ctx, needle_node)?;
             let out_property = (self_property, needle_property)
                 .map(|(haystack, needle)| haystack.starts_with(&needle));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1209,7 +1209,7 @@ where
                 expect_byte_stringify_expression(language, diagnostics, build_ctx, needle_node)?;
             let out_property = (self_property, needle_property)
                 .map(|(haystack, needle)| haystack.ends_with(&needle));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1224,7 +1224,7 @@ where
                     .map(BString::from)
                     .unwrap_or(haystack)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1239,7 +1239,7 @@ where
                     .map(BString::from)
                     .unwrap_or(haystack)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1247,7 +1247,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| BString::from(s.trim_ascii()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1255,7 +1255,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| BString::from(s.trim_ascii_start()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1263,7 +1263,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| BString::from(s.trim_ascii_end()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1282,7 +1282,7 @@ where
                     BString::from(s.get(start_idx..end_idx).unwrap_or_default())
                 },
             );
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1291,7 +1291,7 @@ where
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|s| s.lines().next().map(BString::from).unwrap_or_default());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1299,7 +1299,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.lines().map(BString::from).collect_vec());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1311,10 +1311,10 @@ where
                 let limit_property =
                     expect_usize_expression(language, diagnostics, build_ctx, limit_node)?;
                 let out_property = splitn_string_like(self_property, pattern, limit_property);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             } else {
                 let out_property = split_string_like(self_property, pattern);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             }
         },
     );
@@ -1338,11 +1338,11 @@ where
                     replacement_property,
                     limit_property,
                 );
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             } else {
                 let out_property =
                     replace_all_string_like(self_property, pattern, replacement_property);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             }
         },
     );
@@ -1351,7 +1351,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| BString::from(s.to_ascii_uppercase()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1359,7 +1359,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| BString::from(s.to_ascii_lowercase()));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1374,7 +1374,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|s| Ok(i64::try_from(s.len())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1386,7 +1386,7 @@ where
                 expect_stringify_expression(language, diagnostics, build_ctx, needle_node)?;
             let out_property = (self_property, needle_property)
                 .map(|(haystack, needle)| haystack.contains(&needle));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1395,7 +1395,7 @@ where
             let [needle_node] = function.expect_exact_arguments()?;
             let needle = template_parser::expect_string_pattern(needle_node)?;
             let out_property = match_string_like(self_property, needle);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1406,7 +1406,7 @@ where
                 expect_stringify_expression(language, diagnostics, build_ctx, needle_node)?;
             let out_property = (self_property, needle_property)
                 .map(|(haystack, needle)| haystack.starts_with(&needle));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1417,7 +1417,7 @@ where
                 expect_stringify_expression(language, diagnostics, build_ctx, needle_node)?;
             let out_property = (self_property, needle_property)
                 .map(|(haystack, needle)| haystack.ends_with(&needle));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1432,7 +1432,7 @@ where
                     .map(ToOwned::to_owned)
                     .unwrap_or(haystack)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1447,7 +1447,7 @@ where
                     .map(ToOwned::to_owned)
                     .unwrap_or(haystack)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1455,7 +1455,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.trim().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1463,7 +1463,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.trim_start().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1471,7 +1471,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.trim_end().to_owned());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1491,7 +1491,7 @@ where
                     s.get(start_idx..end_idx).unwrap_or_default().to_owned()
                 },
             );
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1500,7 +1500,7 @@ where
             function.expect_no_arguments()?;
             let out_property =
                 self_property.map(|s| s.lines().next().unwrap_or_default().to_string());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1508,7 +1508,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.lines().map(|l| l.to_owned()).collect_vec());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1520,10 +1520,10 @@ where
                 let limit_property =
                     expect_usize_expression(language, diagnostics, build_ctx, limit_node)?;
                 let out_property = splitn_string_like(self_property, pattern, limit_property);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             } else {
                 let out_property = split_string_like(self_property, pattern);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             }
         },
     );
@@ -1543,11 +1543,11 @@ where
                     replacement_property,
                     limit_property,
                 );
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             } else {
                 let out_property =
                     replace_all_string_like(self_property, pattern, replacement_property);
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             }
         },
     );
@@ -1556,7 +1556,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.to_uppercase());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1564,7 +1564,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| s.to_lowercase());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1572,7 +1572,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|s| serde_json::to_string(&s).unwrap());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1696,7 +1696,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(ConfigValueWrapper::extract::<bool>);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1704,7 +1704,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(ConfigValueWrapper::extract::<i64>);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1712,7 +1712,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(ConfigValueWrapper::extract::<String>);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1720,7 +1720,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(ConfigValueWrapper::extract::<Vec<String>>);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     // TODO: add is_<type>() -> Boolean?
@@ -1738,7 +1738,7 @@ where
             function.expect_no_arguments()?;
             let cwd = language.current_dir().to_owned();
             let out_property = self_property.map(move |path| cwd.join(path));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1747,7 +1747,7 @@ where
             function.expect_no_arguments()?;
             let cwd = language.current_dir().to_owned();
             let out_property = self_property.map(move |path| file_util::relative_path(&cwd, &path));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1762,7 +1762,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|signature| signature.name);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1770,7 +1770,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|signature| Email::new(signature.email));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1778,7 +1778,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|signature| signature.timestamp);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1796,7 +1796,7 @@ where
                 let (local, _) = text_util::split_email(email.as_ref());
                 local.to_owned()
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1807,7 +1807,7 @@ where
                 let (_, domain) = text_util::split_email(email.as_ref());
                 domain.unwrap_or_default().to_owned()
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1822,7 +1822,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.and_then(|(lower, _)| Ok(i64::try_from(lower)?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1831,7 +1831,7 @@ where
             function.expect_no_arguments()?;
             let out_property =
                 self_property.and_then(|(_, upper)| Ok(upper.map(i64::try_from).transpose()?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1842,7 +1842,7 @@ where
                 let exact = (Some(lower) == upper).then_some(lower);
                 Ok(exact.map(i64::try_from).transpose()?)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1850,7 +1850,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|(_, upper)| upper == Some(0));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1866,7 +1866,7 @@ where
             function.expect_no_arguments()?;
             let out_property =
                 self_property.and_then(|captures| Ok(i64::try_from(captures.len())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1881,7 +1881,7 @@ where
                     ))
                 })
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1896,7 +1896,7 @@ where
                     ))
                 })
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -1915,7 +1915,7 @@ where
             let out_property = self_property.and_then(move |timestamp| {
                 Ok(time_util::format_duration(&timestamp, &now, &format)?)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1936,7 +1936,7 @@ where
                         &timestamp, &format,
                     )?)
                 });
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             } else {
                 let out_property =
                     (self_property, format_property).and_then(move |(timestamp, format)| {
@@ -1945,7 +1945,7 @@ where
                             &timestamp, &format,
                         )?)
                     });
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             }
         },
     );
@@ -1957,7 +1957,7 @@ where
                 timestamp.tz_offset = 0;
                 timestamp
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -1972,7 +1972,7 @@ where
                 timestamp.tz_offset = tz_offset;
                 timestamp
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     for name in ["after", "before"] {
@@ -1996,7 +1996,7 @@ where
                 )?;
                 let out_property =
                     self_property.map(move |timestamp| date_pattern.matches(&timestamp));
-                Ok(out_property.into_dyn_wrapped())
+                Ok(ValueProperty::new(out_property))
             },
         );
     }
@@ -2013,7 +2013,7 @@ where
                         end: self_timestamp,
                     })
                 });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2028,7 +2028,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|time_range| time_range.start);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2036,7 +2036,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|time_range| time_range.end);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2054,7 +2054,7 @@ where
                     Ok(duration)
                 }
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -2084,7 +2084,7 @@ where
             function.expect_no_arguments()?;
             let out_property =
                 cast_list_property(self_property).and_then(|list| Ok(i64::try_from(list.len())?));
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -2104,7 +2104,7 @@ where
                     let contents = list.into_repr_iter().map(&format_item).collect();
                     JoinTemplate::new(separator, contents)
                 });
-            Ok(out_property.into_value_template().into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property.into_value_template()))
         },
     );
     methods.insert("filter", build_list_filter_operation);
@@ -2315,7 +2315,7 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             .map(|item| item_placeholder.with_value(item, || item_predicate.extract()))
             .process_results(|mut predicates| predicates.any(|p| p))
     });
-    Ok(out_property.into_dyn_wrapped())
+    Ok(ValueProperty::new(out_property))
 }
 
 /// Builds expression that checks if all items in the list satisfy the
@@ -2348,7 +2348,7 @@ fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             .map(|item| item_placeholder.with_value(item, || item_predicate.extract()))
             .process_results(|mut predicates| predicates.all(|p| p))
     });
-    Ok(out_property.into_dyn_wrapped())
+    Ok(ValueProperty::new(out_property))
 }
 
 /// Builds lambda expression to be evaluated with the provided arguments.
@@ -2407,7 +2407,7 @@ where
                 )
             })
         });
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("indent", |language, diagnostics, build_ctx, function| {
         let [prefix_node, content_node] = function.expect_exact_arguments()?;
@@ -2421,7 +2421,7 @@ where
                 })
             })
         });
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("pad_start", |language, diagnostics, build_ctx, function| {
         let write = text_util::write_padded_start;
@@ -2456,7 +2456,7 @@ where
         let [content_node] = function.expect_exact_arguments()?;
         let content = expect_stringify_expression(language, diagnostics, build_ctx, content_node)?;
         let result = content.map(|c| hex_util::encode_hex(blake2b_hash(&c).as_ref()));
-        Ok(result.into_dyn_wrapped())
+        Ok(ValueProperty::new(result))
     });
     functions.insert("label", |language, diagnostics, build_ctx, function| {
         let [label_node, content_node] = function.expect_exact_arguments()?;
@@ -2467,7 +2467,7 @@ where
             label_property.map(|s| s.split_whitespace().map(ToString::to_string).collect());
         let out_property =
             (content, labels).map(|(content, labels)| LabelTemplate::new(content, labels));
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert(
         "raw_escape_sequence",
@@ -2476,7 +2476,7 @@ where
             let content =
                 expect_template_expression(language, diagnostics, build_ctx, content_node)?;
             let out_property = content.map(RawEscapeSequenceTemplate);
-            Ok(out_property.into_value_template().into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property.into_value_template()))
         },
     );
     functions.insert("hyperlink", |language, diagnostics, build_ctx, function| {
@@ -2488,7 +2488,7 @@ where
             .transpose()?;
         let out_property = (url, text, fallback)
             .map(|(url, text, fallback)| HyperlinkTemplate::new(url, text, fallback));
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("replace", |language, diagnostics, build_ctx, function| {
         let ([pattern_node, content_node, replacement_lambda_node], []) =
@@ -2507,7 +2507,7 @@ where
                 build_lambda_expression(
                     build_ctx,
                     lambda,
-                    &[&|| Expression::unlabeled(captures_placeholder.clone().into_dyn_wrapped())],
+                    &[&|| Expression::unlabeled(ValueProperty::new(captures_placeholder.clone()))],
                     |build_ctx, body| {
                         expect_template_expression(language, diagnostics, build_ctx, body)
                     },
@@ -2527,7 +2527,7 @@ where
             // error is propagated here.
             Ok(RecordedTemplate::record(&template)?)
         });
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("stringify", |language, diagnostics, build_ctx, function| {
         let [content_node] = function.expect_exact_arguments()?;
@@ -2539,7 +2539,7 @@ where
         let [value_node] = function.expect_exact_arguments()?;
         let value = expect_serialize_expression(language, diagnostics, build_ctx, value_node)?;
         let out_property = value.and_then(|v| Ok(serde_json::to_string(&v)?));
-        Ok(out_property.into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property))
     });
     functions.insert("if", |language, diagnostics, build_ctx, function| {
         let ([condition_node, true_node], [false_node]) = function.expect_arguments()?;
@@ -2610,7 +2610,7 @@ where
                 .map(|v| v.try_into_template(registry).expect("supported type"))
                 .collect();
             let property = CaptureResults(contents).map(TryList::new);
-            Ok(property.into_value_template().into_dyn_wrapped())
+            Ok(ValueProperty::new(property.into_value_template()))
         } else {
             let contents = values.into_iter().map(|v| v.property).collect();
             let property = TryList::new(contents).into_dyn();
@@ -2673,7 +2673,7 @@ where
             .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
         let out_property = CoalesceCandidates(contents);
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("concat", |language, diagnostics, build_ctx, function| {
         let ([], content_nodes) = function.expect_some_arguments()?;
@@ -2689,7 +2689,7 @@ where
             .try_collect()?;
         let out_property = (separator, CaptureResults(contents))
             .map(|(separator, contents)| JoinTemplate::new(separator, contents));
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("separate", |language, diagnostics, build_ctx, function| {
         let ([separator_node], content_nodes) = function.expect_some_arguments()?;
@@ -2701,7 +2701,7 @@ where
             .try_collect()?;
         let out_property = (separator, CaptureResults(contents))
             .map(|(separator, contents)| SeparateTemplate::new(separator, contents));
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("surround", |language, diagnostics, build_ctx, function| {
         let [prefix_node, suffix_node, content_node] = function.expect_exact_arguments()?;
@@ -2719,7 +2719,7 @@ where
                 Ok(())
             })
         });
-        Ok(out_property.into_value_template().into_dyn_wrapped())
+        Ok(ValueProperty::new(out_property.into_value_template()))
     });
     functions.insert("config", |language, diagnostics, build_ctx, function| {
         let [name_node] = function.expect_exact_arguments()?;
@@ -2741,7 +2741,8 @@ where
                     TemplateParseError::expression("Failed to get config value", function.name_span)
                         .with_source(err)
                 })?;
-            Ok(Literal(value.map(ConfigValueWrapper::new)).into_dyn_wrapped())
+            let out_property = Literal(value.map(ConfigValueWrapper::new));
+            Ok(ValueProperty::new(out_property))
         } else {
             let settings = language.settings().clone();
             let out_property = name_expression.and_then(move |name| {
@@ -2749,7 +2750,7 @@ where
                 let value = settings.get_value(config_path).optional()?;
                 Ok(value.map(ConfigValueWrapper::new))
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         }
     });
 }
@@ -2776,7 +2777,7 @@ where
     let property = (width, content, fill_char).map(move |(width, content, fill_char)| {
         new_pad_template(content, fill_char, width, write_padded.clone())
     });
-    Ok(property.into_value_template().into_dyn_wrapped())
+    Ok(ValueProperty::new(property.into_value_template()))
 }
 
 fn new_pad_template<W>(
@@ -2825,7 +2826,7 @@ where
     let property = (width, content, ellipsis).map(move |(width, content, ellipsis)| {
         new_truncate_template(content, ellipsis, width, write_truncated.clone())
     });
-    Ok(property.into_value_template().into_dyn_wrapped())
+    Ok(ValueProperty::new(property.into_value_template()))
 }
 
 fn new_truncate_template<W>(
@@ -2916,7 +2917,7 @@ fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
         .map(|node| expect_template_expression(language, diagnostics, build_ctx, node))
         .try_collect()?;
     let property = CaptureResults(contents).map(ConcatTemplate);
-    Ok(property.into_value_template().into_dyn_wrapped())
+    Ok(ValueProperty::new(property.into_value_template()))
 }
 
 /// Builds intermediate expression tree from AST nodes.
@@ -2946,15 +2947,15 @@ pub fn build_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
             }
         }
         ExpressionKind::Boolean(value) => {
-            let property = Literal(*value).into_dyn_wrapped();
+            let property = ValueProperty::new(Literal(*value));
             Ok(Expression::unlabeled(property))
         }
         ExpressionKind::Integer(value) => {
-            let property = Literal(*value).into_dyn_wrapped();
+            let property = ValueProperty::new(Literal(*value));
             Ok(Expression::unlabeled(property))
         }
         ExpressionKind::String(value) => {
-            let property = Literal(value.clone()).into_dyn_wrapped();
+            let property = ValueProperty::new(Literal(value.clone()));
             Ok(Expression::unlabeled(property))
         }
         ExpressionKind::Pattern(_) => Err(TemplateParseError::expression(
@@ -3025,7 +3026,7 @@ where
     let self_placeholder = PropertyPlaceholder::new();
     let build_ctx = BuildContext {
         local_variables: HashMap::new(),
-        self_variable: &|| self_placeholder.clone().into_dyn_wrapped(),
+        self_variable: &|| ValueProperty::new(self_placeholder.clone()),
     };
     let property = expect_template_expression(language, diagnostics, &build_ctx, node)?;
     Ok(TemplateRenderer::new(self_placeholder, property))

@@ -32,6 +32,7 @@ use pollster::FutureExt as _;
 use crate::template_builder;
 use crate::template_builder::TemplateLanguage;
 use crate::template_builder::TemplateSymbolTable;
+use crate::template_builder::ValueProperty;
 use crate::template_value::OpaqueTemplateValue;
 use crate::template_value::TemplateTypeRegistry;
 use crate::templater::Template;
@@ -160,7 +161,7 @@ where
             function.expect_no_arguments()?;
             let current_op_id = language.current_op_id().cloned();
             let out_property = self_property.map(move |op| Some(op.id()) == current_op_id.as_ref());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -168,7 +169,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|op| op.metadata().description.clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -176,7 +177,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|op| op.id().clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -191,7 +192,7 @@ where
                     .map(|(key, value)| format!("{key}: {value}"))
                     .join("\n")
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -199,7 +200,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|op| op.metadata().is_snapshot);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -213,7 +214,7 @@ where
                     .map(|name| format!("{}@", name.as_symbol()))
                     .unwrap_or_default()
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -221,7 +222,7 @@ where
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let out_property = self_property.map(|op| op.metadata().time.clone());
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -232,7 +233,7 @@ where
                 // TODO: introduce dedicated type and provide accessors?
                 format!("{}@{}", op.metadata().username, op.metadata().hostname)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -242,7 +243,7 @@ where
             let op_store = language.repo_loader().op_store();
             let root_op_id = op_store.root_operation_id().clone();
             let out_property = self_property.map(move |op| op.id() == &root_op_id);
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
     methods.insert(
@@ -253,7 +254,7 @@ where
                 let ops = op.parents().block_on()?;
                 Ok(ops)
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
@@ -288,7 +289,7 @@ where
                 hex.truncate(len.unwrap_or(12));
                 hex
             });
-            Ok(out_property.into_dyn_wrapped())
+            Ok(ValueProperty::new(out_property))
         },
     );
 }
