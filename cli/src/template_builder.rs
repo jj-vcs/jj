@@ -63,7 +63,7 @@ use crate::template_value::TemplateValueList;
 use crate::template_value::TemplateValueRepr;
 use crate::template_value::TemplateValueType;
 use crate::template_value::TemplateValueTypeSpec;
-use crate::templater::BoxedSerializeProperty;
+use crate::templater::BoxedSerialize;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CaptureResults;
 use crate::templater::CapturedResult;
@@ -184,7 +184,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_serialize(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>> {
+    ) -> Option<BoxedTemplateProperty<'a, BoxedSerialize>> {
         let serialize = try_make_value_serialize_fn(&self.ty_spec, registry)?;
         Some(self.property.map(serialize).into_dyn())
     }
@@ -539,7 +539,7 @@ fn may_contain_compound_template(ty_spec: &TemplateValueTypeSpec) -> bool {
     }
 }
 
-type ValueSerializeFn = dyn Fn(TemplateValueRepr) -> Box<dyn erased_serde::Serialize>;
+type ValueSerializeFn = dyn Fn(TemplateValueRepr) -> BoxedSerialize;
 type ValueTemplateFn = dyn Fn(TemplateValueRepr) -> Box<dyn Template>;
 
 fn try_make_value_serialize_fn(
@@ -549,7 +549,7 @@ fn try_make_value_serialize_fn(
     fn serialize_list(
         repr: TemplateValueRepr,
         serialize_item: &ValueSerializeFn,
-    ) -> Box<dyn erased_serde::Serialize> {
+    ) -> BoxedSerialize {
         let list = repr.try_into_opaque_list().expect("list type");
         Box::new(list.into_repr_iter().map(serialize_item).collect_vec())
     }
@@ -955,7 +955,7 @@ impl<'a> Expression<'a> {
     pub fn try_into_serialize(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedSerializeProperty<'a>> {
+    ) -> Option<BoxedTemplateProperty<'a, BoxedSerialize>> {
         self.value.try_into_serialize(registry)
     }
 
@@ -3166,7 +3166,7 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedSerializeProperty<'a>> {
+) -> TemplateParseResult<BoxedTemplateProperty<'a, BoxedSerialize>> {
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| match &node.kind {
         ExpressionKind::Map(entries) => {
             let entries = entries

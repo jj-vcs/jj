@@ -26,6 +26,7 @@ use std::rc::Rc;
 
 use bstr::BString;
 
+use crate::templater::BoxedSerialize;
 use crate::templater::Template;
 use crate::templater::ValueTemplate;
 
@@ -594,7 +595,7 @@ type BinaryFn<T> =
     fn(TemplateValueRepr, TemplateValueRepr) -> Result<T, TemplateValueExtractionError>;
 type TransformFn = CastFn<TemplateValueRepr>;
 type ToTemplateFn = CastFn<Box<dyn Template>>;
-type ToSerializeFn = CastFn<Box<dyn erased_serde::Serialize>>;
+type ToSerializeFn = CastFn<BoxedSerialize>;
 type EqFn = BinaryFn<bool>;
 type CmpFn = BinaryFn<Option<Ordering>>;
 
@@ -879,7 +880,7 @@ fn try_into_template<T: TemplateValue + Template>(
 
 fn try_into_serialize<T: TemplateValue + serde::Serialize>(
     repr: TemplateValueRepr,
-) -> Result<Box<dyn erased_serde::Serialize>, TemplateValueExtractionError> {
+) -> Result<BoxedSerialize, TemplateValueExtractionError> {
     let value = T::try_from_repr(repr)?;
     Ok(Box::new(value))
 }
