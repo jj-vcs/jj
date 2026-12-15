@@ -1432,9 +1432,10 @@ pub struct WorkspaceOperationRunner {
 }
 
 impl WorkspaceOperationRunner {
-    /// Creates a runner for `workspace` with `repo` loaded. If
-    /// `may_snapshot_working_copy` is false, the working copy will be neither
-    /// snapshotted nor updated.
+    /// Creates a runner for `workspace` with `repo` loaded. The working copy
+    /// is only snapshotted if `may_snapshot_working_copy` is true and
+    /// [`RunnerOptions::ignore_working_copy`] is false, and only updated if
+    /// [`RunnerOptions::integrate_operation`] is also true.
     pub fn new(
         workspace: Workspace,
         repo: Arc<ReadonlyRepo>,
@@ -1442,6 +1443,7 @@ impl WorkspaceOperationRunner {
         options: RunnerOptions,
         may_snapshot_working_copy: bool,
     ) -> Self {
+        let may_snapshot_working_copy = may_snapshot_working_copy && !options.ignore_working_copy;
         let may_update_working_copy = may_snapshot_working_copy && options.integrate_operation;
         Self {
             workspace,
