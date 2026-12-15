@@ -2527,25 +2527,23 @@ async fn update_intent_to_add_impl(
         return Ok(());
     }
 
-    if !mode_changed_paths.is_empty() {
-        for (path, executable) in mode_changed_paths {
-            // Update the mode of an existing intent-to-add entry. jj doesn't
-            // maintain a copy of the Git index, so entries the user may have
-            // modified (including conflicted ones) are left untouched; the
-            // mode would be corrected by the next full index reset.
-            if let Ok(entry_index) = index.entry_index_by_path(BStr::new(&path)) {
-                let entry = &mut index.entries_mut()[entry_index];
-                if entry.stage() == gix::index::entry::Stage::Unconflicted
-                    && entry
-                        .flags
-                        .contains(gix::index::entry::Flags::INTENT_TO_ADD)
-                {
-                    entry.mode = if executable {
-                        gix::index::entry::Mode::FILE_EXECUTABLE
-                    } else {
-                        gix::index::entry::Mode::FILE
-                    };
-                }
+    for (path, executable) in mode_changed_paths {
+        // Update the mode of an existing intent-to-add entry. jj doesn't
+        // maintain a copy of the Git index, so entries the user may have
+        // modified (including conflicted ones) are left untouched; the
+        // mode would be corrected by the next full index reset.
+        if let Ok(entry_index) = index.entry_index_by_path(BStr::new(&path)) {
+            let entry = &mut index.entries_mut()[entry_index];
+            if entry.stage() == gix::index::entry::Stage::Unconflicted
+                && entry
+                    .flags
+                    .contains(gix::index::entry::Flags::INTENT_TO_ADD)
+            {
+                entry.mode = if executable {
+                    gix::index::entry::Mode::FILE_EXECUTABLE
+                } else {
+                    gix::index::entry::Mode::FILE
+                };
             }
         }
     }

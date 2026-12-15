@@ -3930,8 +3930,12 @@ fn test_reset_head_updates_intent_to_add_mode() -> TestResult {
     }
     run_git(workspace_root, &["add", "--chmod=-x", "staged", "manual"]);
     run_git(workspace_root, &["update-index", "--chmod=+x", "manual"]);
-    let staged_entries = || run_git(workspace_root, &["ls-files", "--stage", "staged", "manual"]);
-    let before = staged_entries();
+    let staged_blob_ids = || {
+        let git_repo = gix::open(workspace_root).unwrap();
+        let index = git_repo.index().unwrap();
+        ["staged", "manual"].map(|path| index.entry_by_path(path.into()).unwrap().id)
+    };
+    let before = staged_blob_ids();
     insta::assert_snapshot!(get_index_state(workspace_root), @"
     Unconflicted manual Mode(FILE | FILE_EXECUTABLE)
     Unconflicted staged Mode(FILE)
@@ -3947,7 +3951,7 @@ fn test_reset_head_updates_intent_to_add_mode() -> TestResult {
         .set_tree(tree1)
         .write_unwrap();
     reset_head_from(tx.repo_mut(), &test_workspace.workspace, (Some(&wc0), &wc1))?;
-    assert_eq!(staged_entries(), before);
+    assert_eq!(staged_blob_ids(), before);
     insta::assert_snapshot!(get_index_state(workspace_root), @"
     Unconflicted manual Mode(FILE | FILE_EXECUTABLE)
     Unconflicted staged Mode(FILE)
