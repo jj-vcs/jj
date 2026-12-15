@@ -69,6 +69,7 @@ use crate::templater::BoxedTemplateProperty;
 use crate::templater::CaptureResults;
 use crate::templater::CapturedResult;
 use crate::templater::CoalesceCandidates;
+use crate::templater::CollectList;
 use crate::templater::ConcatTemplate;
 use crate::templater::ConditionalProperty;
 use crate::templater::ConfigValueWrapper;
@@ -77,7 +78,6 @@ use crate::templater::HyperlinkTemplate;
 use crate::templater::JoinTemplate;
 use crate::templater::LabelTemplate;
 use crate::templater::Literal;
-use crate::templater::PropertyPlaceholder;
 use crate::templater::RawEscapeSequenceTemplate;
 use crate::templater::RecordedTemplate;
 use crate::templater::ReformatTemplate;
@@ -321,7 +321,7 @@ where
 type BuildFunctionFn<'a, L> = dyn Fn(
     &L,
     &mut TemplateDiagnostics,
-    &BuildContext<'a, '_>,
+    &BuildContext<'_>,
     &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>>;
 
@@ -334,7 +334,7 @@ trait BuildValueMethod<'a, L: ?Sized> {
         &self,
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
-        build_ctx: &BuildContext<'a, '_>,
+        build_ctx: &BuildContext<'_>,
         self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>>;
@@ -359,7 +359,7 @@ where
     F: Fn(
         &L,
         &mut TemplateDiagnostics,
-        &BuildContext<'a, '_>,
+        &BuildContext<'_>,
         BoxedEvalProperty<'a, T>,
         &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>>,
@@ -368,7 +368,7 @@ where
         &self,
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
-        build_ctx: &BuildContext<'a, '_>,
+        build_ctx: &BuildContext<'_>,
         self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>> {
@@ -383,7 +383,7 @@ where
 type BuildListMethodFn<'a, L> = fn(
     &L,
     &mut TemplateDiagnostics,
-    &BuildContext<'a, '_>,
+    &BuildContext<'_>,
     &Rc<TemplateValueTypeSpec>,
     BoxedEvalProperty<'a, TemplateValueRepr>,
     &FunctionCallNode,
@@ -713,7 +713,7 @@ where
         &self,
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
-        build_ctx: &BuildContext<'a, '_>,
+        build_ctx: &BuildContext<'_>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>> {
         let table = &self.functions;
@@ -727,7 +727,7 @@ where
         &self,
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
-        build_ctx: &BuildContext<'a, '_>,
+        build_ctx: &BuildContext<'_>,
         ValueProperty { ty_spec, property }: ValueProperty<'a>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>> {
@@ -751,7 +751,7 @@ where
         &self,
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
-        build_ctx: &BuildContext<'a, '_>,
+        build_ctx: &BuildContext<'_>,
         ty: TemplateValueType,
         property: BoxedEvalProperty<'a, TemplateValueRepr>,
         function: &FunctionCallNode,
@@ -823,7 +823,7 @@ where
         F: Fn(
             &L,
             &mut TemplateDiagnostics,
-            &BuildContext<'a, '_>,
+            &BuildContext<'_>,
             &FunctionCallNode,
         ) -> TemplateParseResult<ValueProperty<'a>>,
         F: 'static,
@@ -851,7 +851,7 @@ where
         F: Fn(
             &L,
             &mut TemplateDiagnostics,
-            &BuildContext<'a, '_>,
+            &BuildContext<'_>,
             BoxedEvalProperty<'a, T>,
             &FunctionCallNode,
         ) -> TemplateParseResult<ValueProperty<'a>>,
@@ -991,18 +991,22 @@ impl<'a> Expression<'a> {
 }
 
 /// Environment for building template expressions.
-pub struct BuildContext<'a, 'i> {
+#[derive(Clone, Debug)]
+pub struct BuildContext<'i> {
     /// Type of the global `self` property.
     self_ty: TemplateValueType,
-    /// Map of functions to create `Expression`.
-    local_variables: HashMap<&'i str, &'i dyn Fn() -> Expression<'a>>,
+    /// Map from local variable name to type, binding index, and labels.
+    local_variables: HashMap<&'i str, (TemplateValueTypeSpec, LocalVar, Vec<String>)>,
+    /// Next binding index to assign to a new local variable.
+    next_local_var: LocalVar,
 }
 
-impl BuildContext<'_, '_> {
+impl<'i> BuildContext<'i> {
     fn new(self_ty: TemplateValueType) -> Self {
         Self {
             self_ty,
             local_variables: HashMap::new(),
+            next_local_var: LocalVar(0),
         }
     }
 
@@ -1012,17 +1016,47 @@ impl BuildContext<'_, '_> {
             property: SelfVar.into_dyn(),
         }
     }
+
+    fn make_local_expression(&self, name: &str) -> Option<Expression<'static>> {
+        let (ty_spec, var, labels) = self.local_variables.get(name)?;
+        Some(Expression {
+            value: ValueProperty {
+                ty_spec: ty_spec.clone(),
+                property: var.into_dyn(),
+            },
+            labels: labels.clone(),
+        })
+    }
+
+    fn insert_local(&mut self, name: &'i str, ty_spec: TemplateValueTypeSpec, labels: Vec<String>) {
+        self.local_variables
+            .insert(name, (ty_spec, self.next_local_var, labels));
+        self.next_local_var = LocalVar(self.next_local_var.0 + 1);
+    }
 }
 
 /// Environment for evaluating template expressions.
 #[derive(Debug)]
 pub struct EvalContext {
     self_value: TemplateValueRepr,
+    local_values: Vec<TemplateValueRepr>,
 }
 
 impl EvalContext {
     fn new(self_value: TemplateValueRepr) -> Self {
-        Self { self_value }
+        Self {
+            self_value,
+            local_values: vec![],
+        }
+    }
+
+    fn with_locals(&self, values: impl IntoIterator<Item = TemplateValueRepr>) -> Self {
+        // Cloning TemplateValueRepr isn't always cheap, but we can probably
+        // wrap strings in Rc if that matters.
+        Self {
+            self_value: self.self_value.clone(),
+            local_values: iter::chain(self.local_values.iter().cloned(), values).collect(),
+        }
     }
 }
 
@@ -1041,10 +1075,26 @@ impl TemplateProperty<EvalContext> for SelfVar {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct LocalVar(usize);
+
+impl TemplateProperty<EvalContext> for LocalVar {
+    type Output = TemplateValueRepr;
+
+    fn extract(&self, context: &EvalContext) -> Result<Self::Output, TemplatePropertyError> {
+        let value = context.local_values.get(self.0).expect("valid index");
+        Ok(value.clone())
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        None
+    }
+}
+
 fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     name: &str,
     name_span: pest::Span<'_>,
 ) -> TemplateParseResult<ValueProperty<'a>> {
@@ -1087,7 +1137,7 @@ fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn build_unary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     op: UnaryOp,
     arg_node: &ExpressionNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
@@ -1110,7 +1160,7 @@ fn build_unary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn build_binary_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     op: BinaryOp,
     lhs_node: &ExpressionNode,
     rhs_node: &ExpressionNode,
@@ -2262,20 +2312,19 @@ where
 fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
     self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
-    let item_placeholder = PropertyPlaceholder::new();
     let item_predicate =
         template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
+                vec![(item_ty_spec.as_ref().clone(), vec![])],
                 |build_ctx, body| {
                     expect_condition_expression(language, diagnostics, build_ctx, body)
                 },
@@ -2289,10 +2338,10 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
                 .into_repr_iter()
                 .filter_map(|item| {
                     // Evaluate predicate with the current item
-                    item_placeholder.set(item);
-                    let result = item_predicate.extract(context);
-                    let item = item_placeholder.take().unwrap();
-                    result.map(|pred| pred.then_some(item)).transpose()
+                    item_predicate
+                        .extract(&context.with_locals([item.clone()]))
+                        .map(|pred| pred.then_some(item))
+                        .transpose()
                 })
                 .try_collect()?;
             Ok(new_list.with_items(items).into_repr())
@@ -2306,20 +2355,19 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
     self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
-    let item_placeholder = PropertyPlaceholder::new();
     let mapped_value =
         template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
+                vec![(item_ty_spec.as_ref().clone(), vec![])],
                 |build_ctx, body| expect_value_expression(language, diagnostics, build_ctx, body),
             )
         })?;
@@ -2330,7 +2378,7 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
         .with_context(move |context, list| {
             let items = list
                 .into_repr_iter()
-                .map(|v| item_placeholder.with_value(v, || mapped.extract(context)))
+                .map(|v| mapped.extract(&context.with_locals([v])))
                 .try_collect()?;
             Ok(new_list.with_items(items).into_repr())
         })
@@ -2343,20 +2391,19 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
     self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
-    let item_placeholder = PropertyPlaceholder::new();
     let item_predicate =
         template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
+                vec![(item_ty_spec.as_ref().clone(), vec![])],
                 |build_ctx, body| {
                     expect_condition_expression(language, diagnostics, build_ctx, body)
                 },
@@ -2365,7 +2412,7 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 
     let out_property = cast_list_property(self_property).with_context(move |context, list| {
         list.into_repr_iter()
-            .map(|item| item_placeholder.with_value(item, || item_predicate.extract(context)))
+            .map(|item| item_predicate.extract(&context.with_locals([item])))
             .process_results(|mut predicates| predicates.any(|p| p))
     });
     Ok(ValueProperty::new(out_property))
@@ -2376,20 +2423,19 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
     self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
-    let item_placeholder = PropertyPlaceholder::new();
     let item_predicate =
         template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
             let lambda = template_parser::expect_lambda(node)?;
             build_lambda_expression(
                 build_ctx,
                 lambda,
-                &[&|| placeholder_expression(item_ty_spec, &item_placeholder)],
+                vec![(item_ty_spec.as_ref().clone(), vec![])],
                 |build_ctx, body| {
                     expect_condition_expression(language, diagnostics, build_ctx, body)
                 },
@@ -2398,43 +2444,30 @@ fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 
     let out_property = cast_list_property(self_property).with_context(move |context, list| {
         list.into_repr_iter()
-            .map(|item| item_placeholder.with_value(item, || item_predicate.extract(context)))
+            .map(|item| item_predicate.extract(&context.with_locals([item])))
             .process_results(|mut predicates| predicates.all(|p| p))
     });
     Ok(ValueProperty::new(out_property))
 }
 
 /// Builds lambda expression to be evaluated with the provided arguments.
-/// `arg_fns` is usually an array of wrapped [`PropertyPlaceholder`]s.
-fn build_lambda_expression<'a, 'i, T>(
-    build_ctx: &BuildContext<'a, 'i>,
+fn build_lambda_expression<'i, T>(
+    build_ctx: &BuildContext<'i>,
     lambda: &LambdaNode<'i>,
-    arg_fns: &[&'i dyn Fn() -> Expression<'a>],
-    build_body: impl FnOnce(&BuildContext<'a, 'i>, &ExpressionNode<'i>) -> TemplateParseResult<T>,
+    args: Vec<(TemplateValueTypeSpec, Vec<String>)>,
+    build_body: impl FnOnce(&BuildContext<'i>, &ExpressionNode<'i>) -> TemplateParseResult<T>,
 ) -> TemplateParseResult<T> {
-    if lambda.params.len() != arg_fns.len() {
+    if lambda.params.len() != args.len() {
         return Err(TemplateParseError::expression(
-            format!("Expected {} lambda parameters", arg_fns.len()),
+            format!("Expected {} lambda parameters", args.len()),
             lambda.params_span,
         ));
     }
-    let mut local_variables = build_ctx.local_variables.clone();
-    local_variables.extend(iter::zip(&lambda.params, arg_fns));
-    let inner_build_ctx = BuildContext {
-        self_ty: build_ctx.self_ty.clone(),
-        local_variables,
-    };
+    let mut inner_build_ctx = build_ctx.clone();
+    for (&name, (ty_spec, labels)) in iter::zip(&lambda.params, args) {
+        inner_build_ctx.insert_local(name, ty_spec, labels);
+    }
     build_body(&inner_build_ctx, &lambda.body)
-}
-
-fn placeholder_expression<'a>(
-    ty_spec: &TemplateValueTypeSpec,
-    placeholder: &PropertyPlaceholder<TemplateValueRepr>,
-) -> Expression<'a> {
-    Expression::unlabeled(ValueProperty {
-        ty_spec: ty_spec.clone(),
-        property: placeholder.clone().into_dyn(),
-    })
 }
 
 fn register_functions<'a, L>(table: &mut TemplateSymbolTable<'a, L>)
@@ -2551,16 +2584,16 @@ where
 
         let regex = pattern.to_regex();
 
-        let captures_placeholder = PropertyPlaceholder::new();
         let replacement = template_parser::catch_aliases(
             diagnostics,
             replacement_lambda_node,
             |diagnostics, node| {
                 let lambda = template_parser::expect_lambda(node)?;
+                let arg_ty_spec = TemplateValueTypeSpec::Type(RegexCaptures::value_type());
                 build_lambda_expression(
                     build_ctx,
                     lambda,
-                    &[&|| Expression::unlabeled(ValueProperty::new(captures_placeholder.clone()))],
+                    vec![(arg_ty_spec, vec![])],
                     |build_ctx, body| {
                         expect_template_expression(language, diagnostics, build_ctx, body)
                     },
@@ -2572,9 +2605,11 @@ where
             let template = new_replace_template(
                 content,
                 regex.clone(),
-                captures_placeholder.clone(),
-                // The replacement must be extracted with the placeholder value.
-                |formatter| CapturedResult(replacement.extract(context)).format(formatter),
+                // The replacement must be extracted with the current captures bound
+                |formatter, captures| {
+                    let context = context.with_locals([captures.into_repr()]);
+                    CapturedResult(replacement.extract(&context)).format(formatter)
+                },
             );
             // Drop lifetime 'a of the replacement property. Formatting
             // error is propagated here.
@@ -2677,48 +2712,26 @@ where
             .iter()
             .map(|node| build_expression(language, diagnostics, build_ctx, node))
             .try_collect()?;
-        // Construct labeled parameter expressions
-        let value_placeholders = iter::repeat_with(PropertyPlaceholder::new)
-            .take(value_exprs.len())
-            .collect_vec();
-        let arg_closures = iter::zip(&value_exprs, &value_placeholders)
-            .map(|(expr, placeholder)| {
-                || Expression {
-                    value: ValueProperty {
-                        ty_spec: expr.value.ty_spec.clone(),
-                        property: placeholder.clone().into_dyn(),
-                    },
-                    labels: expr.labels.clone(),
-                }
-            })
-            .collect_vec();
-        let arg_fns = arg_closures
-            .iter()
-            .map(|f| f as &dyn Fn() -> Expression<'a>)
-            .collect_vec();
+        // Construct labeled parameter bindings
+        let (value_args, value_props) = value_exprs
+            .into_iter()
+            .map(|expr| ((expr.value.ty_spec, expr.labels), expr.value.property))
+            .unzip();
         // Construct body with the parameter expressions
         let ValueProperty {
             ty_spec,
             property: body_property,
         } = template_parser::catch_aliases(diagnostics, lambda_node, |diagnostics, node| {
             let lambda = template_parser::expect_lambda(node)?;
-            build_lambda_expression(build_ctx, lambda, &arg_fns, |build_ctx, body| {
+            build_lambda_expression(build_ctx, lambda, value_args, |build_ctx, body| {
                 expect_value_expression(language, diagnostics, build_ctx, body)
             })
         })?;
-        // Evaluate the body with the parameter bindings; uses recursion since
-        // there shouldn't be many parameters.
-        let property = iter::zip(value_exprs, value_placeholders).rfold(
-            body_property,
-            |inner, (expr, placeholder)| {
-                expr.value
-                    .property
-                    .with_context(move |context, value| {
-                        placeholder.with_value(value, || inner.extract(context))
-                    })
-                    .into_dyn()
-            },
-        );
+        let property = CollectList(value_props)
+            .with_context(move |context, values| {
+                body_property.extract(&context.with_locals(values))
+            })
+            .into_dyn();
         Ok(ValueProperty { ty_spec, property })
     });
     functions.insert("coalesce", |language, diagnostics, build_ctx, function| {
@@ -2813,7 +2826,7 @@ where
 fn build_pad_function<'a, L, W>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     function: &FunctionCallNode,
     write_padded: W,
 ) -> TemplateParseResult<ValueProperty<'a>>
@@ -2862,7 +2875,7 @@ where
 fn build_truncate_function<'a, L, W>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     function: &FunctionCallNode,
     write_truncated: W,
 ) -> TemplateParseResult<ValueProperty<'a>>
@@ -2912,11 +2925,10 @@ where
 fn new_replace_template<W>(
     content: impl Template,
     regex: regex::bytes::Regex,
-    captures_placeholder: PropertyPlaceholder<RegexCaptures>,
     write_replacement_content: W,
 ) -> impl Template
 where
-    W: Fn(&mut TemplateFormatter) -> io::Result<()>,
+    W: Fn(&mut TemplateFormatter, RegexCaptures) -> io::Result<()>,
 {
     // Build named capture group map once from the regex.
     let names_map: HashMap<String, usize> = regex
@@ -2940,16 +2952,11 @@ where
                 .map(|m| m.map(|m| m.range()).unwrap_or_default())
                 .collect_vec();
 
-            captures_placeholder.with_value(
-                RegexCaptures::new(data.to_vec(), capture_ranges, names_map.clone()),
-                || -> io::Result<()> {
-                    let mut recorder = FormatRecorder::new(formatter.maybe_color());
-                    let rewrap = formatter.rewrap_fn();
-                    write_replacement_content(&mut rewrap(&mut recorder))?;
-                    recorded_replacements.push(recorder);
-                    Ok(())
-                },
-            )?;
+            let captures = RegexCaptures::new(data.to_vec(), capture_ranges, names_map.clone());
+            let mut recorder = FormatRecorder::new(formatter.maybe_color());
+            let rewrap = formatter.rewrap_fn();
+            write_replacement_content(&mut rewrap(&mut recorder), captures)?;
+            recorded_replacements.push(recorder);
         }
 
         write_replaced(
@@ -2964,7 +2971,7 @@ where
 fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     nodes: &[ExpressionNode],
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let contents: Vec<_> = nodes
@@ -2979,13 +2986,13 @@ fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn build_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<Expression<'a>> {
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| match &node.kind {
         ExpressionKind::Identifier(name) => {
-            if let Some(make) = build_ctx.local_variables.get(name) {
-                Ok(make())
+            if let Some(expr) = build_ctx.make_local_expression(name) {
+                Ok(expr)
             } else if *name == "self" {
                 // "self" is a special variable, so don't label it
                 Ok(Expression::unlabeled(build_ctx.make_self_property()))
@@ -3101,7 +3108,7 @@ where
 pub fn expect_condition_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, bool>> {
     expect_expression_of_type(
@@ -3117,7 +3124,7 @@ pub fn expect_condition_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_integer_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, i64>> {
     expect_expression_of_type(
@@ -3134,7 +3141,7 @@ pub fn expect_integer_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_isize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, isize>> {
     let i64_property = expect_integer_expression(language, diagnostics, build_ctx, node)?;
@@ -3150,7 +3157,7 @@ pub fn expect_isize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_usize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, usize>> {
     let i64_property = expect_integer_expression(language, diagnostics, build_ctx, node)?;
@@ -3165,7 +3172,7 @@ pub fn expect_usize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_byte_stringify_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, BString>> {
     // Since any formattable type can be converted to a string property, the
@@ -3183,7 +3190,7 @@ pub fn expect_byte_stringify_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_stringify_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, String>> {
     // Since any formattable type can be converted to a string property, the
@@ -3201,7 +3208,7 @@ pub fn expect_stringify_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_timestamp_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, Timestamp>> {
     expect_expression_of_type(
@@ -3217,7 +3224,7 @@ pub fn expect_timestamp_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, BoxedSerialize>> {
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| match &node.kind {
@@ -3251,7 +3258,7 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<BoxedEvalProperty<'a, BoxedTemplate>> {
     expect_expression_of_type(
@@ -3267,7 +3274,7 @@ pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn expect_value_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| {
@@ -3279,7 +3286,7 @@ fn expect_value_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
 fn expect_expression_of_type<'a, L: TemplateLanguage<'a> + ?Sized, T>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
-    build_ctx: &BuildContext<'a, '_>,
+    build_ctx: &BuildContext<'_>,
     node: &ExpressionNode,
     expected_type: &str,
     f: impl FnOnce(Expression<'a>) -> Option<T>,
@@ -6561,6 +6568,10 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok("with(1, |x| with(5, |x| x) ++ x)"),
             @"51");
+        // .map(|x| x) shouldn't see the sibling binding 'a'.
+        insta::assert_snapshot!(
+            env.render_ok("with('a', 'b'.lines().map(|x| x), |a, b| a ++ b)"),
+            @"ab");
 
         // Binding names do not collide with function names.
         insta::assert_snapshot!(env.render_ok("with(1, |with| with)"), @"1");
@@ -6570,6 +6581,15 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok("with(1, |json| json ++ json(1))"),
             @"11");
+
+        // fmt isn't bound yet while building a lambda body.
+        insta::assert_snapshot!(
+            env.render_ok("with('%Y', |fmt| author.timestamp().format(fmt))"),
+            @"1970");
+        // Cannot evaluate with() statically.
+        insta::assert_snapshot!(
+            env.render_ok("author.timestamp().format(with('%', |f| f ++ '_'))"),
+            @"<Error: strftime formatting failed: expected to find specifier directive after flag `_`, but found end of format string>");
 
         // Interaction with template aliases.
         env.add_alias("add_one(n)", "n + 1");
