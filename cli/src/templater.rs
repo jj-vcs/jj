@@ -772,6 +772,36 @@ impl serde::Serialize for SerializeMap {
     }
 }
 
+/// Extracts either `then_arm` or `else_arm` lazily based on `condition`.
+pub struct ConditionalProperty<P, Q, R> {
+    pub condition: P,
+    pub then_arm: Q,
+    pub else_arm: R,
+}
+
+impl<P, Q, R> TemplateProperty for ConditionalProperty<P, Q, R>
+where
+    P: TemplateProperty<Output = bool>,
+    Q: TemplateProperty,
+    R: TemplateProperty<Output = Q::Output>,
+{
+    type Output = Q::Output;
+
+    fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
+        match self.condition.extract()? {
+            true => self.then_arm.extract(),
+            false => self.else_arm.extract(),
+        }
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        match self.condition.extract_static()? {
+            true => self.then_arm.extract_static(),
+            false => self.else_arm.extract_static(),
+        }
+    }
+}
+
 /// Property extraction result whose error can be handled later.
 ///
 /// When formatted as a template, an error is handled by the formatter.
