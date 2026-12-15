@@ -414,7 +414,7 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
         let [revset_node] = function.expect_exact_arguments()?;
         let revset_property =
             expect_stringify_expression(language, diagnostics, build_ctx, revset_node)?;
-        if let Ok(query) = revset_property.extract() {
+        if let Some(query) = revset_property.extract_static() {
             let commits: Vec<Commit> =
                 template_parser::catch_aliases(diagnostics, revset_node, |diagnostics, node| {
                     let revset =
@@ -709,7 +709,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let [revset_node] = function.expect_exact_arguments()?;
             let revset_property =
                 expect_stringify_expression(language, diagnostics, build_ctx, revset_node)?;
-            if let Ok(query) = revset_property.extract() {
+            if let Some(query) = revset_property.extract_static() {
                 let revset = template_parser::catch_aliases(
                     diagnostics,
                     revset_node,

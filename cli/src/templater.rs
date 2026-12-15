@@ -382,6 +382,10 @@ where
         }
         Ok(CoalesceTemplate(candidates))
     }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        None
+    }
 }
 
 /// Renders the first non-empty content.
@@ -573,6 +577,7 @@ pub trait TemplateProperty {
     type Output;
 
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError>;
+    fn extract_static(&self) -> Option<Self::Output>;
 }
 
 impl<P: TemplateProperty + ?Sized> TemplateProperty for Box<P> {
@@ -581,6 +586,10 @@ impl<P: TemplateProperty + ?Sized> TemplateProperty for Box<P> {
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
         <P as TemplateProperty>::extract(self)
     }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        <P as TemplateProperty>::extract_static(self)
+    }
 }
 
 impl<P: TemplateProperty> TemplateProperty for Option<P> {
@@ -588,6 +597,13 @@ impl<P: TemplateProperty> TemplateProperty for Option<P> {
 
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
         self.as_ref().map(|property| property.extract()).transpose()
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        match self {
+            Some(property) => property.extract_static().map(Some),
+            None => Some(None),
+        }
     }
 }
 
@@ -600,6 +616,10 @@ macro_rules! tuple_impls {
 
                 fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
                     Ok(($(self.$n.extract()?,)+))
+                }
+
+                fn extract_static(&self) -> Option<Self::Output> {
+                    Some(($(self.$n.extract_static()?,)+))
                 }
             }
         )+
@@ -696,6 +716,10 @@ impl<O: Clone> TemplateProperty for Literal<O> {
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
         Ok(self.0.clone())
     }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        Some(self.0.clone())
+    }
 }
 
 pub type BoxedSerialize = Box<dyn erased_serde::Serialize>;
@@ -726,6 +750,11 @@ impl TemplateProperty for SerializeMapProperty<'_> {
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
         let entries = self.entries.iter().map(|e| e.extract()).try_collect()?;
         Ok(SerializeMap { entries })
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        // Implementable, but a static serialization map is unlikely.
+        None
     }
 }
 
@@ -769,6 +798,14 @@ impl<T: TemplateProperty> TemplateProperty for CaptureResults<T> {
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
         Ok(self.0.iter().map(|p| CapturedResult(p.extract())).collect())
     }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        // Simply stop static extraction if inner properties have errors.
+        self.0
+            .iter()
+            .map(|p| p.extract_static().map(|v| CapturedResult(Ok(v))))
+            .collect()
+    }
 }
 
 /// Attempts to render or extract contents in order, returns the first
@@ -808,6 +845,11 @@ impl<T: TemplateProperty> TemplateProperty for TryList<T> {
             last.extract() // propagate the last error
         }
     }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        // Inner None does not indicate extraction failure.
+        None
+    }
 }
 
 /// Adapter to apply fallible `function` to the `property`.
@@ -837,6 +879,10 @@ where
 
     fn extract(&self) -> Result<Self::Output, TemplatePropertyError> {
         (self.function)(self.property.extract()?)
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        (self.function)(self.property.extract_static()?).ok()
     }
 }
 
@@ -884,6 +930,10 @@ impl<O: Clone> TemplateProperty for PropertyPlaceholder<O> {
         } else {
             Err(TemplatePropertyError::new("Placeholder value is not set"))
         }
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        None
     }
 }
 
