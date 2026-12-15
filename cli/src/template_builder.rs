@@ -121,13 +121,17 @@ impl OpaqueTemplateValue for RegexCaptures {}
 impl OpaqueTemplateValue for Timestamp {}
 impl OpaqueTemplateValue for TimestampRange {}
 
+type BoxedEvalProperty<'a, O> = BoxedTemplateProperty<'a, EvalContext, O>;
+
 pub struct ValueProperty<'a> {
     ty_spec: TemplateValueTypeSpec,
-    property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    property: BoxedEvalProperty<'a, TemplateValueRepr>,
 }
 
 impl<'a> ValueProperty<'a> {
-    pub fn new<O: TemplateValue>(property: impl TemplateProperty<Output = O> + 'a) -> Self {
+    pub fn new<O: TemplateValue>(
+        property: impl TemplateProperty<EvalContext, Output = O> + 'a,
+    ) -> Self {
         ValueProperty {
             ty_spec: TemplateValueTypeSpec::Type(O::value_type()),
             property: property.map(O::into_repr).into_dyn(),
@@ -143,7 +147,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_byte_string(
         self,
         registry: &TemplateTypeRegistry,
-    ) -> Result<BoxedTemplateProperty<'a, BString>, Self> {
+    ) -> Result<BoxedEvalProperty<'a, BString>, Self> {
         let Self { ty_spec, property } = self;
         try_unwrap_value_property_or_default::<BString>(&ty_spec, property, registry)
             .map_err(|property| Self { ty_spec, property })
@@ -153,13 +157,13 @@ impl<'a> ValueProperty<'a> {
     fn try_into_string(
         self,
         registry: &TemplateTypeRegistry,
-    ) -> Result<BoxedTemplateProperty<'a, String>, Self> {
+    ) -> Result<BoxedEvalProperty<'a, String>, Self> {
         let Self { ty_spec, property } = self;
         try_unwrap_value_property_or_default::<String>(&ty_spec, property, registry)
             .map_err(|property| Self { ty_spec, property })
     }
 
-    fn try_into_condition(self) -> Option<BoxedTemplateProperty<'a, bool>> {
+    fn try_into_condition(self) -> Option<BoxedEvalProperty<'a, bool>> {
         self.ty_spec
             .is_conditionable()
             .then(|| self.property.map(move |repr| repr.is_truthy()).into_dyn())
@@ -168,7 +172,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_integer(
         self,
         registry: &TemplateTypeRegistry,
-    ) -> Result<BoxedTemplateProperty<'a, i64>, Self> {
+    ) -> Result<BoxedEvalProperty<'a, i64>, Self> {
         let Self { ty_spec, property } = self;
         try_unwrap_value_property::<i64>(&ty_spec, property, registry)
             .map_err(|property| Self { ty_spec, property })
@@ -177,7 +181,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_timestamp(
         self,
         registry: &TemplateTypeRegistry,
-    ) -> Result<BoxedTemplateProperty<'a, Timestamp>, Self> {
+    ) -> Result<BoxedEvalProperty<'a, Timestamp>, Self> {
         let Self { ty_spec, property } = self;
         try_unwrap_value_property::<Timestamp>(&ty_spec, property, registry)
             .map_err(|property| Self { ty_spec, property })
@@ -186,7 +190,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_serialize(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, BoxedSerialize>> {
+    ) -> Option<BoxedEvalProperty<'a, BoxedSerialize>> {
         let serialize = try_make_value_serialize_fn(&self.ty_spec, registry)?;
         Some(self.property.map(serialize).into_dyn())
     }
@@ -194,7 +198,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, BoxedTemplate>> {
+    ) -> Option<BoxedEvalProperty<'a, BoxedTemplate>> {
         let format = try_make_value_template_fn(&self.ty_spec, registry)?;
         Some(self.property.map(format).into_dyn())
     }
@@ -203,7 +207,7 @@ impl<'a> ValueProperty<'a> {
         self,
         other: Self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, bool>> {
+    ) -> Option<BoxedEvalProperty<'a, bool>> {
         let lty = to_scalar_type(&self.ty_spec)?;
         let rty = to_scalar_type(&other.ty_spec)?;
         let eq = registry.get_eq_fn(&lty, &rty)?;
@@ -216,7 +220,7 @@ impl<'a> ValueProperty<'a> {
         self,
         other: Self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, Option<Ordering>>> {
+    ) -> Option<BoxedEvalProperty<'a, Option<Ordering>>> {
         let lty = to_scalar_type(&self.ty_spec)?;
         let rty = to_scalar_type(&other.ty_spec)?;
         let cmp = registry.get_cmp_fn(&lty, &rty)?;
@@ -331,7 +335,7 @@ trait BuildValueMethod<'a, L: ?Sized> {
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
         build_ctx: &BuildContext<'a, '_>,
-        self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+        self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>>;
 }
@@ -356,7 +360,7 @@ where
         &L,
         &mut TemplateDiagnostics,
         &BuildContext<'a, '_>,
-        BoxedTemplateProperty<'a, T>,
+        BoxedEvalProperty<'a, T>,
         &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>>,
 {
@@ -365,7 +369,7 @@ where
         language: &L,
         diagnostics: &mut TemplateDiagnostics,
         build_ctx: &BuildContext<'a, '_>,
-        self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+        self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>> {
         // Boxing here because the converted self_property type can't be named
@@ -381,7 +385,7 @@ type BuildListMethodFn<'a, L> = fn(
     &mut TemplateDiagnostics,
     &BuildContext<'a, '_>,
     &Rc<TemplateValueTypeSpec>,
-    BoxedTemplateProperty<'a, TemplateValueRepr>,
+    BoxedEvalProperty<'a, TemplateValueRepr>,
     &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>>;
 
@@ -431,16 +435,16 @@ fn to_scalar_type(ty_spec: &TemplateValueTypeSpec) -> Option<TemplateValueType> 
 }
 
 fn cast_list_property(
-    property: BoxedTemplateProperty<'_, TemplateValueRepr>,
-) -> impl TemplateProperty<Output = Rc<dyn OpaqueTemplateValueList>> {
+    property: BoxedEvalProperty<'_, TemplateValueRepr>,
+) -> impl TemplateProperty<EvalContext, Output = Rc<dyn OpaqueTemplateValueList>> {
     property.map(|repr| repr.try_into_opaque_list().expect("list type"))
 }
 
 /// Converts a type-erased property back to the concrete type.
 fn cast_value_property<'a, T: TemplateValue>(
-    property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    property: BoxedEvalProperty<'a, TemplateValueRepr>,
     registry: &TemplateTypeRegistry,
-) -> impl TemplateProperty<Output = T> + use<'a, T> {
+) -> impl TemplateProperty<EvalContext, Output = T> + use<'a, T> {
     let ty = T::value_type();
     let type_name = value_type_name(&ty, registry);
     property.and_then(move |repr| reject_missing_value(T::try_from_repr(repr), &type_name))
@@ -450,9 +454,9 @@ fn cast_value_property<'a, T: TemplateValue>(
 /// matches.
 fn try_unwrap_value_property<'a, T: TemplateValue>(
     ty_spec: &TemplateValueTypeSpec,
-    property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    property: BoxedEvalProperty<'a, TemplateValueRepr>,
     registry: &TemplateTypeRegistry,
-) -> Result<BoxedTemplateProperty<'a, T>, BoxedTemplateProperty<'a, TemplateValueRepr>> {
+) -> Result<BoxedEvalProperty<'a, T>, BoxedEvalProperty<'a, TemplateValueRepr>> {
     try_unwrap_value_property_with(ty_spec, property, registry, reject_missing_value)
 }
 
@@ -462,9 +466,9 @@ fn try_unwrap_value_property<'a, T: TemplateValue>(
 /// For example, a `None` value of a string newtype can be converted to `""`.
 fn try_unwrap_value_property_or_default<'a, T: Default + TemplateValue>(
     ty_spec: &TemplateValueTypeSpec,
-    property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    property: BoxedEvalProperty<'a, TemplateValueRepr>,
     registry: &TemplateTypeRegistry,
-) -> Result<BoxedTemplateProperty<'a, T>, BoxedTemplateProperty<'a, TemplateValueRepr>> {
+) -> Result<BoxedEvalProperty<'a, T>, BoxedEvalProperty<'a, TemplateValueRepr>> {
     try_unwrap_value_property_with(ty_spec, property, registry, |r, _| {
         Ok(ignore_missing_value(r))
     })
@@ -472,10 +476,10 @@ fn try_unwrap_value_property_or_default<'a, T: Default + TemplateValue>(
 
 fn try_unwrap_value_property_with<'a, T, F>(
     ty_spec: &TemplateValueTypeSpec,
-    property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    property: BoxedEvalProperty<'a, TemplateValueRepr>,
     registry: &TemplateTypeRegistry,
     process: F,
-) -> Result<BoxedTemplateProperty<'a, T>, BoxedTemplateProperty<'a, TemplateValueRepr>>
+) -> Result<BoxedEvalProperty<'a, T>, BoxedEvalProperty<'a, TemplateValueRepr>>
 where
     T: TemplateValue,
     F: Fn(Result<T, TemplateValueExtractionError>, &str) -> Result<T, TemplatePropertyError> + 'a,
@@ -749,7 +753,7 @@ where
         diagnostics: &mut TemplateDiagnostics,
         build_ctx: &BuildContext<'a, '_>,
         ty: TemplateValueType,
-        property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+        property: BoxedEvalProperty<'a, TemplateValueRepr>,
         function: &FunctionCallNode,
     ) -> TemplateParseResult<ValueProperty<'a>> {
         let registry = language.type_registry();
@@ -848,7 +852,7 @@ where
             &L,
             &mut TemplateDiagnostics,
             &BuildContext<'a, '_>,
-            BoxedTemplateProperty<'a, T>,
+            BoxedEvalProperty<'a, T>,
             &FunctionCallNode,
         ) -> TemplateParseResult<ValueProperty<'a>>,
         F: 'static,
@@ -885,21 +889,21 @@ impl<'a> Expression<'a> {
         self.value.type_name(registry)
     }
 
-    pub fn try_into_condition(self) -> Option<BoxedTemplateProperty<'a, bool>> {
+    pub fn try_into_condition(self) -> Option<BoxedEvalProperty<'a, bool>> {
         self.value.try_into_condition()
     }
 
     pub fn try_into_integer(
         self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, i64>> {
+    ) -> Option<BoxedEvalProperty<'a, i64>> {
         self.value.try_into_integer(registry).ok()
     }
 
     pub fn try_into_timestamp(
         self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, Timestamp>> {
+    ) -> Option<BoxedEvalProperty<'a, Timestamp>> {
         self.value.try_into_timestamp(registry).ok()
     }
 
@@ -908,7 +912,7 @@ impl<'a> Expression<'a> {
     pub fn try_into_byte_stringify(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, BString>> {
+    ) -> Option<BoxedEvalProperty<'a, BString>> {
         let property = match self.value.try_into_byte_string(registry) {
             Ok(bytes_property) => return Some(bytes_property),
             Err(property) => property,
@@ -926,7 +930,7 @@ impl<'a> Expression<'a> {
     pub fn try_into_stringify(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, String>> {
+    ) -> Option<BoxedEvalProperty<'a, String>> {
         let from_bytes =
             |s: BString| Ok(String::from_utf8(s.into()).map_err(|err| err.utf8_error())?);
         let property = match self.value.try_into_string(registry) {
@@ -957,14 +961,14 @@ impl<'a> Expression<'a> {
     pub fn try_into_serialize(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, BoxedSerialize>> {
+    ) -> Option<BoxedEvalProperty<'a, BoxedSerialize>> {
         self.value.try_into_serialize(registry)
     }
 
     pub fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, BoxedTemplate>> {
+    ) -> Option<BoxedEvalProperty<'a, BoxedTemplate>> {
         self.into_value().try_into_template(registry)
     }
 
@@ -973,7 +977,7 @@ impl<'a> Expression<'a> {
         self,
         other: Self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, bool>> {
+    ) -> Option<BoxedEvalProperty<'a, bool>> {
         self.value.try_into_eq(other.value, registry)
     }
 
@@ -981,7 +985,7 @@ impl<'a> Expression<'a> {
         self,
         other: Self,
         registry: &TemplateTypeRegistry,
-    ) -> Option<BoxedTemplateProperty<'a, Option<Ordering>>> {
+    ) -> Option<BoxedEvalProperty<'a, Option<Ordering>>> {
         self.value.try_into_cmp(other.value, registry)
     }
 }
@@ -996,6 +1000,8 @@ pub struct BuildContext<'a, 'i> {
     /// overridden by a user-defined `self` variable.
     self_variable: &'i dyn Fn() -> ValueProperty<'a>,
 }
+
+pub struct EvalContext {} // TODO
 
 fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
@@ -1603,9 +1609,9 @@ impl StringLike for String {
 }
 
 fn match_string_like<S: StringLike>(
-    self_property: impl TemplateProperty<Output = S>,
+    self_property: impl TemplateProperty<EvalContext, Output = S>,
     needle: StringPattern,
-) -> impl TemplateProperty<Output = S> {
+) -> impl TemplateProperty<EvalContext, Output = S> {
     let regex = needle.to_regex();
     self_property.and_then(move |haystack| {
         // We don't have optional strings, so "" is the right null value.
@@ -1614,19 +1620,19 @@ fn match_string_like<S: StringLike>(
 }
 
 fn split_string_like<S: StringLike>(
-    self_property: impl TemplateProperty<Output = S>,
+    self_property: impl TemplateProperty<EvalContext, Output = S>,
     pattern: StringPattern,
-) -> impl TemplateProperty<Output = Vec<S>> {
+) -> impl TemplateProperty<EvalContext, Output = Vec<S>> {
     let regex = pattern.to_regex();
     self_property
         .and_then(move |haystack| regex.split(haystack.as_ref()).map(S::from_bytes).collect())
 }
 
 fn splitn_string_like<S: StringLike>(
-    self_property: impl TemplateProperty<Output = S>,
+    self_property: impl TemplateProperty<EvalContext, Output = S>,
     pattern: StringPattern,
-    limit_property: impl TemplateProperty<Output = usize>,
-) -> impl TemplateProperty<Output = Vec<S>> {
+    limit_property: impl TemplateProperty<EvalContext, Output = usize>,
+) -> impl TemplateProperty<EvalContext, Output = Vec<S>> {
     let regex = pattern.to_regex();
     (self_property, limit_property).and_then(move |(haystack, limit)| {
         regex
@@ -1637,10 +1643,10 @@ fn splitn_string_like<S: StringLike>(
 }
 
 fn replace_all_string_like<S: StringLike>(
-    self_property: impl TemplateProperty<Output = S>,
+    self_property: impl TemplateProperty<EvalContext, Output = S>,
     pattern: StringPattern,
-    replacement_property: impl TemplateProperty<Output = S>,
-) -> impl TemplateProperty<Output = S> {
+    replacement_property: impl TemplateProperty<EvalContext, Output = S>,
+) -> impl TemplateProperty<EvalContext, Output = S> {
     let regex = pattern.to_regex();
     (self_property, replacement_property).and_then(move |(haystack, replacement)| {
         S::from_bytes(&regex.replace_all(haystack.as_ref(), replacement.as_ref()))
@@ -1648,11 +1654,11 @@ fn replace_all_string_like<S: StringLike>(
 }
 
 fn replacen_string_like<S: StringLike>(
-    self_property: impl TemplateProperty<Output = S>,
+    self_property: impl TemplateProperty<EvalContext, Output = S>,
     pattern: StringPattern,
-    replacement_property: impl TemplateProperty<Output = S>,
-    limit_property: impl TemplateProperty<Output = usize>,
-) -> impl TemplateProperty<Output = S> {
+    replacement_property: impl TemplateProperty<EvalContext, Output = S>,
+    limit_property: impl TemplateProperty<EvalContext, Output = usize>,
+) -> impl TemplateProperty<EvalContext, Output = S> {
     let regex = pattern.to_regex();
     (self_property, replacement_property, limit_property).and_then(
         move |(haystack, replacement, limit)| {
@@ -2220,7 +2226,7 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
-    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
@@ -2246,7 +2252,7 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
                 .filter_map(|item| {
                     // Evaluate predicate with the current item
                     item_placeholder.set(item);
-                    let result = item_predicate.extract();
+                    let result = item_predicate.extract(&EvalContext {});
                     let item = item_placeholder.take().unwrap();
                     result.map(|pred| pred.then_some(item)).transpose()
                 })
@@ -2264,7 +2270,7 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
-    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
@@ -2286,7 +2292,7 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
         .and_then(move |list| {
             let items = list
                 .into_repr_iter()
-                .map(|v| item_placeholder.with_value(v, || mapped.extract()))
+                .map(|v| item_placeholder.with_value(v, || mapped.extract(&EvalContext {})))
                 .try_collect()?;
             Ok(new_list.with_items(items).into_repr())
         })
@@ -2301,7 +2307,7 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
-    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
@@ -2321,7 +2327,9 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 
     let out_property = cast_list_property(self_property).and_then(move |list| {
         list.into_repr_iter()
-            .map(|item| item_placeholder.with_value(item, || item_predicate.extract()))
+            .map(|item| {
+                item_placeholder.with_value(item, || item_predicate.extract(&EvalContext {}))
+            })
             .process_results(|mut predicates| predicates.any(|p| p))
     });
     Ok(ValueProperty::new(out_property))
@@ -2334,7 +2342,7 @@ fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     item_ty_spec: &Rc<TemplateValueTypeSpec>,
-    self_property: BoxedTemplateProperty<'a, TemplateValueRepr>,
+    self_property: BoxedEvalProperty<'a, TemplateValueRepr>,
     function: &FunctionCallNode,
 ) -> TemplateParseResult<ValueProperty<'a>> {
     let [lambda_node] = function.expect_exact_arguments()?;
@@ -2354,7 +2362,9 @@ fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
 
     let out_property = cast_list_property(self_property).and_then(move |list| {
         list.into_repr_iter()
-            .map(|item| item_placeholder.with_value(item, || item_predicate.extract()))
+            .map(|item| {
+                item_placeholder.with_value(item, || item_predicate.extract(&EvalContext {}))
+            })
             .process_results(|mut predicates| predicates.all(|p| p))
     });
     Ok(ValueProperty::new(out_property))
@@ -2530,7 +2540,7 @@ where
                 regex.clone(),
                 captures_placeholder.clone(),
                 // The replacement must be extracted with the placeholder value.
-                |formatter| CapturedResult(replacement.extract()).format(formatter),
+                |formatter| CapturedResult(replacement.extract(&EvalContext {})).format(formatter),
             );
             // Drop lifetime 'a of the replacement property. Formatting
             // error is propagated here.
@@ -2669,7 +2679,9 @@ where
             |inner, (expr, placeholder)| {
                 expr.value
                     .property
-                    .and_then(move |value| placeholder.with_value(value, || inner.extract()))
+                    .and_then(move |value| {
+                        placeholder.with_value(value, || inner.extract(&EvalContext {}))
+                    })
                     .into_dyn()
             },
         );
@@ -3038,7 +3050,11 @@ where
         self_variable: &|| ValueProperty::new(self_placeholder.clone()),
     };
     let property = expect_template_expression(language, diagnostics, &build_ctx, node)?;
-    Ok(TemplateRenderer::new(self_placeholder, property))
+    let extract_fn = move || property.extract(&EvalContext {});
+    Ok(TemplateRenderer::new(
+        self_placeholder,
+        Box::new(extract_fn),
+    ))
 }
 
 /// Parses text, expands aliases, then builds template evaluation tree.
@@ -3061,7 +3077,7 @@ pub fn expect_condition_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, bool>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, bool>> {
     expect_expression_of_type(
         language,
         diagnostics,
@@ -3077,7 +3093,7 @@ pub fn expect_integer_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, i64>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, i64>> {
     expect_expression_of_type(
         language,
         diagnostics,
@@ -3094,7 +3110,7 @@ pub fn expect_isize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, isize>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, isize>> {
     let i64_property = expect_integer_expression(language, diagnostics, build_ctx, node)?;
     let isize_property = i64_property.and_then(|v| {
         isize::try_from(v).map_err(|_| {
@@ -3110,7 +3126,7 @@ pub fn expect_usize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, usize>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, usize>> {
     let i64_property = expect_integer_expression(language, diagnostics, build_ctx, node)?;
     let usize_property = i64_property.and_then(|v| {
         usize::try_from(v).map_err(|_| {
@@ -3125,7 +3141,7 @@ pub fn expect_byte_stringify_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, BString>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, BString>> {
     // Since any formattable type can be converted to a string property, the
     // expected type is not a ByteString.
     expect_expression_of_type(
@@ -3143,7 +3159,7 @@ pub fn expect_stringify_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, String>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, String>> {
     // Since any formattable type can be converted to a string property, the
     // expected type is not a String.
     expect_expression_of_type(
@@ -3161,7 +3177,7 @@ pub fn expect_timestamp_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, Timestamp>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, Timestamp>> {
     expect_expression_of_type(
         language,
         diagnostics,
@@ -3177,7 +3193,7 @@ pub fn expect_serialize_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, BoxedSerialize>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, BoxedSerialize>> {
     template_parser::catch_aliases(diagnostics, node, |diagnostics, node| match &node.kind {
         ExpressionKind::Map(entries) => {
             let entries = entries
@@ -3211,7 +3227,7 @@ pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, BoxedTemplate>> {
+) -> TemplateParseResult<BoxedEvalProperty<'a, BoxedTemplate>> {
     expect_expression_of_type(
         language,
         diagnostics,
