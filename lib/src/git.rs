@@ -2376,9 +2376,9 @@ async fn build_index_from_merged_tree(
     Ok(index)
 }
 
-/// Diff `old_tree` to `new_tree` and mark added files as intent-to-add in the
-/// Git index. Also removes current intent-to-add entries in the index if they
-/// were removed in the diff.
+/// Diff `old_tree` to `new_tree` and mark added files as intent-to-add unless
+/// they overlap an indexed path. Also remove intent-to-add entries for paths
+/// removed in the diff.
 ///
 /// Should be called when the diff between the working-copy commit and its
 /// parent(s) has changed.
@@ -2493,26 +2493,37 @@ async fn update_intent_to_add_impl(
                     continue;
                 }
             };
-            if index
-                .entry_index_by_path(BStr::new(path.as_internal_file_string()))
-                .is_err()
-            {
-                added_paths.push((BString::from(path.into_internal_string()), executable));
-            }
+            added_paths.push((path, executable));
         } else if values.after.is_absent() {
             removed_paths.insert(BString::from(path.into_internal_string()));
         }
     }
 
+    if !removed_paths.is_empty() {
+        index.remove_entries(|_size, path, entry| {
+            entry
+                .flags
+                .contains(gix::index::entry::Flags::INTENT_TO_ADD)
+                && removed_paths.contains(path)
+        });
+    }
+
+    added_paths.retain(|(path, _)| {
+        !path.ancestors().any(|ancestor| {
+            index
+                .entry_index_by_path(BStr::new(ancestor.as_internal_file_string()))
+                .is_ok()
+        }) && index
+            .prefixed_entries(BStr::new(&format!("{}/", path.as_internal_file_string())))
+            .is_none()
+    });
     if added_paths.is_empty() && removed_paths.is_empty() {
         return Ok(());
     }
-
     if !added_paths.is_empty() {
         // We need to write the empty blob, otherwise `jj util gc` will report an error.
         let empty_blob = git_repo.write_blob(b"")?.detach();
         for (path, executable) in added_paths {
-            // We have checked that the index doesn't have this entry
             index.dangerously_push_entry(
                 gix::index::entry::Stat::default(),
                 empty_blob,
@@ -2522,17 +2533,9 @@ async fn update_intent_to_add_impl(
                 } else {
                     gix::index::entry::Mode::FILE
                 },
-                path.as_ref(),
+                BStr::new(path.as_internal_file_string()),
             );
         }
-    }
-    if !removed_paths.is_empty() {
-        index.remove_entries(|_size, path, entry| {
-            entry
-                .flags
-                .contains(gix::index::entry::Flags::INTENT_TO_ADD)
-                && removed_paths.contains(path)
-        });
     }
 
     index.sort_entries();

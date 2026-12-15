@@ -15,6 +15,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use test_case::test_case;
 use testutils::TestResult;
 use testutils::git;
 
@@ -169,6 +170,46 @@ fn test_git_colocated_intent_to_add() -> TestResult {
     Unconflicted Mode(FILE) 0839b2e9412b ctime=0:0 mtime=0:0 size=0 flags=0 file1.txt
     ");
 
+    Ok(())
+}
+
+#[test_case("a", "a/b", true, &["a"]; "file replaced by directory")]
+#[test_case("a/b", "a", true, &["a/b"]; "directory replaced by file")]
+#[test_case("a/b", "a", false, &["a"]; "new directory replaced by file")]
+#[test_case("a-other/b", "a", true, &["a", "a-other/b"]; "shared path prefix")]
+fn test_git_colocated_intent_to_add_path_overlap(
+    old_path: &str,
+    new_path: &str,
+    commit_old_path: bool,
+    expected_index_paths: &[&str],
+) -> TestResult {
+    let test_env = TestEnvironment::default();
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "repo"])
+        .success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file(old_path, "old\n");
+    if commit_old_path {
+        work_dir.run_jj(["commit", "-m", "old"]).success();
+    } else {
+        work_dir.run_jj(["status"]).success();
+    }
+    if let Some((dir, _)) = old_path.rsplit_once('/') {
+        work_dir.remove_dir_all(dir);
+    } else {
+        work_dir.remove_file(old_path);
+    }
+    work_dir.write_file(new_path, "new\n");
+    work_dir.run_jj(["status"]).success();
+
+    let git_repo = gix::open(work_dir.root())?;
+    let index = git_repo.open_index()?;
+    let paths: Vec<_> = index
+        .entries()
+        .iter()
+        .map(|entry| entry.path(&index).to_string())
+        .collect();
+    assert_eq!(paths, expected_index_paths);
     Ok(())
 }
 
