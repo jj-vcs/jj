@@ -542,12 +542,12 @@ where
     let mut work: BTreeSet<T> = BTreeSet::new();
 
     let mark_reachable = |reachable: &mut HashMap<ID, Reachability>, id: ID, side: Reachability| {
-        reachable
-            .entry(id)
-            .and_modify(|existing_side| {
-                *existing_side |= side;
-            })
-            .or_insert(side);
+        let existing_side = reachable.entry(id).or_default();
+        if *existing_side & side == side {
+            return false;
+        }
+        *existing_side |= side;
+        true
     };
 
     for node in set1 {
@@ -566,7 +566,7 @@ where
         let id = id_fn(&node);
         let side = *reachable.get(&id).unwrap();
         let neighbors = neighbors_fn(&node).await;
-        if side & BOTH == BOTH {
+        let neighbor_side = if side & BOTH == BOTH {
             if candidates.insert(id, node).is_some() {
                 continue;
             }
@@ -576,17 +576,16 @@ where
             // We continue walking ancestors of this node in order to possibly
             // terminate the walk from the other set early when we reach one of
             // these non-closest common ancestors.
-        }
+            BOTH | NON_CLOSEST
+        } else {
+            side
+        };
         let mut is_root = true;
         for neighbor in neighbors? {
             is_root = false;
-            let neighbor_id = id_fn(&neighbor);
-            if side & BOTH == BOTH {
-                mark_reachable(&mut reachable, neighbor_id, BOTH | NON_CLOSEST);
-            } else {
-                mark_reachable(&mut reachable, neighbor_id, side);
+            if mark_reachable(&mut reachable, id_fn(&neighbor), neighbor_side) {
+                work.insert(neighbor);
             }
-            work.insert(neighbor);
         }
         root_reached |= is_root;
     }
@@ -603,6 +602,8 @@ where
 #[cfg(test)]
 mod tests {
     use std::assert_matches;
+    use std::cell::Cell;
+    use std::convert::Infallible;
     use std::pin::pin;
 
     use futures::StreamExt as _;
@@ -1540,6 +1541,39 @@ mod tests {
             .block_on();
         assert_eq!(common, Ok(vec!["A".to_string()]));
     }
+
+    #[test]
+    fn test_closest_common_nodes_many_paths_with_bad_heuristic() {
+        let levels = 10;
+        let root = 2 * levels + 1;
+        let mut parents = vec![vec![]; root + 1];
+        parents[0] = vec![root];
+        let (pairs, _) = parents[1..root].as_chunks_mut::<2>();
+        for (level, pair) in pairs.iter_mut().enumerate() {
+            let next = 2 * level + 3;
+            let next_parents = if next == root {
+                vec![root]
+            } else {
+                vec![next, next + 1]
+            };
+            pair.fill(next_parents);
+        }
+
+        let calls = Cell::new(0);
+        let neighbors_fn = async |node: &usize| {
+            calls.set(calls.get() + 1);
+            Ok::<_, Infallible>(parents[*node].iter().copied())
+        };
+        let common = closest_common_nodes([1], [0], |node| *node, neighbors_fn).block_on();
+        assert_eq!(common, Ok(vec![root]));
+        assert!(
+            calls.get() <= 2 * parents.len(),
+            "visited {} nodes in a graph of {} nodes",
+            calls.get(),
+            parents.len()
+        );
+    }
+
     #[test]
     fn test_closest_common_nodes() {
         let neighbors = hashmap! {
