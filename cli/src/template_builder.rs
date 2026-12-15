@@ -3369,10 +3369,8 @@ mod tests {
                             TestKeywordValue::Dynamic(repr) => {
                                 self_property.map(move |_| repr.clone()).into_dyn()
                             }
-                            TestKeywordValue::Error(message) => Literal(())
-                                .and_then(move |()| -> Result<TemplateValueRepr, _> {
-                                    Err(TemplatePropertyError::new(message))
-                                })
+                            TestKeywordValue::Error(message) => self_property
+                                .and_then(move |_| Err(TemplatePropertyError::new(message)))
                                 .into_dyn(),
                         };
                         Ok(ValueProperty { ty_spec, property })
