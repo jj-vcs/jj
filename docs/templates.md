@@ -123,7 +123,8 @@ The following functions are defined.
   For example, `json({"commit_id" => commit_id, "tags" => tags})`.
 * `if(condition: Boolean, then, [else])`: Conditionally evaluates to `then` or
   `else`. If `then` and `else` share the same type, the expression evaluates to
-  that type. Otherwise, the returned type is `Any`.
+  that type. If `else` is omitted, it evaluates to `Option`. Otherwise, the
+  returned type is `Any`.
 * `try(expr, fallback...)`: Evaluates each expression in order and returns the
   first successful result. Suppresses preceding runtime errors, but lets parsing
   errors (such as type errors) pass through. If all arguments share the same

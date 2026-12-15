@@ -2549,8 +2549,8 @@ where
         let else_arm = false_node
             .map(|node| expect_value_expression(language, diagnostics, build_ctx, node))
             .transpose()?;
-        match else_arm {
-            Some(else_arm) => {
+        match (&then_arm.ty_spec, else_arm) {
+            (_, Some(else_arm)) => {
                 let ty_spec = then_arm.ty_spec.and(else_arm.ty_spec, registry);
                 let property = condition
                     .and_then(move |condition| match condition {
@@ -2560,18 +2560,27 @@ where
                     .into_dyn();
                 Ok(ValueProperty { ty_spec, property })
             }
-            None => {
+            (TemplateValueTypeSpec::Type(ty), None) => {
+                let default = TemplateValueRepr::default_for(ty);
+                let ty_spec = TemplateValueTypeSpec::Type(default.actual_value_type());
+                let property = condition
+                    .and_then(move |condition| match condition {
+                        true => then_arm.property.extract(),
+                        false => Ok(default.clone()),
+                    })
+                    .into_dyn();
+                Ok(ValueProperty { ty_spec, property })
+            }
+            (TemplateValueTypeSpec::Any(ops), None) => {
+                let default = TemplateValueRepr::default_for(&ValueTemplate::value_type());
                 let ty_spec = TemplateValueTypeSpec::Any(AnyTemplateTypeOps {
                     serialize: false,
-                    template: then_arm.ty_spec.to_any_ops(registry).template,
+                    template: ops.template,
                 });
                 let property = condition
                     .and_then(move |condition| match condition {
                         true => then_arm.property.extract(),
-                        // TODO: Represent the missing branch as None of the then-arm type.
-                        // Until then, the empty string is only a placeholder for rendering.
-                        // It must not imply that the result has String capabilities.
-                        false => Ok(String::new().into_repr()),
+                        false => Ok(default.clone()),
                     })
                     .into_dyn();
                 Ok(ValueProperty { ty_spec, property })
@@ -3811,6 +3820,10 @@ mod tests {
         insta::assert_snapshot!(env.render_ok(r#"if("", true, false)"#), @"false");
         insta::assert_snapshot!(env.render_ok(r#"if("a", true, false)"#), @"true");
 
+        // if(_, true) is equivalent to if(_, true, false)
+        insta::assert_snapshot!(env.render_ok("if(if(true, true), true, false)"), @"true");
+        insta::assert_snapshot!(env.render_ok("if(if(false, true), true, false)"), @"false");
+
         env.add_literal::<Vec<String>>("sl0", vec![]);
         env.add_literal("sl1", vec!["".to_owned()]);
         insta::assert_snapshot!(env.render_ok(r#"if(sl0, true, false)"#), @"false");
@@ -3910,10 +3923,6 @@ mod tests {
         );
         assert_matches!(
             env.parse_err_kind("if(timestamp_range, true, false)"),
-            TemplateParseErrorKind::Expression(_)
-        );
-        assert_matches!(
-            env.parse_err_kind("if(if(true, true), true, false)"),
             TemplateParseErrorKind::Expression(_)
         );
     }
@@ -4278,7 +4287,7 @@ mod tests {
             TemplateParseErrorKind::Expression(_)
         );
         assert_matches!(
-            env.parse_err_kind("if(true, true) == if(true, true)"),
+            env.parse_err_kind("if(true, true, 0) == if(true, true, 0)"),
             TemplateParseErrorKind::Expression(_)
         );
         assert_matches!(
@@ -5703,25 +5712,6 @@ mod tests {
         insta::assert_snapshot!(env.render_ok("json(if(true, some_cfgval, none_fs_path))"), @"1");
         insta::assert_snapshot!(env.render_ok("json(if(false, some_cfgval, none_fs_path))"), @"null");
 
-        // The else case missing does prevents the resulting Any expression
-        // from being serializable.
-        insta::assert_snapshot!(env.parse_err(r#"json(if(true, email))"#), @"
-         --> 1:6
-          |
-        1 | json(if(true, email))
-          |      ^-------------^
-          |
-          = Expected expression of type `Serialize`, but actual type is `Any`
-        ");
-        insta::assert_snapshot!(env.parse_err(r#"json(if(false, email))"#), @"
-         --> 1:6
-          |
-        1 | json(if(false, email))
-          |      ^--------------^
-          |
-          = Expected expression of type `Serialize`, but actual type is `Any`
-        ");
-
         // Map literal
         insta::assert_snapshot!(env.render_ok("json({})"), @"{}");
         insta::assert_snapshot!(
@@ -5747,6 +5737,26 @@ mod tests {
         let mut env = TestTemplateEnv::new();
         env.add_literal("foo", "Foo".to_owned());
         env.add_literal("bar", "Bar".to_owned());
+        env.add_literal("email", Email::new("foo@bar".to_owned()));
+
+        // Omitted else falls back to default or None value
+        insta::assert_snapshot!(env.render_ok("if(true, '42').upper()"), @"42");
+        insta::assert_snapshot!(env.render_ok("if(false, '42').upper()"), @"");
+        insta::assert_snapshot!(env.render_ok("if(true, 42)"), @"42");
+        insta::assert_snapshot!(env.render_ok("if(false, 42)"), @"");
+        insta::assert_snapshot!(env.render_ok("json(if(true, email))"), @r#""foo@bar""#);
+        insta::assert_snapshot!(env.render_ok("json(if(false, email))"), @"null");
+        // Omitted else for Any type
+        insta::assert_snapshot!(env.render_ok("if(true, if(true, '0', 1))"), @"0");
+        insta::assert_snapshot!(env.render_ok("if(false, if(true, '0', 1))"), @"");
+        insta::assert_snapshot!(env.parse_err("json(if(true, if(true, '0', 1)))"), @"
+         --> 1:6
+          |
+        1 | json(if(true, if(true, '0', 1)))
+          |      ^------------------------^
+          |
+          = Expected expression of type `Serialize`, but actual type is `Any`
+        ");
 
         // Method labels
         insta::assert_snapshot!(
@@ -5762,11 +5772,11 @@ mod tests {
         insta::assert_snapshot!(
             env.render_labels("if(true, if(true, foo, bar).upper(), bar).lower()"), @"<<lower::foo>>");
 
-        insta::assert_snapshot!(env.parse_err("if(true, '0').upper()"), @"
-         --> 1:15
+        insta::assert_snapshot!(env.parse_err("if(true, if(true, '0', 1)).upper()"), @"
+         --> 1:28
           |
-        1 | if(true, '0').upper()
-          |               ^---^
+        1 | if(true, if(true, '0', 1)).upper()
+          |                            ^---^
           |
           = Method `upper` doesn't exist for type `Any`
         ");
