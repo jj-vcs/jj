@@ -25,12 +25,10 @@ use jj_lib::merged_tree::TreeDiffEntry;
 use jj_lib::repo_path::RepoPath;
 use jj_lib::repo_path::RepoPathBuf;
 use jj_lib::working_copy::CheckoutError;
+use jj_lib::working_copy::SnapshotError;
 use jj_lib::working_copy::SnapshotOptions;
 use tempfile::TempDir;
 use thiserror::Error;
-
-use super::DiffEditError;
-use super::external::ExternalToolError;
 
 #[derive(Debug, Error)]
 pub enum DiffCheckoutError {
@@ -50,13 +48,13 @@ pub(crate) struct DiffWorkingCopies {
 }
 
 impl DiffWorkingCopies {
-    pub fn set_left_readonly(&self) -> Result<(), ExternalToolError> {
-        set_readonly_recursively(self.left.working_copy_path()).map_err(ExternalToolError::SetUpDir)
+    pub fn set_left_readonly(&self) -> Result<(), DiffCheckoutError> {
+        set_readonly_recursively(self.left.working_copy_path()).map_err(DiffCheckoutError::SetUpDir)
     }
 
-    pub fn set_right_readonly(&self) -> Result<(), ExternalToolError> {
+    pub fn set_right_readonly(&self) -> Result<(), DiffCheckoutError> {
         set_readonly_recursively(self.right.working_copy_path())
-            .map_err(ExternalToolError::SetUpDir)
+            .map_err(DiffCheckoutError::SetUpDir)
     }
 
     pub fn temp_dir(&self) -> &Path {
@@ -206,7 +204,7 @@ impl DiffEditWorkingCopies {
         diff_type: DiffType,
         instructions: Option<&str>,
         conflict_marker_style: ConflictMarkerStyle,
-    ) -> Result<Self, DiffEditError> {
+    ) -> Result<Self, DiffCheckoutError> {
         let working_copies =
             check_out_trees(trees, matcher, diff_type, conflict_marker_style).await?;
         working_copies.set_left_readonly()?;
@@ -215,7 +213,7 @@ impl DiffEditWorkingCopies {
         }
         let instructions_path_to_cleanup =
             Self::write_edit_instructions(&working_copies, instructions)
-                .map_err(ExternalToolError::SetUpDir)?;
+                .map_err(DiffCheckoutError::SetUpDir)?;
         Ok(Self {
             working_copies,
             instructions_path_to_cleanup,
@@ -280,7 +278,7 @@ diff editing in mind and be a little inaccurate.
     pub async fn snapshot_results(
         self,
         base_ignores: Arc<GitIgnoreFile>,
-    ) -> Result<MergedTree, DiffEditError> {
+    ) -> Result<MergedTree, SnapshotError> {
         if let Some(path) = self.instructions_path_to_cleanup {
             std::fs::remove_file(path).ok();
         }
