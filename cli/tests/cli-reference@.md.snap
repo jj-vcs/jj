@@ -365,11 +365,13 @@ cargo test"
 
 * `<COMMAND>` — Command to run to determine the status of a revision
 
-   Each revision being checked will be directly edited (will become the current working copy) before running this command. The exit status of the command will be used to mark revisions as "good" or "bad": status 0 means "good", 125 means to skip the revision, 127 (command not found) will abort the bisection, and any other non-zero exit status means the revision is "bad".
+   A new working-copy commit will be created for each revision being checked before running this command (i.e., `jj new $JJ_BISECT_TARGET`). The exit status of the command will be used to mark revisions as "good" or "bad": status 0 means "good", 125 means to skip the revision, 127 (command not found) will abort the bisection, and any other non-zero exit status means the revision is "bad".
 
-   In order for bisection to be meaningful, `COMMAND` must succeed for every revision in `heads(REVSETS)`, and it must fail for every revision in `parents(connected(REVSETS)) ~ connected(REVSETS)`; if you are using `--find-good`, these checks are reversed. (Visit <https://docs.jj-vcs.dev/latest/revsets/> for more information about the jj revset language.)
+   In order for bisection to be meaningful, `COMMAND` must succeed for every revision in `heads(RANGE)`, and it must fail for every revision in `parents(connected(RANGE)) ~ connected(RANGE)`; if you are using `--find-good`, these checks are reversed. See [`jj help -k revsets`][revsets] for more information about revsets.
 
    The target's commit ID is available to the command in the `$JJ_BISECT_TARGET` environment variable.
+
+   [revsets]: https://docs.jj-vcs.dev/latest/revsets/
 * `<ARGS>` — Arguments to pass to the command
 
    Hint: Use a `--` separator to allow passing arguments starting with `-`. For example: `jj bisect run --range=... -- test -f some-file`.
