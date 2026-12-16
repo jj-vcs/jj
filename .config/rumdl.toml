@@ -12,11 +12,11 @@
 # [per-file-ignores].
 
 [global]
-# Include both documentation sites. The generated CLI reference is not checked;
+# Include the documentation site. The generated CLI reference is not checked;
 # its source is the doc comments in the Rust code.
 include = ["**/*.md", "**/*.mdx"]
 # Symlinks duplicate files already covered by the scan.
-exclude = ["**/node_modules/**", "**/cli/docs/**", "**/docs/governance/GOVERNANCE.md"]
+exclude = ["**/node_modules/**", "**/cli/docs/**"]
 disable = [
     # 4 findings. Heading levels should only increment by one level at a time.
     # https://github.com/rvben/rumdl/blob/main/docs/md001.md
