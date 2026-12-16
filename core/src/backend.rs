@@ -453,14 +453,14 @@ pub trait MergedTreeValueExt {
 
     /// If this merge is a tree merge as defined by [`Self::is_tree()`], returns
     /// a merge of the `TreeId`s, with `None` in place of absent terms. If the
-    /// merge contains non-tree terms that cancel out, all canceled terms are
-    /// replaced by `None`.
+    /// merge contains non-tree terms that cancel out, those terms are replaced
+    /// by `None`.
     fn to_tree_id_merge(&self) -> Option<Merge<Option<TreeId>>>;
 
     /// If this merge contains only files or absent entries, ignoring non-file
     /// terms that cancel out against each other, returns a merge of the
-    /// `FileId`s, with `None` in place of absent terms and canceled terms. The
-    /// executable bits and copy IDs will be ignored. Use
+    /// `FileId`s, with `None` in place of absent terms and canceled non-file
+    /// terms. The executable bits and copy IDs will be ignored. Use
     /// `Merge::with_new_file_ids()` to produce a new merge with the original
     /// executable bits preserved.
     fn to_file_id_merge(&self) -> Option<Merge<Option<FileId>>>;
@@ -468,12 +468,13 @@ pub trait MergedTreeValueExt {
     /// If this merge contains only files or absent entries, ignoring non-file
     /// terms that cancel out against each other, returns a merge of the files'
     /// executable bits, with `None` in place of absent terms and canceled
-    /// terms.
+    /// non-file terms.
     fn to_executable_merge(&self) -> Option<Merge<Option<bool>>>;
 
     /// If this merge contains only files or absent entries, ignoring non-file
     /// terms that cancel out against each other, returns a merge of the files'
-    /// copy IDs, with `None` in place of absent terms and canceled terms.
+    /// copy IDs, with `None` in place of absent terms and canceled non-file
+    /// terms.
     fn to_copy_id_merge(&self) -> Option<Merge<Option<CopyId>>>;
 
     /// Creates a new merge with the file ids from the given merge. In other
@@ -612,8 +613,8 @@ fn borrow_tree_id_merge<T: Borrow<TreeValue>>(
 
 /// Converts the present terms of `merge` using `convert`, with `None` in place
 /// of absent terms. If some terms can't be converted, but they cancel out,
-/// all canceled terms are replaced by `None`, which preserves the meaning of
-/// the merge as well as its arity. Returns `None` if there are terms that
+/// those terms are replaced by `None`, which preserves the meaning of the
+/// merge as well as its arity. Returns `None` if there are terms that
 /// can't be converted and don't cancel out, or if no term can be converted.
 fn convert_terms_ignoring_canceled<'a, T: Borrow<TreeValue>, U>(
     merge: &'a Merge<Option<T>>,
@@ -637,9 +638,21 @@ fn convert_terms_ignoring_canceled<'a, T: Borrow<TreeValue>, U>(
     {
         return None;
     }
+    // Only replace the non-convertible terms. Convertible terms that cancel
+    // out are kept, so the result can be mapped back onto `merge` term by term
+    // (e.g. by `with_new_file_ids()`). Canceled terms come in pairs of equal
+    // values, so a pair is either kept or replaced as a whole.
+    let canceled = values.clone().replace_canceled_terms(None);
     values
-        .replace_canceled_terms(None)
-        .try_map(convert_term)
+        .zip(canceled)
+        .try_map(|&(value, replaced)| match value {
+            None => Ok(None),
+            Some(value) => match convert(value) {
+                Some(converted) => Ok(Some(converted)),
+                None if replaced.is_none() => Ok(None),
+                None => Err(()),
+            },
+        })
         .ok()
 }
 
@@ -1016,5 +1029,117 @@ mod tests {
         let merge = Merge::from_vec(vec![tree("01"), None, file("02"), None, file("02")]);
         assert!(!merge.is_tree());
         assert_eq!(merge.to_tree_id_merge(), None);
+
+        // Trees that cancel out are kept when files cancel out too
+        let merge = Merge::from_vec(vec![
+            tree("01"),
+            file("02"),
+            file("02"),
+            tree("03"),
+            tree("03"),
+        ]);
+        assert!(merge.is_tree());
+        assert_eq!(
+            merge.to_tree_id_merge(),
+            Some(Merge::from_vec(vec![
+                tree_id("01"),
+                None,
+                None,
+                tree_id("03"),
+                tree_id("03"),
+            ]))
+        );
+    }
+
+    #[test]
+    fn test_to_file_id_merge() {
+        let file_id = |hex| Some(FileId::from_hex(hex));
+        let tree = |hex| Some(TreeValue::Tree(TreeId::from_hex(hex)));
+        let file = |hex, executable| {
+            Some(TreeValue::File {
+                id: FileId::from_hex(hex),
+                executable,
+                copy_id: CopyId::placeholder(),
+            })
+        };
+
+        // Files and absent terms
+        let merge = Merge::from_vec(vec![file("01", false), None, file("02", true)]);
+        assert_eq!(
+            merge.to_file_id_merge(),
+            Some(Merge::from_vec(vec![file_id("01"), None, file_id("02")]))
+        );
+
+        // A tree that doesn't cancel out
+        let merge = Merge::from_vec(vec![file("01", false), None, tree("02")]);
+        assert_eq!(merge.to_file_id_merge(), None);
+
+        // Trees that cancel out are replaced by `None`
+        let merge = Merge::from_vec(vec![
+            file("01", false),
+            tree("02"),
+            tree("02"),
+            file("03", false),
+            file("04", false),
+        ]);
+        assert_eq!(
+            merge.to_file_id_merge(),
+            Some(Merge::from_vec(vec![
+                file_id("01"),
+                None,
+                None,
+                file_id("03"),
+                file_id("04"),
+            ]))
+        );
+
+        // Files that cancel out alongside the trees are kept, so the ids can be
+        // passed back to `with_new_file_ids()`
+        let merge = Merge::from_vec(vec![
+            file("01", false),
+            tree("02"),
+            tree("02"),
+            file("03", true),
+            file("03", true),
+            file("04", false),
+            file("05", false),
+        ]);
+        let file_ids = merge.to_file_id_merge().unwrap();
+        assert_eq!(
+            file_ids,
+            Merge::from_vec(vec![
+                file_id("01"),
+                None,
+                None,
+                file_id("03"),
+                file_id("03"),
+                file_id("04"),
+                file_id("05"),
+            ])
+        );
+        assert_eq!(
+            merge.to_executable_merge(),
+            Some(Merge::from_vec(vec![
+                Some(false),
+                None,
+                None,
+                Some(true),
+                Some(true),
+                Some(false),
+                Some(false),
+            ]))
+        );
+        assert_eq!(
+            merge.with_new_file_ids(&file_ids),
+            Merge::from_vec(vec![
+                file("01", false),
+                None,
+                None,
+                file("03", true),
+                file("03", true),
+                file("04", false),
+                file("05", false),
+            ])
+        );
     }
 }

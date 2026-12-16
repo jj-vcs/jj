@@ -32,6 +32,7 @@ use gix::odb::pack::FindExt as _;
 use indoc::indoc;
 use itertools::Itertools as _;
 use jj_core::backend::CopyId;
+use jj_core::backend::MergedTreeValueExt as _;
 use jj_core::backend::TreeValue;
 use jj_core::conflict_labels::ConflictLabels;
 use jj_core::conflicts::ConflictMaterializeOptions;
@@ -461,6 +462,64 @@ fn test_conflict_subdirectory() -> TestResult {
         .block_on()?;
     ws.check_out(repo.op_id().clone(), None, &merged_commit)
         .block_on()?;
+    Ok(())
+}
+
+// Test case for issue #10772
+#[test]
+fn test_snapshot_edited_conflict_with_canceled_file_and_dir_terms() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let workspace_root = test_workspace.workspace.workspace_root().to_owned();
+
+    let path = repo_path("p");
+    let path_in_dir = repo_path("p/x");
+    let other_path = repo_path("o");
+    // Each term also holds a different version of an unrelated conflicted
+    // file, so the merged tree keeps every term.
+    let file_tree = |contents, other_contents| {
+        create_tree(&repo, &[(path, contents), (other_path, other_contents)])
+    };
+    let dir_tree =
+        |other_contents| create_tree(&repo, &[(path_in_dir, "x\n"), (other_path, other_contents)]);
+    // At `path`, the two directories cancel out, and so do the two "b" files.
+    let merged_tree = MergedTree::merge(Merge::from_vec(vec![
+        (file_tree("a\n", "0\n"), "term 0".into()),
+        (dir_tree("1\n"), "term 1".into()),
+        (dir_tree("2\n"), "term 2".into()),
+        (file_tree("b\n", "3\n"), "term 3".into()),
+        (file_tree("b\n", "4\n"), "term 4".into()),
+        (file_tree("c\n", "5\n"), "term 5".into()),
+        (file_tree("d\n", "6\n"), "term 6".into()),
+    ]))
+    .block_on()?;
+    let commit = commit_with_tree(repo.store(), merged_tree);
+    test_workspace
+        .workspace
+        .check_out(repo.op_id().clone(), None, &commit)
+        .block_on()?;
+
+    // Edit one side of the materialized conflict, keeping the markers.
+    let disk_path = path.to_fs_path(&workspace_root)?;
+    let contents = std::fs::read_to_string(&disk_path)?;
+    assert!(contents.contains("+a\n"), "{contents}");
+    std::fs::write(&disk_path, contents.replace("+a\n", "+a edited\n"))?;
+
+    let new_tree = test_workspace.snapshot()?;
+    let new_value = new_tree.path_value(path).block_on()?;
+    let new_ids = new_value.to_file_id_merge().unwrap();
+    let new_contents = new_ids.simplify().map(|id| {
+        id.as_ref()
+            .map(|id| testutils::read_file(repo.store(), path, id))
+    });
+    assert_eq!(
+        new_contents,
+        Merge::from_vec(vec![
+            Some(b"a edited\n".to_vec()),
+            Some(b"c\n".to_vec()),
+            Some(b"d\n".to_vec()),
+        ])
+    );
     Ok(())
 }
 
