@@ -3583,11 +3583,11 @@ Thanks to the people who made this release happen!
 
 ### Release highlights
 
-* New [`jj absorb`](https://jj-vcs.github.io/jj/latest/cli-reference/#jj-absorb) command automatically squashes changes from the current commit into relevant ancestor commits.
+* New [`jj absorb`](https://docs.jj-vcs.dev/latest/cli-reference/#jj-absorb) command automatically squashes changes from the current commit into relevant ancestor commits.
 
-* Experimental dynamic shell completions have been added; see [the docs](https://jj-vcs.github.io/jj/latest/install-and-setup/#command-line-completion) for configuration.
+* Experimental dynamic shell completions have been added; see [the docs](docs/install-and-setup.mdx#command-line-completion) for configuration.
 
-* [`jj duplicate`](https://jj-vcs.github.io/jj/latest/cli-reference/#jj-duplicate) now accepts `--destination`/`--insert-before`/`--insert-after`.
+* [`jj duplicate`](https://docs.jj-vcs.dev/latest/cli-reference/#jj-duplicate) now accepts `--destination`/`--insert-before`/`--insert-after`.
 
 * Some deprecated commands have been removed (`jj move`, `jj checkout`, `jj merge`).
 
@@ -3622,7 +3622,7 @@ Thanks to the people who made this release happen!
   options, like `jj rebase -r` and `jj rebase -s`.
 
 * A preview of improved shell completions was added. Please refer to the
-  [documentation](https://jj-vcs.github.io/jj/latest/install-and-setup/#command-line-completion)
+  [documentation](docs/install-and-setup.mdx#command-line-completion)
   to activate them. They additionally complete context-dependent, dynamic values
   like bookmarks, aliases, revisions, operations and files.
 
