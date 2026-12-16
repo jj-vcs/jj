@@ -1367,7 +1367,7 @@ printed to the terminal) automatically. `diffedit3-ssh` also always uses ports i
 over SSH. Open the fold below for more details of how to set that up.
 
 <details>
-<summary> Tips for using `diffedit3-ssh` over SSH </summary>
+<summary> Tips for using <code>diffedit3-ssh</code> over SSH </summary>
 
 To use `diffedit3` over SSH, you need to set up port forwarding. One way to do
 this is to start SSH as follows (copy-paste the relevant lines):
