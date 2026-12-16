@@ -552,6 +552,43 @@ fn test_merge_views_git_heads() -> TestResult {
     Ok(())
 }
 
+// Test case for issue #10792
+#[test_case(false ; "move git head first")]
+#[test_case(true ; "forget workspace first")]
+fn test_merge_views_git_head_of_forgotten_workspace(forget_first: bool) -> TestResult {
+    // Operation 1 forgets workspace "b". Operation 2 moves its Git HEAD. The
+    // Git HEAD should be removed along with the workspace in either order.
+    let test_repo = TestRepo::init();
+    let ws_name = WorkspaceNameBuf::from("b");
+
+    let mut tx = test_repo.repo.start_transaction();
+    let commit_x = write_random_commit(tx.repo_mut());
+    let commit_y = write_random_commit(tx.repo_mut());
+    tx.repo_mut()
+        .set_wc_commit(ws_name.clone(), commit_x.id().clone())?;
+    tx.repo_mut()
+        .set_git_head_target(&ws_name, RefTarget::normal(commit_x.id().clone()));
+    let repo = tx.commit("test").block_on()?;
+
+    let mut forget_tx = repo.start_transaction();
+    forget_tx.repo_mut().remove_workspace(&ws_name).block_on()?;
+    let mut move_tx = repo.start_transaction();
+    move_tx
+        .repo_mut()
+        .set_git_head_target(&ws_name, RefTarget::normal(commit_y.id().clone()));
+
+    let txs = if forget_first {
+        vec![forget_tx, move_tx]
+    } else {
+        vec![move_tx, forget_tx]
+    };
+    let repo = commit_transactions(txs);
+    assert_eq!(repo.view().get_wc_commit_id(&ws_name), None);
+    assert!(repo.view().git_head(&ws_name).is_absent());
+    assert!(repo.view().all_git_heads().is_empty());
+    Ok(())
+}
+
 #[test]
 fn test_merge_views_divergent() -> TestResult {
     // We start with just commit A. Operation 1 rewrites it as A2. Operation 2

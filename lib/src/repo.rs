@@ -1768,9 +1768,16 @@ impl MutableRepo {
 
         let changed_git_heads = diff_named_ref_targets(base.all_git_heads(), other.all_git_heads());
         for (workspace, (base_target, other_target)) in changed_git_heads {
-            let self_target = self.view().git_head(workspace);
-            let new_target =
-                merge_ref_targets(self.index(), self_target, base_target, other_target).await?;
+            // If either side removed the workspace, its Git HEAD goes with it,
+            // as in remove_workspace(), whatever the other side did to it.
+            let new_target = if base.get_wc_commit_id(workspace).is_some()
+                && self.view().get_wc_commit_id(workspace).is_none()
+            {
+                RefTarget::absent()
+            } else {
+                let self_target = self.view().git_head(workspace);
+                merge_ref_targets(self.index(), self_target, base_target, other_target).await?
+            };
             self.set_git_head_target(workspace, new_target);
         }
 
