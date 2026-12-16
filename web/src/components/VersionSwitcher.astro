@@ -68,7 +68,7 @@ const selectId = crypto.randomUUID();
             const currentPath = window.location.pathname.slice(siteBase.length - 1);
             const versionRegex = /^\/[^\/]+/;
             const pagePath = currentPath.replace(versionRegex, '').replace(/^\//, '');
-            window.location.href = `${siteBase}${selectedVersion}/${pagePath}`;
+            window.location.pathname = `${siteBase}${selectedVersion}/${pagePath}`;
           });
         }
       } catch (error) {
