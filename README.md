@@ -197,7 +197,7 @@ includes a table of `jj` vs. `git` commands.
 
 As you become more familiar with Jujutsu, the following resources may be helpful:
 
-- The [FAQ](https://docs.jj-vcs.dev/latest/FAQ).
+- The [FAQ](https://docs.jj-vcs.dev/latest/faq).
 - The [Glossary](https://docs.jj-vcs.dev/latest/glossary).
 - The `jj help` command (e.g. `jj help rebase`).
 - The `jj help -k <keyword>` command (e.g. `jj help -k config`). Use `jj help --help`

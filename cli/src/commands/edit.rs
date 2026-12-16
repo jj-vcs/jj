@@ -30,7 +30,7 @@ use crate::ui::Ui;
 /// squash`.
 ///
 /// [generally recommended]:
-///     https://docs.jj-vcs.dev/latest/FAQ#how-do-i-resume-working-on-an-existing-change
+///     https://docs.jj-vcs.dev/latest/faq#how-do-i-resume-working-on-an-existing-change
 #[derive(clap::Args, Clone, Debug)]
 #[command(group(clap::ArgGroup::new("revision").required(true)))]
 pub(crate) struct EditArgs {

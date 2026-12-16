@@ -1138,7 +1138,7 @@ Sets the specified revision as the working-copy revision
 
 Note: it is [generally recommended] to instead use `jj new` and `jj squash`.
 
-[generally recommended]: https://docs.jj-vcs.dev/latest/FAQ#how-do-i-resume-working-on-an-existing-change
+[generally recommended]: https://docs.jj-vcs.dev/latest/faq#how-do-i-resume-working-on-an-existing-change
 
 **Usage:** `jj edit <REVSET|-r <REVSET>>`
 
