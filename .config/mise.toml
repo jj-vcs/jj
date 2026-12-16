@@ -1,7 +1,7 @@
 #:schema https://mise.jdx.dev/schema/mise.json
 
 # Mise support is experimental.
-# See https://jj-vcs.github.io/jj/latest/contributing/#alternative-development-setup-with-mise
+# See https://docs.jj-vcs.dev/latest/contributing/#alternative-development-setup-with-mise
 
 [vars]
 bacon_version = "3.16.0"
