@@ -946,9 +946,9 @@ fn diff_refs_to_import(
         .git_refs()
         .iter()
         .filter_map(|(full_name, target)| {
-            // TODO: or clean up invalid ref in case it was stored due to historical bug?
-            let (kind, symbol) =
-                parse_git_ref(full_name).expect("stored git ref should be parsable");
+            // Ignore unparsable refs. If the parsing rules are relaxed in newer
+            // versions, older versions will leave them unmodified.
+            let (kind, symbol) = parse_git_ref(full_name)?;
             git_ref_filter(kind, symbol).then_some((full_name.as_ref(), target))
         })
         .collect();
@@ -1648,10 +1648,11 @@ fn diff_refs_to_export(
     let known_git_refs = view
         .git_refs()
         .iter()
-        .map(|(full_name, target)| {
-            let (kind, symbol) =
-                parse_git_ref(full_name).expect("stored git ref should be parsable");
-            ((kind, symbol), target)
+        .filter_map(|(full_name, target)| {
+            // Ignore unparsable refs. If the parsing rules are relaxed in newer
+            // versions, older versions will try to re-export them and warn.
+            let (kind, symbol) = parse_git_ref(full_name)?;
+            Some(((kind, symbol), target))
         })
         // There are two situations where remote refs get out of sync:
         // 1. `jj bookmark forget --include-remotes`

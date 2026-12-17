@@ -2403,6 +2403,36 @@ fn test_import_some_refs() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn test_import_refs_with_unparsable_stored_ref() -> TestResult {
+    let test_repo = TestRepo::init_with_backend(TestRepoBackend::Git);
+    let repo = &test_repo.repo;
+    let import_options = default_import_options();
+
+    let bad_ref_name = "refs/remotes/origin/HEAD";
+    let bad_remote_symbol = remote_symbol("HEAD", "origin");
+    let mut tx = repo.start_transaction();
+    let commit = write_random_commit(tx.repo_mut());
+    let target = RefTarget::normal(commit.id().clone());
+    tx.repo_mut()
+        .set_git_ref_target(bad_ref_name.as_ref(), target.clone());
+    let remote_ref = RemoteRef {
+        target: target.clone(),
+        state: RemoteRefState::Tracked,
+    };
+    tx.repo_mut()
+        .set_remote_bookmark(bad_remote_symbol, remote_ref.clone());
+
+    let stats = git::import_refs(tx.repo_mut(), &import_options).block_on()?;
+    assert!(stats.changed_remote_bookmarks.is_empty());
+    assert_eq!(tx.repo().view().get_git_ref(bad_ref_name.as_ref()), &target);
+    assert_eq!(
+        tx.repo().view().get_remote_bookmark(bad_remote_symbol),
+        &remote_ref
+    );
+    Ok(())
+}
+
 fn git_ref(git_repo: &gix::Repository, name: &str, target: gix::ObjectId) {
     git_repo
         .reference(name, target, gix::refs::transaction::PreviousValue::Any, "")
@@ -3441,6 +3471,40 @@ fn test_export_partial_failure() -> TestResult {
     assert_eq!(
         mut_repo.get_remote_tag(remote_symbol("", "git")),
         &RemoteRef::absent()
+    );
+    Ok(())
+}
+
+#[test]
+fn test_export_refs_with_unparsable_stored_ref() -> TestResult {
+    let test_repo = TestRepo::init_with_backend(TestRepoBackend::Git);
+    let repo = &test_repo.repo;
+
+    let bad_ref_name = "refs/remotes/origin/HEAD";
+    let bad_remote_symbol = remote_symbol("HEAD", "origin");
+    let mut tx = repo.start_transaction();
+    let commit = write_random_commit(tx.repo_mut());
+    let target = RefTarget::normal(commit.id().clone());
+    tx.repo_mut()
+        .set_git_ref_target(bad_ref_name.as_ref(), target.clone());
+    let remote_ref = RemoteRef {
+        target: target.clone(),
+        state: RemoteRefState::Tracked,
+    };
+    tx.repo_mut()
+        .set_remote_bookmark(bad_remote_symbol, remote_ref.clone());
+
+    let stats = git::export_refs(tx.repo_mut())?;
+    assert_eq!(stats.failed_bookmarks.len(), 1);
+    assert_eq!(stats.failed_bookmarks[0].0.as_ref(), bad_remote_symbol);
+    assert_matches!(
+        stats.failed_bookmarks[0].1,
+        FailedRefExportReason::InvalidGitName
+    );
+    assert_eq!(tx.repo().view().get_git_ref(bad_ref_name.as_ref()), &target);
+    assert_eq!(
+        tx.repo().view().get_remote_bookmark(bad_remote_symbol),
+        &remote_ref
     );
     Ok(())
 }
