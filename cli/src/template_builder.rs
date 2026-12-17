@@ -64,6 +64,7 @@ use crate::template_value::TemplateValueRepr;
 use crate::template_value::TemplateValueType;
 use crate::template_value::TemplateValueTypeSpec;
 use crate::templater::BoxedSerialize;
+use crate::templater::BoxedTemplate;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CaptureResults;
 use crate::templater::CapturedResult;
@@ -192,7 +193,7 @@ impl<'a> ValueProperty<'a> {
     fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, Box<dyn Template>>> {
+    ) -> Option<BoxedTemplateProperty<'a, BoxedTemplate>> {
         let format = try_make_value_template_fn(&self.ty_spec, registry)?;
         Some(self.property.map(format).into_dyn())
     }
@@ -540,7 +541,7 @@ fn may_contain_compound_template(ty_spec: &TemplateValueTypeSpec) -> bool {
 }
 
 type ValueSerializeFn = dyn Fn(TemplateValueRepr) -> BoxedSerialize;
-type ValueTemplateFn = dyn Fn(TemplateValueRepr) -> Box<dyn Template>;
+type ValueTemplateFn = dyn Fn(TemplateValueRepr) -> BoxedTemplate;
 
 fn try_make_value_serialize_fn(
     ty_spec: &TemplateValueTypeSpec,
@@ -600,12 +601,12 @@ fn try_make_value_template_fn(
         repr: TemplateValueRepr,
         format_item: &ValueTemplateFn,
         separator: &'static str,
-    ) -> Box<dyn Template> {
+    ) -> BoxedTemplate {
         let list = repr.try_into_opaque_list().expect("list type");
         let contents = list.into_repr_iter().map(format_item).collect();
         Box::new(JoinTemplate::new(separator, contents))
     }
-    fn maybe_labeled(template: Box<dyn Template>, labels: Vec<String>) -> Box<dyn Template> {
+    fn maybe_labeled(template: BoxedTemplate, labels: Vec<String>) -> BoxedTemplate {
         match &labels[..] {
             &[] => template,
             _ => Box::new(LabelTemplate::new(template, labels)),
@@ -962,7 +963,7 @@ impl<'a> Expression<'a> {
     pub fn try_into_template(
         self,
         registry: &Rc<TemplateTypeRegistry>,
-    ) -> Option<BoxedTemplateProperty<'a, Box<dyn Template>>> {
+    ) -> Option<BoxedTemplateProperty<'a, BoxedTemplate>> {
         self.into_value().try_into_template(registry)
     }
 
@@ -3200,7 +3201,7 @@ pub fn expect_template_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
     diagnostics: &mut TemplateDiagnostics,
     build_ctx: &BuildContext<'a, '_>,
     node: &ExpressionNode,
-) -> TemplateParseResult<BoxedTemplateProperty<'a, Box<dyn Template>>> {
+) -> TemplateParseResult<BoxedTemplateProperty<'a, BoxedTemplate>> {
     expect_expression_of_type(
         language,
         diagnostics,

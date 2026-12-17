@@ -80,6 +80,7 @@ impl<T: Template + ?Sized> Template for Rc<T> {
     }
 }
 
+pub type BoxedTemplate = Box<dyn Template>;
 /// Formattable object that can be cloned like a value.
 pub type ValueTemplate = Rc<dyn Template>;
 
@@ -900,14 +901,14 @@ impl<O: Clone> TemplateProperty for PropertyPlaceholder<O> {
 /// Adapter that renders compiled `template` with the `placeholder` value set.
 pub struct TemplateRenderer<'a, C> {
     placeholder: PropertyPlaceholder<C>,
-    property: BoxedTemplateProperty<'a, Box<dyn Template>>,
+    property: BoxedTemplateProperty<'a, BoxedTemplate>,
     labels: Vec<String>,
 }
 
 impl<'a, C: Clone> TemplateRenderer<'a, C> {
     pub fn new(
         placeholder: PropertyPlaceholder<C>,
-        property: BoxedTemplateProperty<'a, Box<dyn Template>>,
+        property: BoxedTemplateProperty<'a, BoxedTemplate>,
     ) -> Self {
         Self {
             placeholder,
