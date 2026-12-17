@@ -310,6 +310,7 @@ impl<'input> LocalDiffSource<'input, '_> {
 
 struct Histogram<'input> {
     word_to_positions: HashTable<HistogramEntry<'input>>,
+    max_occurrences: usize,
 }
 
 // Many of the words are unique. We can inline up to 2 word positions (16 bytes
@@ -340,13 +341,19 @@ impl<'input> Histogram<'input> {
                 })
                 .or_insert_with(|| (word, smallvec![pos]));
         }
-        Self { word_to_positions }
+        Self {
+            word_to_positions,
+            max_occurrences,
+        }
     }
 
     fn build_count_to_entries(&self) -> BTreeMap<usize, Vec<&HistogramEntry<'input>>> {
         let mut count_to_entries: BTreeMap<usize, Vec<_>> = BTreeMap::new();
         for entry in &self.word_to_positions {
             let (_, positions) = entry;
+            if positions.len() > self.max_occurrences {
+                continue;
+            }
             let entries = count_to_entries.entry(positions.len()).or_default();
             entries.push(entry);
         }
@@ -361,7 +368,7 @@ impl<'input> Histogram<'input> {
         let (_, positions) = self
             .word_to_positions
             .find(word.hash, |(w, _)| comp.eq(w.text, word.text))?;
-        Some(positions)
+        (positions.len() <= self.max_occurrences).then_some(positions.as_slice())
     }
 }
 
@@ -477,7 +484,7 @@ fn collect_unchanged_words_lcs<C: CompareBytes, S: BuildHasher>(
     let max_occurrences = 100;
     let left_histogram = Histogram::calculate(left, comp, max_occurrences);
     let left_count_to_entries = left_histogram.build_count_to_entries();
-    if *left_count_to_entries.keys().next().unwrap() > max_occurrences {
+    if left_count_to_entries.is_empty() {
         // If there are very many occurrences of all words, then we just give up.
         return;
     }
@@ -1800,5 +1807,85 @@ int main(int argc, char **argv)
                DiffHunk::matching([");\n\t}\n\treturn 0;\n}\n\nint main(int argc, char **argv)\n{\n\tint fd;\n\tunsigned char sha1[20];\n\n\tif (argc != 2)\n\t\tusage(\"read-tree <key>\");\n\tif (get_sha1_hex(argv[1], sha1) < 0)\n\t\tusage(\"read-tree <key>\");\n\tsha1_file_directory = getenv(DB_ENVIRONMENT);\n\tif (!sha1_file_directory)\n\t\tsha1_file_directory = DEFAULT_DB_ENVIRONMENT;\n\tif (unpack(sha1) < 0)\n\t\tusage(\"unpack failed\");\n\treturn 0;\n}\n"].repeat(2)),
             ]
         );
+    }
+
+    #[test]
+    fn test_diff_max_occurrences_skipped() {
+        let repeated = |n: usize| "a\n".repeat(n);
+
+        // Words occurring more than max_occurrences (100) times should not be
+        // matched by LCS even when an unmatched rare line keeps the histogram
+        // non-empty, whether the true counts differ or match.
+        let left = format!("x\n{}x2\n", repeated(101));
+        let right = format!("y\n{}y2\n", repeated(105));
+        assert_eq!(
+            ContentDiff::by_line([&left, &right]).hunks().collect_vec(),
+            vec![DiffHunk::different([left.as_str(), right.as_str()])]
+        );
+
+        let left = format!("x\n{}x2\n", repeated(101));
+        let right = format!("y\n{}y2\n", repeated(101));
+        assert_eq!(
+            ContentDiff::by_line([&left, &right]).hunks().collect_vec(),
+            vec![DiffHunk::different([left.as_str(), right.as_str()])]
+        );
+
+        // Exactly max_occurrences (100) on both sides should still match.
+        let left = format!("x\n{}x2\n", repeated(100));
+        let right = format!("y\n{}y2\n", repeated(100));
+        let middle = repeated(100);
+        assert_eq!(
+            ContentDiff::by_line([&left, &right]).hunks().collect_vec(),
+            vec![
+                DiffHunk::different(["x\n", "y\n"]),
+                DiffHunk::matching([middle.as_str(); 2]),
+                DiffHunk::different(["x2\n", "y2\n"]),
+            ]
+        );
+
+        // 100 occurrences on the left vs >100 on the right should not match.
+        let left = format!("x\n{}x2\n", repeated(100));
+        let right = format!("y\n{}y2\n", repeated(101));
+        assert_eq!(
+            ContentDiff::by_line([&left, &right]).hunks().collect_vec(),
+            vec![DiffHunk::different([left.as_str(), right.as_str()])]
+        );
+
+        // All lines exceeding max_occurrences should bail out of LCS and fall
+        // back to leading/trailing trimming.
+        let left = repeated(101);
+        let right = repeated(105);
+        let tail = repeated(4);
+        assert_eq!(
+            ContentDiff::by_line([&left, &right]).hunks().collect_vec(),
+            vec![
+                DiffHunk::matching([left.as_str(); 2]),
+                DiffHunk::different(["", tail.as_str()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_diff_many_occurrences_does_not_overflow_stack() {
+        let left = format!("x\n{}x2\n", "a\n".repeat(100_000));
+        let right = format!("y\n{}y2\n", "a\n".repeat(100_000));
+        let (reconstructed_left, reconstructed_right) = std::thread::scope(|s| {
+            std::thread::Builder::new()
+                .stack_size(512 * 1024)
+                .spawn_scoped(s, || {
+                    let mut reconstructed_left = Vec::with_capacity(left.len());
+                    let mut reconstructed_right = Vec::with_capacity(right.len());
+                    for hunk in ContentDiff::by_line([&left, &right]).hunks() {
+                        reconstructed_left.extend_from_slice(hunk.contents[0]);
+                        reconstructed_right.extend_from_slice(hunk.contents[1]);
+                    }
+                    (reconstructed_left, reconstructed_right)
+                })
+                .unwrap()
+                .join()
+                .unwrap()
+        });
+        assert!(reconstructed_left == left.as_bytes());
+        assert!(reconstructed_right == right.as_bytes());
     }
 }
