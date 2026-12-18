@@ -2316,8 +2316,114 @@ fn test_check_out_file_removal_over_existing_directory_symlink() -> TestResult {
         .block_on()?;
     assert_eq!(stats.skipped_files, 1);
 
-    // "../escaped" shouldn't be removed.
+    // "../escaped" shouldn't be removed, and "parent/escaped" should be dropped
+    // from file_states.
     assert!(victim_file_path.exists());
+    let wc: &LocalWorkingCopy = ws.working_copy().downcast_ref().unwrap();
+    assert!(wc.file_states()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn test_check_out_dir_to_file_already_replaced_on_disk() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let workspace_root = test_workspace.workspace.workspace_root().to_owned();
+
+    let dir_file_path = repo_path("a/b");
+    let file_path = repo_path("a");
+    let tree1 = create_tree_with_placeholder_copy_ids(&repo, &[(dir_file_path, "b")]);
+    let tree2 = create_tree_with_placeholder_copy_ids(&repo, &[(file_path, "a")]);
+    let commit1 = commit_with_tree(repo.store(), tree1);
+    let commit2 = commit_with_tree(repo.store(), tree2);
+
+    let ws = &mut test_workspace.workspace;
+    ws.check_out(repo.op_id().clone(), None, &commit1)
+        .block_on()?;
+
+    // Replace directory `a` with a regular file `a` without snapshotting.
+    std::fs::remove_dir_all(workspace_root.join("a"))?;
+    std::fs::write(workspace_root.join("a"), "on disk")?;
+
+    let stats = ws
+        .check_out(repo.op_id().clone(), None, &commit2)
+        .block_on()?;
+    assert_eq!(
+        stats,
+        CheckoutStats {
+            updated_files: 0,
+            added_files: 1,
+            removed_files: 1,
+            skipped_files: 2,
+        }
+    );
+
+    let wc: &LocalWorkingCopy = ws.working_copy().downcast_ref().unwrap();
+    assert_eq!(wc.file_states()?.paths().collect_vec(), vec![file_path]);
+    assert_eq!(
+        std::fs::read_to_string(workspace_root.join("a"))?,
+        "on disk"
+    );
+
+    let snapshotted_tree = test_workspace.snapshot()?;
+    let expected_tree = create_tree_with_placeholder_copy_ids(&repo, &[(file_path, "on disk")]);
+    assert_tree_eq!(snapshotted_tree, expected_tree);
+    Ok(())
+}
+
+#[test]
+fn test_check_out_file_to_dir_already_replaced_on_disk() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let workspace_root = test_workspace.workspace.workspace_root().to_owned();
+
+    let file_path = repo_path("a");
+    let dir_file_path = repo_path("a/b");
+    let untracked_path = repo_path("a/untracked");
+    let tree1 = create_tree_with_placeholder_copy_ids(&repo, &[(file_path, "a")]);
+    let tree2 = create_tree_with_placeholder_copy_ids(&repo, &[(dir_file_path, "b")]);
+    let commit1 = commit_with_tree(repo.store(), tree1);
+    let commit2 = commit_with_tree(repo.store(), tree2);
+
+    let ws = &mut test_workspace.workspace;
+    ws.check_out(repo.op_id().clone(), None, &commit1)
+        .block_on()?;
+
+    // Replace file `a` with a directory `a/` without snapshotting.
+    std::fs::remove_file(workspace_root.join("a"))?;
+    std::fs::create_dir(workspace_root.join("a"))?;
+    std::fs::write(workspace_root.join("a").join("untracked"), "extra")?;
+
+    let stats = ws
+        .check_out(repo.op_id().clone(), None, &commit2)
+        .block_on()?;
+    assert_eq!(
+        stats,
+        CheckoutStats {
+            updated_files: 0,
+            added_files: 1,
+            removed_files: 1,
+            skipped_files: 1,
+        }
+    );
+
+    let wc: &LocalWorkingCopy = ws.working_copy().downcast_ref().unwrap();
+    assert_eq!(wc.file_states()?.paths().collect_vec(), vec![dir_file_path]);
+    assert_eq!(
+        std::fs::read_to_string(dir_file_path.to_fs_path_unchecked(&workspace_root))?,
+        "b"
+    );
+    assert_eq!(
+        std::fs::read_to_string(untracked_path.to_fs_path_unchecked(&workspace_root))?,
+        "extra"
+    );
+
+    let snapshotted_tree = test_workspace.snapshot()?;
+    let expected_tree = create_tree_with_placeholder_copy_ids(
+        &repo,
+        &[(dir_file_path, "b"), (untracked_path, "extra")],
+    );
+    assert_tree_eq!(snapshotted_tree, expected_tree);
     Ok(())
 }
 
