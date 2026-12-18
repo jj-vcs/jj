@@ -14,6 +14,7 @@
 
 use std::fs;
 
+use jj_frontend::formatter::FormatterExt as _;
 use jj_lib::conflicts::ConflictMaterializeOptions;
 use jj_lib::file_util::IoResultExt as _;
 use jj_lib::merge::Diff;
@@ -23,7 +24,6 @@ use crate::cli_util::CommandHelper;
 use crate::command_error::CommandError;
 use crate::diff_util;
 use crate::diff_util::DiffFormatArgs;
-use crate::formatter::FormatterExt as _;
 use crate::ui::Ui;
 
 /// Compare two files on disk
