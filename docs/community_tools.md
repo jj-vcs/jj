@@ -76,6 +76,14 @@ lazyjj is a lazygit inspired TUI for Jujutsu.
 
 Find it [here][lazyjj].
 
+## triad
+
+triad is a GPUI three-way merge and diff tool for Jujutsu. It resolves
+conflicts across a stack of commits, splits changes and absorbs edits into
+the commits that wrote the lines. It also works with Git.
+
+Find it [here][triad].
+
 ## Visual Jujutsu
 
 VJJ is a fzf (fuzzy finder) wrapper for Jujutsu, which is meant to be used
@@ -162,4 +170,5 @@ You can find other community contributed tools and integrations in our
 [vjj]: https://github.com/noahmayr/vjj
 [jj-view]: https://github.com/brychanrobot/jj-view
 [jj-stack]: https://www.serpentine.com/software/jj-stack
+[triad]: https://github.com/lookbusy1344/triad-merge
 [Wiki]: https://github.com/jj-vcs/jj/wiki
