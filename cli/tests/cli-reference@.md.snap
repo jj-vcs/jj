@@ -2388,6 +2388,9 @@ Note that you can create a merge commit by specifying multiple revisions as argu
 ###### **Options:**
 
 * `-m`, `--message <MESSAGE>` — The change description to use
+* `--editor` — Open an editor to edit the change description
+
+   Can be used with `--message` to edit the description afterwards.
 * `--no-edit` — Do not edit the newly created change
 * `-A`, `--insert-after <REVSETS>` [alias: `after`] — Insert the new change after the given commit(s)
 

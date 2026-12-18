@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use testutils::TestResult;
+
 use crate::common::CommandOutput;
 use crate::common::TestEnvironment;
 use crate::common::TestWorkDir;
@@ -994,6 +996,90 @@ fn test_new_with_trailers() {
 
     let output = work_dir.run_jj(["log", "--no-graph", "-r@", "-Tdescription"]);
     insta::assert_snapshot!(output, @"");
+}
+
+#[test]
+fn test_new_with_editor_flag() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let edit_script = test_env.set_up_fake_editor();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file("file1", "foo\n");
+
+    // --editor without -m opens the editor with an empty description
+    std::fs::write(&edit_script, "dump editor0")?;
+    let output = work_dir.run_jj(["new", "--editor"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: rlvkpnrz 79133a65 (empty) (no description set)
+    Parent commit (@-)      : qpvuntsm c664a51b (no description set)
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor0"))?, @r#"
+
+
+    JJ: Change ID: rlvkpnrz
+    JJ:
+    JJ: Lines starting with "JJ:" (like this one) will be removed.
+    "#);
+
+    // --editor with -m opens the editor with the message from command line
+    std::fs::write(&edit_script, "dump editor1")?;
+    let output = work_dir.run_jj(["new", "-m", "message from command line", "--editor"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: kkmpptxz 67cb2e2b (empty) message from command line
+    Parent commit (@-)      : rlvkpnrz 79133a65 (empty) (no description set)
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor1"))?, @r#"
+    message from command line
+
+    JJ: Change ID: kkmpptxz
+    JJ:
+    JJ: Lines starting with "JJ:" (like this one) will be removed.
+    "#);
+
+    // --editor with an empty message still adds trailers, since the editor is
+    // opened
+    std::fs::write(&edit_script, "dump editor2")?;
+    let output = work_dir.run_jj([
+        "new",
+        "-m",
+        "",
+        "--editor",
+        "--config",
+        r#"templates.commit_trailers='"Trailer: value"'"#,
+    ]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Working copy  (@) now at: zsuskuln 44a49236 (empty) Trailer: value
+    Parent commit (@-)      : kkmpptxz 67cb2e2b (empty) message from command line
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor2"))?, @r#"
+
+
+    Trailer: value
+
+    JJ: Change ID: zsuskuln
+    JJ:
+    JJ: Lines starting with "JJ:" (like this one) will be removed.
+    "#);
+
+    insta::assert_snapshot!(get_log_output(&work_dir), @"
+    @  44a4923636cbcdc64958e580da2c6564d30dd465 Trailer: value
+    ○  67cb2e2b6dbd64f855e56287c9a98bf9de80689b message from command line
+    ○  79133a656d2bfd3e5eeff1fc82d73fddc1f76f1a
+    ○  c664a51bff8c9375136612b706f7706a775e0f32
+    ◆  0000000000000000000000000000000000000000
+    [EOF]
+    ");
+    Ok(())
 }
 
 fn setup_before_insertion(work_dir: &TestWorkDir) {
