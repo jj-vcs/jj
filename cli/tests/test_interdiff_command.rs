@@ -81,7 +81,7 @@ fn test_interdiff_basic() {
     index 257cc5642c..3bd1f0e297 100644
     --- a/file2
     +++ b/file2
-    @@ -1,1 +1,2 @@ foo
+    @@ -1,1 +1,2 @@
      foo
     +bar
     [EOF]
@@ -218,12 +218,12 @@ fn test_interdiff_revset_ranges() {
     ");
 
     let output = work_dir.run_jj(["interdiff", "--from=base..old", "--to=base2..new", "--git"]);
-    insta::assert_snapshot!(output, @r"
+    insta::assert_snapshot!(output, @"
     diff --git a/bar b/bar
     index 587be6b4c3..b77b4eb1d9 100644
     --- a/bar
     +++ b/bar
-    @@ -1,1 +1,2 @@ x
+    @@ -1,1 +1,2 @@
      x
     +y
     diff --git a/foo b/foo
@@ -337,7 +337,7 @@ fn test_interdiff_revset_range_with_merge() {
         "--git",
         "b",
     ]);
-    insta::assert_snapshot!(output, @r###"
+    insta::assert_snapshot!(output, @"
     diff --git a/JJ-COMMIT-DESCRIPTION b/JJ-COMMIT-DESCRIPTION
     --- JJ-COMMIT-DESCRIPTION
     +++ JJ-COMMIT-DESCRIPTION
@@ -352,11 +352,11 @@ fn test_interdiff_revset_range_with_merge() {
     index 6178079822..223b7836fb 100644
     --- a/b
     +++ b/b
-    @@ -1,1 +1,1 @@ B
+    @@ -1,1 +1,1 @@
     -b
     +B
     [EOF]
-    "###);
+    ");
 
     // The combined change to "shared" is absent -> y. Adding the individual
     // commit diffs instead counts x twice and leaves a spurious add/add conflict
@@ -399,7 +399,7 @@ fn test_interdiff_conflicting() {
     index 0000000000..24c5735c3e 100644
     --- a/file
     +++ b/file
-    @@ -1,8 +1,1 @@ def
+    @@ -1,8 +1,1 @@
     -<<<<<<< conflict 1 of 1
     -%%%%%%% diff from: qpvuntsm d0c049cd (original parents)
     -\\\\\\\        to: zsuskuln 0b2c304e (new parents)

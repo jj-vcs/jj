@@ -1881,7 +1881,7 @@ fn test_op_diff_patch() {
        index 0000000000..7898192261
        --- /dev/null
        +++ b/file
-       @@ -0,0 +1,1 @@ a
+       @@ -0,0 +1,1 @@
        +a
 
     Changed working copy default@:
@@ -1926,7 +1926,7 @@ fn test_op_diff_patch() {
        index 7898192261..6178079822 100644
        --- a/file
        +++ b/file
-       @@ -1,1 +1,1 @@ b
+       @@ -1,1 +1,1 @@
        -a
        +b
 
@@ -3007,7 +3007,7 @@ fn test_op_show_patch() {
        index 0000000000..7898192261
        --- /dev/null
        +++ b/file
-       @@ -0,0 +1,1 @@ a
+       @@ -0,0 +1,1 @@
        +a
 
     Changed working copy default@:
@@ -3054,7 +3054,7 @@ fn test_op_show_patch() {
        index 7898192261..6178079822 100644
        --- a/file
        +++ b/file
-       @@ -1,1 +1,1 @@ b
+       @@ -1,1 +1,1 @@
        -a
        +b
 
@@ -3119,7 +3119,7 @@ fn test_op_show_patch() {
     │     index 7898192261..6178079822 100644
     │     --- a/file
     │     +++ b/file
-    │     @@ -1,1 +1,1 @@ b
+    │     @@ -1,1 +1,1 @@
     │     -a
     │     +b
     │
@@ -3137,7 +3137,7 @@ fn test_op_show_patch() {
     │     index 7898192261..6178079822 100644
     │     --- a/file
     │     +++ b/file
-    │     @@ -1,1 +1,1 @@ b
+    │     @@ -1,1 +1,1 @@
     │     -a
     │     +b
     │
@@ -3166,7 +3166,7 @@ fn test_op_show_patch() {
     │     index 0000000000..7898192261
     │     --- /dev/null
     │     +++ b/file
-    │     @@ -0,0 +1,1 @@ a
+    │     @@ -0,0 +1,1 @@
     │     +a
     │
     │  Changed working copy default@:
