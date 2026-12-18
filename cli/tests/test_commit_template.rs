@@ -208,6 +208,22 @@ fn test_log_fill() {
     outSpaces
     [EOF]
     ");
+
+    // Leading indentation should be preserved when the first word exceeds width
+    let template = r#"fill(10, "    verylongword") ++ "\n""#;
+    let output = work_dir.run_jj(["log", "--no-graph", "-r", "@", "-T", template]);
+    insta::assert_snapshot!(output, @"
+        verylongword
+    [EOF]
+    ");
+
+    let template = r#"fill(10, "    verylongword", break_words=true) ++ "\n""#;
+    let output = work_dir.run_jj(["log", "--no-graph", "-r", "@", "-T", template]);
+    insta::assert_snapshot!(output, @"
+        verylo
+    ngword
+    [EOF]
+    ");
 }
 
 #[test]
