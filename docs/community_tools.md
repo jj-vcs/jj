@@ -137,6 +137,12 @@ GitHub. Existing PRs follow their change IDs, keeping comments and review histor
 
 Find it [here][jj-stack].
 
+## lj
+
+`lj` is a Lazygit-inspired terminal UI for Jujutsu, designed to make the transition easier for longtime Lazygit users. It brings a familiar multi-pane layout, keyboard-driven navigation, and common workflows to jj. 
+
+Find it [here][lj].
+
 ## Finding other integrations
 
 You can find other community contributed tools and integrations in our
@@ -162,4 +168,5 @@ You can find other community contributed tools and integrations in our
 [vjj]: https://github.com/noahmayr/vjj
 [jj-view]: https://github.com/brychanrobot/jj-view
 [jj-stack]: https://www.serpentine.com/software/jj-stack
+[lj]: https://github.com/palaniraja/lj
 [Wiki]: https://github.com/jj-vcs/jj/wiki
