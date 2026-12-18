@@ -22,6 +22,17 @@ build_site() {
     #   cache messes with the second build
     npm run build -- --base "/$site/" --outDir "$repo_root/$site-staging" --force
     cd "$repo_root"
+
+    # Create a copy of the sitemap without the "-0" suffix. The old MkDocs
+    # version switcher searches for the sitemap of the target version with the
+    # hardcoded name "sitemap.xml". If that file is not found, a version switch
+    # redirects to the home page of the target version. Astro on the other hand
+    # hardcodes the file name "sitemap-0.xml". Copying the file over enables
+    # version switching from an old mkdocs version to a new starlight version.
+    if ! cp "$site-staging"/sitemap{-0,}.xml ; then
+        # This is not important, don't take down the whole deployment.
+        echo "WARN: failed to copy sitemap to canonical location" >&2
+    fi
 }
 
 git_add_site() {
