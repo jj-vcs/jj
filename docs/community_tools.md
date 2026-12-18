@@ -139,7 +139,7 @@ Find it [here][jj-stack].
 
 ## lj
 
-`lj` is a Lazygit-inspired terminal UI for Jujutsu, designed to make the transition easier for longtime Lazygit users. It brings a familiar multi-pane layout, keyboard-driven navigation, and common workflows to jj. 
+`lj` is a Lazygit-inspired terminal UI for Jujutsu, designed to make the transition easier for longtime Lazygit users. It brings a familiar multi-pane layout, keyboard-driven navigation, and common workflows to jj.
 
 Find it [here][lj].
 
