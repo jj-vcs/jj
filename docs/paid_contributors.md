@@ -17,7 +17,6 @@ policy.
 * bts
 * ConnerPetzold
 * davidbarsky
-* ilyagr
 * steveklabnik
 * thoughtpolice
 
