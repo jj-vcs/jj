@@ -655,7 +655,7 @@ fn test_git_clone_remote_default_bookmark() -> TestResult {
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/clone1"
     bookmark: feature1@origin [new] tracked
-    bookmark: main@origin     [new] tracked
+    bookmark: main@origin [new] tracked
     Setting the revset alias `trunk()` to `main@origin`.
     Working copy  (@) now at: sqpuoqvx 1ca44815 (empty) (no description set)
     Parent commit (@-)      : qomsplrm ebeb70d8 feature1 main | message
@@ -685,7 +685,7 @@ fn test_git_clone_remote_default_bookmark() -> TestResult {
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/clone2"
     bookmark: feature1@origin [new] untracked
-    bookmark: main@origin     [new] tracked
+    bookmark: main@origin [new] tracked
     Setting the revset alias `trunk()` to `main@origin`.
     Working copy  (@) now at: rzvqmyuk 27e56779 (empty) (no description set)
     Parent commit (@-)      : qomsplrm ebeb70d8 feature1@origin main | message
@@ -707,7 +707,7 @@ fn test_git_clone_remote_default_bookmark() -> TestResult {
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/clone3"
     bookmark: feature1@origin [new] tracked
-    bookmark: main@origin     [new] untracked
+    bookmark: main@origin [new] untracked
     Setting the revset alias `trunk()` to `feature1@origin`.
     Working copy  (@) now at: nppvrztz b16020e9 (empty) (no description set)
     Parent commit (@-)      : qomsplrm ebeb70d8 feature1 main@origin | message
@@ -742,7 +742,7 @@ fn test_git_clone_remote_default_bookmark() -> TestResult {
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/clone4"
     bookmark: feature1@origin [new] untracked
-    bookmark: main@origin     [new] untracked
+    bookmark: main@origin [new] untracked
     Setting the revset alias `trunk()` to `feature1@origin`.
     Working copy  (@) now at: wmwvqwsz 5068d576 (empty) (no description set)
     Parent commit (@-)      : qomsplrm ebeb70d8 feature1@origin main@origin | message
@@ -1405,7 +1405,7 @@ fn test_git_clone_branch_or_tag() {
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/clone_all"
     bookmark: feature1@origin [new] tracked
-    bookmark: main@origin     [new] tracked
+    bookmark: main@origin [new] tracked
     Setting the revset alias `trunk()` to `main@origin`.
     Working copy  (@) now at: wmwvqwsz 5068d576 (empty) (no description set)
     Parent commit (@-)      : qomsplrm ebeb70d8 main | message
@@ -1465,7 +1465,7 @@ fn test_git_clone_branch_or_tag() {
     ------- stderr -------
     Fetching into new repo in "$TEST_ENV/clone_each"
     bookmark: feature1@origin [new] tracked
-    bookmark: main@origin     [new] tracked
+    bookmark: main@origin [new] tracked
     Working copy  (@) now at: mouksmqu 41e09dcd (empty) (no description set)
     Parent commit (@-)      : yxwyzxtq 14835edf feature1 | feature1 message
     Added 1 files, modified 0 files, removed 0 files
