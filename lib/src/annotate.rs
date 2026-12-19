@@ -73,9 +73,11 @@ impl FileAnnotation {
     /// Returns iterator over `(line_origin, line)`s.
     ///
     /// For each line, `Ok(line_origin)` returns information about the
-    /// originator commit of the line. If no originator commit was found
-    /// within the domain, `Err(line_origin)` should be set. It points to the
-    /// commit outside of the domain where the search stopped.
+    /// originator commit of the line. `Err(line_origin)` is set if no
+    /// originator commit was found within the domain, in which case it points
+    /// to the commit outside of the domain where the search stopped, or if the
+    /// line was excluded by the requested line ranges, in which case it points
+    /// to the starting commit and the line's own line number.
     ///
     /// The `line` includes newline character.
     pub fn line_origins(&self) -> impl Iterator<Item = (Result<&LineOrigin, &LineOrigin>, &BStr)> {
@@ -86,9 +88,10 @@ impl FileAnnotation {
     /// Returns iterator over `(commit_id, line)`s.
     ///
     /// For each line, `Ok(commit_id)` points to the originator commit of the
-    /// line. If no originator commit was found within the domain,
-    /// `Err(commit_id)` should be set. It points to the commit outside of the
-    /// domain where the search stopped.
+    /// line. `Err(commit_id)` is set if no originator commit was found within
+    /// the domain, in which case it points to the commit outside of the domain
+    /// where the search stopped, or if the line was excluded by the requested
+    /// line ranges, in which case it points to the starting commit.
     ///
     /// The `line` includes newline character.
     pub fn lines(&self) -> impl Iterator<Item = (Result<&Commit, &Commit>, &BStr)> {
@@ -167,12 +170,16 @@ impl FileAnnotator {
     /// Initializes annotator for a specific file in the `starting_commit`.
     ///
     /// If the file is not found, the result would be empty.
+    ///
+    /// If `line_ranges` is given, only lines in those ranges are annotated.
+    /// Other lines are left unresolved, as `Err` in the result.
     pub async fn from_commit(
         starting_commit: &Commit,
         file_path: &RepoPath,
+        line_ranges: Option<&LineRanges>,
     ) -> BackendResult<Self> {
         let source = Source::load(starting_commit.clone(), file_path).await?;
-        Ok(Self::with_source(file_path, source))
+        Ok(Self::with_source(file_path, source, line_ranges))
     }
 
     /// Initializes annotator for a specific file path starting with the given
@@ -187,22 +194,35 @@ impl FileAnnotator {
         starting_text: impl Into<Vec<u8>>,
     ) -> Self {
         let source = Source::new(starting_commit.clone(), BString::new(starting_text.into()));
-        Self::with_source(file_path, source)
+        Self::with_source(file_path, source, None)
     }
 
-    fn with_source(file_path: &RepoPath, mut source: Source) -> Self {
+    fn with_source(
+        file_path: &RepoPath,
+        mut source: Source,
+        line_ranges: Option<&LineRanges>,
+    ) -> Self {
         source.fill_line_map();
         let starting_text = source.text.clone();
+
+        // Create the original_line map before filtering.
+        let original_line_map = (0..source.line_map.len())
+            .map(|line_number| {
+                Err(LineOrigin {
+                    commit: source.commit.clone(),
+                    line_number,
+                })
+            })
+            .collect();
+
+        // Filter the line_map by ranges if applicable.
+        if let Some(ranges) = line_ranges {
+            source.retain_lines(ranges);
+        }
+
         let num_empty_sources = usize::from(source.line_map.is_empty());
         let state = AnnotationState {
-            original_line_map: (0..source.line_map.len())
-                .map(|line_number| {
-                    Err(LineOrigin {
-                        commit: source.commit.clone(),
-                        line_number,
-                    })
-                })
-                .collect(),
+            original_line_map,
             commit_source_map: HashMap::from([(source.commit.id().clone(), source)]),
             num_unresolved_roots: 0,
             num_empty_sources,
@@ -245,6 +265,69 @@ impl FileAnnotator {
             line_map: self.state.original_line_map.clone(),
             text: self.starting_text.clone(),
         }
+    }
+}
+
+/// Sorted, non-overlapping set of 0-based, half-open line ranges.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct LineRanges {
+    ranges: Vec<Range<usize>>,
+}
+
+impl LineRanges {
+    /// Sorts the `ranges` and merges any that overlap or touch. Empty and
+    /// reversed ranges are dropped.
+    pub fn new(ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
+        let mut ranges = ranges
+            .into_iter()
+            .filter(|range| !range.is_empty())
+            .collect_vec();
+        ranges.sort_unstable_by_key(|range| range.start);
+        let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            match merged.last_mut() {
+                Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+                _ => merged.push(range),
+            }
+        }
+        Self { ranges: merged }
+    }
+
+    /// Returns the ranges, sorted and non-overlapping.
+    pub fn as_slice(&self) -> &[Range<usize>] {
+        &self.ranges
+    }
+}
+
+/// Checks line numbers in increasing order against [`LineRanges`].
+#[derive(Clone, Debug)]
+pub struct LineRangesCursor<'a> {
+    /// The ranges not yet passed, or `None` to include every line.
+    ranges: Option<&'a [Range<usize>]>,
+}
+
+impl<'a> LineRangesCursor<'a> {
+    /// Creates a cursor over the given `ranges`. If `ranges` is `None`, every
+    /// line is included.
+    pub fn new(ranges: Option<&'a LineRanges>) -> Self {
+        Self {
+            ranges: ranges.map(LineRanges::as_slice),
+        }
+    }
+
+    /// Returns whether `line` is in one of the ranges, skipping past any
+    /// ranges that contain only earlier lines. `line` must not decrease
+    /// between calls.
+    pub fn contains(&mut self, line: usize) -> bool {
+        let Some(ranges) = &mut self.ranges else {
+            return true;
+        };
+        while let [first, rest @ ..] = *ranges
+            && first.end <= line
+        {
+            *ranges = rest;
+        }
+        ranges.first().is_some_and(|range| range.start <= line)
     }
 }
 
@@ -301,6 +384,16 @@ impl Source {
     fn fill_line_map(&mut self) {
         let lines = self.text.split_inclusive(|b| *b == b'\n');
         self.line_map = lines.enumerate().map(|(i, _)| (i, i)).collect();
+    }
+
+    /// Drops any lines outside the given `ranges` of the starting file indices.
+    fn retain_lines(&mut self, ranges: &LineRanges) {
+        // `retain()` visits lines in order, sorted by starting line number, so
+        // the cursor only has to move forward.
+        debug_assert!(self.line_map.is_sorted_by_key(|&(_, starting)| starting));
+        let mut cursor = LineRangesCursor::new(Some(ranges));
+        self.line_map
+            .retain(|&(_, starting)| cursor.contains(starting));
     }
 }
 
@@ -426,6 +519,13 @@ async fn process_commits(
     domain: &Arc<ResolvedRevsetExpression>,
     file_name: &RepoPath,
 ) -> Result<(), RevsetEvaluationError> {
+    state.num_unresolved_roots = 0;
+    // No source has lines to propagate (e.g. the file is empty or all lines
+    // were filtered out), so there is no need to walk the history.
+    if state.commit_source_map.len() == state.num_empty_sources {
+        return Ok(());
+    }
+
     let predicate = RevsetFilterPredicate::File(FilesetExpression::file_path(file_name.to_owned()));
     // TODO: If the domain isn't a contiguous range, changes masked out by it
     // might not be caught by the closest ancestor revision. For example,
@@ -436,8 +536,6 @@ async fn process_commits(
     let revset = heads
         .union(&domain.intersection(&heads.ancestors()).filtered(predicate))
         .evaluate(repo)?;
-
-    state.num_unresolved_roots = 0;
     let concurrency = repo.store().concurrency();
     let mut prefetcher = ContentPrefetcher::new(repo.store(), file_name);
     let mut nodes = revset.stream_graph().fuse();
@@ -795,5 +893,48 @@ mod tests {
         assert_eq!(count_lines(b"foo\nbar\n"), 2);
         assert_eq!(count_lines(b"foo\n\nbar\n"), 3);
         assert_eq!(count_lines(b"foo\n\nbar\n\n"), 4);
+    }
+
+    #[test]
+    #[expect(clippy::reversed_empty_ranges)] // tests reversed ranges
+    fn test_line_ranges_new() {
+        let new = |ranges: Vec<Range<usize>>| LineRanges::new(ranges).as_slice().to_vec();
+        assert_eq!(new(vec![]), Vec::<Range<usize>>::new());
+        // Sorted.
+        assert_eq!(new(vec![7..9, 2..4]), vec![2..4, 7..9]);
+        // Overlapping, touching, contained, and repeated ranges are merged.
+        assert_eq!(new(vec![2..5, 4..6]), vec![2..6]);
+        assert_eq!(new(vec![2..4, 4..6]), vec![2..6]);
+        assert_eq!(new(vec![2..10, 3..4]), vec![2..10]);
+        assert_eq!(new(vec![2..4, 2..4]), vec![2..4]);
+        assert_eq!(new(vec![13..15, 2..5, 3..6, 13..15]), vec![2..6, 13..15]);
+        // Empty and reversed ranges are dropped.
+        assert_eq!(new(vec![5..5, 7..3]), Vec::<Range<usize>>::new());
+        assert_eq!(new(vec![5..5, 2..4, 7..3, 3..6]), vec![2..6]);
+        // Open-ended.
+        assert_eq!(
+            new(vec![5..usize::MAX, 0..2, 8..10]),
+            vec![0..2, 5..usize::MAX]
+        );
+    }
+
+    #[test]
+    fn test_line_ranges_cursor() {
+        let ranges = LineRanges::new([7..9, 2..4]);
+        let mut cursor = LineRangesCursor::new(Some(&ranges));
+        let contained = (0..11).filter(|&line| cursor.contains(line));
+        assert_eq!(contained.collect_vec(), vec![2, 3, 7, 8]);
+
+        assert!(!LineRangesCursor::new(Some(&LineRanges::default())).contains(0));
+        // No ranges include every line.
+        let mut cursor = LineRangesCursor::new(None);
+        assert!(cursor.contains(0));
+        assert!(cursor.contains(usize::MAX));
+        // Open-ended.
+        let ranges = LineRanges::new([0..2, 5..usize::MAX]);
+        let mut cursor = LineRangesCursor::new(Some(&ranges));
+        assert!(cursor.contains(1));
+        assert!(!cursor.contains(4));
+        assert!(cursor.contains(usize::MAX - 1));
     }
 }

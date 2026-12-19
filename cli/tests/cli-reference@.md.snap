@@ -1233,6 +1233,15 @@ Annotates a revision line by line. Each line includes the source change that int
 
 ###### **Options:**
 
+* `-L`, `--lines <RANGE>` — Only annotate the given range of lines (can be repeated)
+
+   Accepted range formats are:
+
+   - `N`: Only line `N`. Line numbers start at 1.
+   - `START:END`: Lines `START` to `END` inclusive. Either endpoint, but
+     not both, can be left out to be unbounded on that side.
+
+   For example, `-L 5:7` annotates lines 5, 6, and 7.
 * `-r`, `--revision <REVSET>` — an optional revision to start at
 * `-T`, `--template <TEMPLATE>` — Render each line using the given template
 
