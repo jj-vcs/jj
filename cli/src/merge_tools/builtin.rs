@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
+use bstr::BString;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use itertools::Itertools as _;
@@ -79,8 +80,8 @@ impl FileContents {
                 num_bytes,
             }
             | Self::Binary { hash, num_bytes } => match hash {
-                Some(hash) => Some(format!("{hash} ({num_bytes}B)")),
-                None => Some(format!("({num_bytes}B)")),
+                Some(hash) => Some(format!("{hash} ({num_bytes} bytes)")),
+                None => Some(format!("({num_bytes} bytes)")),
             },
         }
     }
@@ -722,10 +723,23 @@ fn make_merge_file(
     } else {
         mode::NORMAL
     };
-    // TODO: Maybe we should test binary contents here, and generate per-file
-    // Binary section to select either "our" or "their" file.
-    let merge_result = files::merge_hunks(&file.contents, options);
-    let sections = make_merge_sections(merge_result)?;
+    let sections = if is_binary_conflict(&file.contents) {
+        // Binary contents can't be split into line-based hunks. Show a single
+        // binary section describing the side, base, and side instead. Selecting
+        // the section keeps the conflict unchanged; use another merge tool or
+        // edit the file manually to resolve a binary conflict.
+        vec![scm_record::Section::Binary {
+            is_checked: false,
+            old_description: Some(Cow::Owned(describe_conflict_side(
+                file.ids.first().as_ref(),
+                file.contents.first().len(),
+            ))),
+            new_description: Some(describe_binary_conflict(&file.contents, &file.ids)),
+        }]
+    } else {
+        let merge_result = files::merge_hunks(&file.contents, options);
+        make_merge_sections(merge_result)?
+    };
     Ok(scm_record::File {
         old_path: None,
         // Path for displaying purposes, not for file access.
@@ -737,6 +751,49 @@ fn make_merge_file(
         file_mode,
         sections,
     })
+}
+
+/// Detects whether the conflict contains binary contents, in the same way as
+/// `buf_to_file_contents()` does for a single file: a NUL byte or invalid
+/// UTF-8 on any side.
+fn is_binary_conflict(contents: &Merge<BString>) -> bool {
+    contents
+        .as_slice()
+        .iter()
+        .any(|contents| contents.contains(&0) || str::from_utf8(contents).is_err())
+}
+
+/// Formats a description of a conflict side: file id hash and byte length.
+fn describe_conflict_side(id: Option<&jj_lib::backend::FileId>, size: usize) -> String {
+    match id {
+        Some(id) => format!("{} ({} bytes)", id.hex(), size),
+        None => "absent".to_owned(),
+    }
+}
+
+/// Describes a binary conflict for the UI, e.g.
+/// "side 7a1b.. (4 bytes), base 3c9d.. (4 bytes), side 8f0e.. (4 bytes)".
+fn describe_binary_conflict(
+    contents: &Merge<BString>,
+    ids: &Merge<Option<jj_lib::backend::FileId>>,
+) -> Cow<'static, str> {
+    let describe =
+        |(index, (contents, id)): (usize, (&BString, &Option<jj_lib::backend::FileId>))| {
+            let term = if index % 2 == 0 { "side" } else { "base" };
+            format!(
+                "{term} {}",
+                describe_conflict_side(id.as_ref(), contents.len())
+            )
+        };
+    Cow::Owned(
+        contents
+            .as_slice()
+            .iter()
+            .zip(ids.as_slice())
+            .enumerate()
+            .map(describe)
+            .join(", "),
+    )
 }
 
 pub async fn edit_merge_builtin(
@@ -780,10 +837,6 @@ async fn apply_merge_builtin(
         changed_files,
         files,
         async |path| tree.path_value(path).await,
-        // FIXME: It doesn't make sense to select a new value from the source tree.
-        // Presently, `select_right` is never actually called, since it is used to select binary
-        // sections, but `make_merge_file` does not produce `Binary` sections for conflicted files.
-        // This needs to be revisited when the UI becomes capable of representing binary conflicts.
         async |path| tree.path_value(path).await,
         async |path, contents, executable| {
             let id = store.write_file(path, &mut &contents[..]).await?;
@@ -798,8 +851,12 @@ async fn apply_merge_builtin(
     )
     .await?;
     let mut tree_builder = MergedTreeBuilder::new(tree.clone());
-    for (path, SelectedValue::Left(value) | SelectedValue::Right(value)) in selected_values {
-        tree_builder.set_or_remove_merge(path, value).unwrap();
+    for (path, selected) in selected_values {
+        // A checked binary section selects the original conflict with a single
+        // mode applied to all terms. Keep the original per-term modes instead.
+        if let SelectedValue::Left(value) = selected {
+            tree_builder.set_or_remove_merge(path, value).unwrap();
+        }
     }
     tree_builder.write_tree().await
 }
@@ -1262,6 +1319,90 @@ mod tests {
     }
 
     #[test]
+    fn test_make_merge_file_binary_conflict() -> TestResult {
+        let test_repo = TestRepo::init();
+        let store = test_repo.repo.store();
+
+        let file_path = repo_path("binary-file");
+        let mut tree_builder = testutils::TestThreeWayMergeTreeBuilder::new(Arc::clone(store));
+        tree_builder
+            .base()
+            .file(file_path, b"\xff\xfe\x00A\n".as_slice());
+        tree_builder
+            .parent1()
+            .file(file_path, b"\xff\xfe\x00B\n".as_slice());
+        tree_builder
+            .parent2()
+            .file(file_path, b"\xff\xfe\x00C\n".as_slice());
+        let tree = tree_builder.write_merged_tree();
+
+        let merge_tool_file = MergeToolFile::from_tree_and_path(&tree, file_path).block_on()?;
+        let merge_file = make_merge_file(&merge_tool_file, store.merge_options())?;
+
+        assert_eq!(merge_file.sections.len(), 1);
+        match &merge_file.sections[0] {
+            scm_record::Section::Binary {
+                is_checked,
+                old_description,
+                new_description,
+            } => {
+                assert!(!*is_checked);
+                assert!(
+                    old_description
+                        .as_ref()
+                        .is_some_and(|d| d.contains("(5 bytes)"))
+                );
+                assert!(
+                    new_description
+                        .as_ref()
+                        .is_some_and(|d| d.contains("(5 bytes)"))
+                );
+                let descriptions: Vec<_> =
+                    new_description.as_deref().unwrap().split(", ").collect();
+                assert_eq!(descriptions.len(), 3);
+                assert!(descriptions[0].starts_with("side "));
+                assert!(descriptions[1].starts_with("base "));
+                assert!(descriptions[2].starts_with("side "));
+            }
+            section => panic!("Expected binary section, but got {section:?}"),
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_apply_merge_builtin_preserves_binary_conflict_modes() -> TestResult {
+        let test_repo = TestRepo::init();
+        let store = test_repo.repo.store();
+        let path = repo_path("binary");
+        let mut builder = testutils::TestThreeWayMergeTreeBuilder::new(Arc::clone(store));
+        builder.base().file(path, "base\0");
+        builder.parent1().file(path, "left\0").executable(true);
+        builder.parent2().file(path, "right\0");
+        let tree = builder.write_merged_tree();
+        let input = MergeToolFile::from_tree_and_path(&tree, path).block_on()?;
+        let mut file = make_merge_file(&input, store.merge_options())?;
+        for checked in [false, true] {
+            let scm_record::Section::Binary { is_checked, .. } = &mut file.sections[0] else {
+                panic!("Expected a binary section");
+            };
+            *is_checked = checked;
+            let result = apply_merge_builtin(
+                store,
+                &tree,
+                vec![path.to_owned()],
+                std::slice::from_ref(&file),
+            )
+            .block_on()?;
+            assert_eq!(
+                result.path_value(path).block_on()?,
+                input.conflict,
+                "checked={checked}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn test_edit_diff_builtin_add_empty_file() {
         let test_repo = TestRepo::init();
         let store = test_repo.repo.store();
@@ -1581,10 +1722,10 @@ mod tests {
                     Binary {
                         is_checked: false,
                         old_description: Some(
-                            "fb296c879f1852c0dca0 (2B)",
+                            "fb296c879f1852c0dca0 (2 bytes)",
                         ),
                         new_description: Some(
-                            "cc429d26cbaec338223b (2B)",
+                            "cc429d26cbaec338223b (2 bytes)",
                         ),
                     },
                 ],
@@ -1644,7 +1785,7 @@ mod tests {
                     Binary {
                         is_checked: false,
                         old_description: Some(
-                            "fb296c879f1852c0dca0 (2B)",
+                            "fb296c879f1852c0dca0 (2 bytes)",
                         ),
                         new_description: None,
                     },
