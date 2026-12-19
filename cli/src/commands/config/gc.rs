@@ -17,6 +17,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use itertools::Itertools as _;
+use jj_lib::file_util;
 use jj_lib::secure_config;
 use tracing::instrument;
 
@@ -28,29 +29,37 @@ use crate::ui::Ui;
 
 /// Find and optionally delete repo and workspace config directories whose paths
 /// no longer exist.
-// TODO: support a path argument to filter which repo paths to delete, e.g.
-// `jj config gc /tmp` to only delete repo configs whose recorded path is
-// under `/tmp`.
 #[derive(clap::Args, Clone, Debug)]
-pub struct ConfigGcArgs {}
+pub struct ConfigGcArgs {
+    /// Only consider configs whose recorded path is under these paths
+    #[arg(value_hint = clap::ValueHint::DirPath)]
+    paths: Vec<PathBuf>,
+}
 
 #[instrument(skip_all)]
 pub async fn cmd_config_gc(
     ui: &mut Ui,
     command: &CommandHelper,
-    _args: &ConfigGcArgs,
+    args: &ConfigGcArgs,
 ) -> Result<(), CommandError> {
+    let filter_paths = args
+        .paths
+        .iter()
+        .map(|path| resolve_filter_path(command.cwd(), path))
+        .collect_vec();
+
     let repo_configs_root = command
         .config_env()
         .repo_configs_root_dir()
         .ok_or_else(|| user_error("No repo configs directory found"))?;
-    let missing_repo_paths = find_configs_with_missing_paths(&repo_configs_root)?;
+    let missing_repo_paths = find_configs_with_missing_paths(&repo_configs_root, &filter_paths)?;
 
     let workspace_configs_root = command
         .config_env()
         .workspace_configs_root_dir()
         .ok_or_else(|| user_error("No workspace configs directory found"))?;
-    let missing_workspace_paths = find_configs_with_missing_paths(&workspace_configs_root)?;
+    let missing_workspace_paths =
+        find_configs_with_missing_paths(&workspace_configs_root, &filter_paths)?;
 
     if let Some(mut formatter) = ui.status_formatter() {
         writeln!(
@@ -116,11 +125,33 @@ pub async fn cmd_config_gc(
     Ok(())
 }
 
+fn resolve_filter_path(cwd: &Path, path: &Path) -> PathBuf {
+    let path = cwd.join(path);
+    // Canonicalize the longest existing ancestor before normalizing `..` so
+    // symlinks (e.g. `symlink_dir/..` or `/tmp` -> `/private/tmp` on macOS) are
+    // resolved even if the target directory no longer exists.
+    for ancestor in path.ancestors() {
+        if let Ok(canonical) = dunce::canonicalize(ancestor)
+            && let Ok(suffix) = path.strip_prefix(ancestor)
+        {
+            return if suffix.as_os_str().is_empty() {
+                canonical
+            } else {
+                file_util::normalize_path(&canonical.join(suffix))
+            };
+        }
+    }
+    file_util::normalize_path(&path)
+}
+
 /// Returns `(config_dir, path)` pairs for every config directory under `root`
-/// whose recorded repo or workspace path no longer exists on disk. The list is
-/// sorted by config directory name.
+/// whose recorded repo or workspace path no longer exists on disk. If
+/// `filter_paths` is non-empty, only configs whose recorded path is under at
+/// least one of `filter_paths` are returned. The list is sorted by config
+/// directory name.
 pub(crate) fn find_configs_with_missing_paths(
     root: &Path,
+    filter_paths: &[PathBuf],
 ) -> Result<Vec<(PathBuf, PathBuf)>, CommandError> {
     if !root.try_exists().map_err(|err| {
         user_error_with_message(format!("Failed to check {}", root.display()), err)
@@ -146,6 +177,9 @@ pub(crate) fn find_configs_with_missing_paths(
         let Ok(Some(path)) = secure_config::metadata_path(&metadata) else {
             continue;
         };
+        if !filter_paths.is_empty() && !filter_paths.iter().any(|filter| path.starts_with(filter)) {
+            continue;
+        }
         // Treat "exists" errors (e.g. permission denied) as "still exists" so
         // we don't propose deleting configs we can't actually verify.
         if !path.try_exists().unwrap_or(true) {
