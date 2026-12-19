@@ -48,11 +48,7 @@ impl TargetEolStrategy {
         }
     }
 
-    /// The limit to probe for whether the file is binary is 8KB.
-    /// All files strictly smaller than the limit are always
-    /// evaluated correctly and in full.
-    /// Files larger than the limit - or with ambiguous content at the limit -
-    /// are potentially misclassified.
+    /// Probe for binary data before buffering the whole file for conversion.
     const PROBE_LIMIT: u64 = 8 << 10;
 
     /// Peek into the first [`TargetEolStrategy::PROBE_LIMIT`] bytes of content
@@ -165,6 +161,9 @@ async fn convert_eol<'a>(
 
     let mut contents = vec![];
     input.read_to_end(&mut contents).await?;
+    if is_binary(&contents) {
+        return Ok(Box::new(Cursor::new(contents)));
+    }
     let lines = contents.lines_with_terminator();
     let mut res = Vec::<u8>::with_capacity(contents.len());
     fn trim_last_eol(input: &[u8]) -> Option<&[u8]> {
@@ -359,5 +358,34 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(actual_output, expected_output);
+    }
+
+    #[tokio::main(flavor = "current_thread")]
+    #[test_case(b"\r\n\0\n"; "NUL after probe limit")]
+    #[test_case(b"\n\r\r\n"; "lone CR after probe limit")]
+    async fn test_eol_strategy_preserves_binary_after_probe_limit(suffix: &[u8]) {
+        let strategy = TargetEolStrategy::new(EolConversionMode::InputOutput);
+        let mut contents = vec![b'a'; TargetEolStrategy::PROBE_LIMIT as usize];
+        contents.extend_from_slice(suffix);
+
+        let mut snapshot = vec![];
+        strategy
+            .convert_eol_for_snapshot(contents.as_slice())
+            .await
+            .unwrap()
+            .read_to_end(&mut snapshot)
+            .await
+            .unwrap();
+        assert!(snapshot == contents, "snapshot changed binary data");
+
+        let mut checkout = vec![];
+        strategy
+            .convert_eol_for_update(contents.as_slice())
+            .await
+            .unwrap()
+            .read_to_end(&mut checkout)
+            .await
+            .unwrap();
+        assert!(checkout == contents, "checkout changed binary data");
     }
 }
