@@ -117,6 +117,14 @@ pub struct WorkspaceEnvironment {
     conflict_marker_style: ConflictMarkerStyle,
 }
 
+impl Debug for WorkspaceEnvironment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkspaceEnvironment")
+            .field("workspace_name", &self.workspace_name)
+            .finish_non_exhaustive()
+    }
+}
+
 impl WorkspaceEnvironment {
     /// Loads environment for the given `workspace`. Relative paths in revsets
     /// and filesets are resolved relative to `cwd`.
@@ -182,13 +190,6 @@ impl WorkspaceEnvironment {
     /// fallback.
     pub fn revset_aliases_map(&self) -> &RevsetAliasesMap {
         &self.revset_aliases_map
-    }
-
-    /// Mutable access to the revset aliases, e.g. for temporarily overriding
-    /// an alias. Call [`Self::reload_revset_expressions()`] afterwards so the
-    /// parsed expressions reflect the change.
-    pub fn revset_aliases_map_mut(&mut self) -> &mut RevsetAliasesMap {
-        &mut self.revset_aliases_map
     }
 
     /// Whether the working copy is shared with a Git repository.
@@ -272,7 +273,7 @@ impl WorkspaceEnvironment {
     }
 
     /// Updates parsed revset expressions.
-    pub fn reload_revset_expressions(
+    pub(crate) fn reload_revset_expressions(
         &mut self,
         diagnostics: &mut WorkspaceEnvironmentDiagnostics,
     ) -> Result<(), WorkspaceEnvironmentError> {
@@ -298,6 +299,12 @@ impl WorkspaceEnvironment {
     /// User-configured conflict marker style for materializing conflicts
     pub fn conflict_marker_style(&self) -> ConflictMarkerStyle {
         self.conflict_marker_style
+    }
+
+    /// Whether a stale working copy should be updated automatically instead
+    /// of failing, from `snapshot.auto-update-stale`.
+    pub fn auto_update_stale(&self) -> Result<bool, ConfigGetError> {
+        self.settings.get_bool("snapshot.auto-update-stale")
     }
 
     fn load_immutable_heads_expression(
