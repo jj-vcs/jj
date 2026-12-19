@@ -143,6 +143,13 @@ The following functions are defined.
   Surround **non-empty** content with texts such as parentheses.
 * `config(name: Stringify) -> Option<ConfigValue>`: Look up configuration
    value by `name`.
+* `env(name: Stringify) -> String`: Returns the value of the environment
+  variable named `name`, or an empty string if the variable is not set. The
+  result is a plain string, so Boolean conversion cannot distinguish an unset
+  variable from one set to an empty value; use `has_env()` for that.
+* `has_env(name: Stringify) -> Boolean`: Returns whether the environment
+  variable named `name` is set. Returns true even if the value is empty, and
+  false if the variable is not set.
 * `revset(revset: Stringify) -> List<Commit>`: Evaluates [a revset](revsets.md).
 
   The revset is evaluated once during template parsing if its value evaluates to
