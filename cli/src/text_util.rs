@@ -394,12 +394,17 @@ pub fn write_indented(
 ) -> io::Result<()> {
     let data = recorded_content.data();
     let mut new_line = true;
-    recorded_content.replay_with(formatter, |formatter, range| {
+    recorded_content.replay_with_recorded_labels(formatter, |formatter, range, labels| {
         for line in data[range].split_inclusive(|&c| c == b'\n') {
             if new_line && line != b"\n" {
-                // Prefix inherits the current labels. This is implementation detail
-                // and may be fixed later.
+                // Keep the prefix outside the content's labels.
+                for _ in labels {
+                    formatter.pop_label();
+                }
                 write_prefix(formatter)?;
+                for label in labels {
+                    formatter.push_label(label);
+                }
             }
             formatter.write_all(line)?;
             new_line = line.ends_with(b"\n");
@@ -1749,11 +1754,11 @@ mod tests {
                 |formatter| write_indented(formatter, &recorder, |fmt| write_prefix(fmt))
             ),
             @"
-        [38;5;1m>>foo[39m
-        [38;5;6m>>bar[39m
-        [38;5;6m>>baz[39m
+        >>[38;5;1mfoo[39m
+        >>[38;5;6mbar[39m
+        >>[38;5;6mbaz[39m
         [38;5;6m[39m
-        [38;5;6m>>quux[39m
+        >>[38;5;6mquux[39m
         "
         );
         Ok(())

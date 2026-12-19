@@ -717,25 +717,46 @@ impl FormatRecorder {
         formatter: &mut dyn Formatter,
         mut write_data: impl FnMut(&mut dyn Formatter, Range<usize>) -> io::Result<()>,
     ) -> io::Result<()> {
+        self.replay_with_recorded_labels(formatter, |formatter, range, _| {
+            write_data(formatter, range)
+        })
+    }
+
+    /// Replays recorded data with its active labels.
+    ///
+    /// The callback receives the labels pushed by this recording in stack
+    /// order, excluding any labels already on the destination formatter.
+    pub fn replay_with_recorded_labels(
+        &self,
+        formatter: &mut dyn Formatter,
+        mut write_data: impl FnMut(&mut dyn Formatter, Range<usize>, &[&str]) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let mut labels = Vec::new();
         let mut last_pos = 0;
-        let mut flush_data = |formatter: &mut dyn Formatter, pos| -> io::Result<()> {
+        let mut flush_data = |fmt: &mut dyn Formatter, pos, labels: &[&str]| -> io::Result<()> {
             if last_pos != pos {
-                write_data(formatter, last_pos..pos)?;
+                write_data(fmt, last_pos..pos, labels)?;
                 last_pos = pos;
             }
             Ok(())
         };
         for (pos, op) in &self.ops {
-            flush_data(formatter, *pos)?;
+            flush_data(formatter, *pos, &labels)?;
             match op {
-                FormatOp::PushLabel(label) => formatter.push_label(label),
-                FormatOp::PopLabel => formatter.pop_label(),
+                FormatOp::PushLabel(label) => {
+                    formatter.push_label(label);
+                    labels.push(label.as_str());
+                }
+                FormatOp::PopLabel => {
+                    formatter.pop_label();
+                    labels.pop();
+                }
                 FormatOp::RawEscapeSequence(raw_escape_sequence) => {
                     formatter.raw()?.write_all(raw_escape_sequence)?;
                 }
             }
         }
-        flush_data(formatter, self.data.len())
+        flush_data(formatter, self.data.len(), &labels)
     }
 }
 

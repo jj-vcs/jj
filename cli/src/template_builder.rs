@@ -5400,7 +5400,6 @@ mod tests {
         let mut env = TestTemplateEnv::new();
         env.add_color("error", crossterm::style::Color::DarkRed);
         env.add_color("warning", crossterm::style::Color::DarkYellow);
-        env.add_color("hint", crossterm::style::Color::DarkCyan);
 
         // Empty line shouldn't be indented. Not using insta here because we test
         // whitespace existence.
@@ -5412,16 +5411,16 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok(r#"indent("__", label("error", "a\n") ++ label("warning", "b\n"))"#),
             @"
-        [38;5;1m__a[39m
-        [38;5;3m__b[39m
+        __[38;5;1ma[39m
+        __[38;5;3mb[39m
         ");
 
         // "\n" in labeled text
         insta::assert_snapshot!(
             env.render_ok(r#"indent("__", label("error", "a") ++ label("warning", "b\nc"))"#),
             @"
-        [38;5;1m__a[38;5;3mb[39m
-        [38;5;3m__c[39m
+        __[38;5;1ma[38;5;3mb[39m
+        __[38;5;3mc[39m
         ");
 
         // Labeled prefix + unlabeled content
@@ -5432,14 +5431,13 @@ mod tests {
         [38;5;1mXX[39mb
         ");
 
-        // Nested indent, silly but works
+        // The inner prefix inherits the enclosing label, but not the content's.
         insta::assert_snapshot!(
-            env.render_ok(r#"indent(label("hint", "A"),
-                                    label("warning", indent(label("hint", "B"),
-                                                            label("error", "x\n") ++ "y")))"#),
+            env.render_labels(r#"indent("A", label("outer",
+                indent(label("prefix", "B"), label("body", "x\n") ++ "y")))"#),
             @"
-        [38;5;6mAB[38;5;1mx[39m
-        [38;5;6mAB[38;5;3my[39m
+        A<<outer prefix::B>><<outer body::x>>
+        A<<outer prefix::B>><<outer::y>>
         ");
     }
 
