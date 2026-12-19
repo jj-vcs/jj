@@ -192,7 +192,11 @@ pub(crate) async fn cmd_abandon(
     tx.finish(ui, transaction_description).await?;
 
     #[cfg(feature = "git")]
-    if jj_lib::git::get_git_backend(workspace_command.repo().store()).is_ok() {
+    if jj_lib::git::get_git_backend(workspace_command.repo().store()).is_ok()
+        && workspace_command
+            .settings()
+            .get_bool("hints.push-deleted-bookmarks")?
+    {
         let repo = workspace_command.repo().as_ref();
         if deleted_bookmarks
             .iter()
