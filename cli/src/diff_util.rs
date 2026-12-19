@@ -72,6 +72,7 @@ use jj_lib::files::ConflictDiffHunk;
 use jj_lib::files::DiffLineHunkSide;
 use jj_lib::files::DiffLineIterator;
 use jj_lib::files::DiffLineNumber;
+use jj_lib::matchers::Matchee;
 use jj_lib::matchers::Matcher;
 use jj_lib::merge::Diff;
 use jj_lib::merge::Merge;
@@ -717,7 +718,7 @@ pub async fn get_copy_records(
     let stream = store.get_copy_records(None, root, head)?;
     // TODO: test record.source as well? should be AND-ed or OR-ed?
     stream
-        .try_filter(|record| future::ready(matcher.matches(&record.target)))
+        .try_filter(|record| future::ready(matcher.matches(Matchee::new(&record.target))))
         .try_collect()
         .await
 }
