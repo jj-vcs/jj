@@ -459,3 +459,86 @@ fn test_bisect_abort() {
     let result = test_bisection(tx.repo(), &input_range, expected_tests, false);
     assert_eq!(result, BisectionResult::Abort);
 }
+
+#[test]
+fn test_bisect_diamond_skipped_deduplicated() {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    //   M
+    //  / \
+    // P1 P2
+    //  \ /
+    //   A
+    //   |
+    //   0
+    let mut tx = repo.start_transaction();
+    let root_commit = repo.store().root_commit().block_on();
+    let commit_a = write_random_commit(tx.repo_mut());
+    let commit_p1 = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    let commit_p2 = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    let commit_m = write_random_commit_with_parents(tx.repo_mut(), &[&commit_p1, &commit_p2]);
+
+    let root_commit_expr = ResolvedRevsetExpression::commit(root_commit.id().clone());
+    let input_range = ResolvedRevsetExpression::commit(commit_m.id().clone())
+        .ancestors()
+        .minus(&root_commit_expr);
+
+    let mut bisector = Bisector::new(tx.repo(), input_range, false)
+        .block_on()
+        .unwrap();
+    let result = loop {
+        match bisector.next_step().block_on().unwrap() {
+            NextStep::Verify { .. } => unreachable!(),
+            NextStep::Evaluate(commit) => {
+                assert_ne!(commit.id(), commit_m.id());
+                bisector.mark(commit.id().clone(), Evaluation::Skip);
+            }
+            NextStep::Done(result) => break result,
+        }
+    };
+
+    let BisectionResult::FoundDespiteSkips {
+        bad_commits,
+        possibly_bad,
+    } = result
+    else {
+        panic!("Expected FoundDespiteSkips, got {result:?}");
+    };
+    assert_eq!(bad_commits, vec![commit_m]);
+    assert_eq!(possibly_bad.len(), 3);
+    assert!(possibly_bad.contains(&commit_p1));
+    assert!(possibly_bad.contains(&commit_p2));
+    assert!(possibly_bad.contains(&commit_a));
+}
+
+#[test]
+fn test_bisect_skipped_parent_of_merge_is_ancestor_of_good() {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    //   M
+    //  /|
+    // | B
+    //  \|
+    //   A
+    //   |
+    //   0
+    let mut tx = repo.start_transaction();
+    let root_commit = repo.store().root_commit().block_on();
+    let commit_a = write_random_commit(tx.repo_mut());
+    let commit_b = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    let commit_m = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a, &commit_b]);
+
+    let input_range = ResolvedRevsetExpression::commit(commit_m.id().clone()).ancestors();
+
+    // commit_a is skipped, but it is an ancestor of the good commit_b, so it
+    // cannot be the first bad commit.
+    let expected_tests = [
+        (commit_a.id(), Evaluation::Skip),
+        (root_commit.id(), Evaluation::Good),
+        (commit_b.id(), Evaluation::Good),
+    ];
+    let result = test_bisection(tx.repo(), &input_range, expected_tests, false);
+    assert_eq!(result, BisectionResult::Found(vec![commit_m]));
+}
