@@ -137,6 +137,14 @@ fn test_annotate_merge() {
     royxmykx test.use 2001-02-03 08:05:13    3: new text from new commit 2
     [EOF]
     ");
+
+    // Select lines from both sides of the merge.
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=2:3"]);
+    insta::assert_snapshot!(output, @"
+    zsuskuln test.use 2001-02-03 08:05:11    2: new text from new commit 1
+    royxmykx test.use 2001-02-03 08:05:13    3: new text from new commit 2
+    [EOF]
+    ");
 }
 
 #[test]
@@ -185,6 +193,16 @@ fn test_annotate_conflicted() {
     yostqsxw test.use 2001-02-03 08:05:15    6: +++++++ royxmykx ad312256 "commit2"
     royxmykx test.use 2001-02-03 08:05:13    7: new text from new commit 2
     yostqsxw test.use 2001-02-03 08:05:15    8: >>>>>>> conflict 1 of 1 ends
+    [EOF]
+    "#);
+
+    // Line numbers count the conflict markers.
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=4:7"]);
+    insta::assert_snapshot!(output, @r#"
+    yostqsxw test.use 2001-02-03 08:05:15    4: \\\\\\\        to: zsuskuln 30cd4478 "commit1"
+    yostqsxw test.use 2001-02-03 08:05:15    5: +new text from new commit 1
+    yostqsxw test.use 2001-02-03 08:05:15    6: +++++++ royxmykx ad312256 "commit2"
+    royxmykx test.use 2001-02-03 08:05:13    7: new text from new commit 2
     [EOF]
     "#);
 }
@@ -310,4 +328,181 @@ fn test_annotate_with_template() {
     #2    6 ->    6: and a third!
     [EOF]
     ");
+
+    // The gap at line 5 starts a new hunk even though lines 4 and 6 come from
+    // the same commit. The adjacent ranges 2:2 and 3:3 have no gap in between.
+    let output = work_dir.run_jj([
+        "file", "annotate", "file.txt", "-T", template, "-L=2:2", "-L=3:3", "-L=4:4", "-L=6:6",
+    ]);
+    insta::assert_snapshot!(output, @"
+
+    rlvkpnrz commit1
+    2001-02-03 08:05:09 Test User <test.user@example.com>
+    #0    2 ->    2: new text from new commit 1
+    #0    3 ->    3: that splits into multiple lines
+
+    kkmpptxz commit2
+    2001-02-03 08:05:10 Test User <test.user@example.com>
+    #1    4 ->    4: new text from new commit 2
+
+    kkmpptxz commit2
+    2001-02-03 08:05:10 Test User <test.user@example.com>
+    #2    6 ->    6: and a third!
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_annotate_lines() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    let mut lines: Vec<_> = (1..=20).map(|i| format!("initial {i}")).collect();
+    work_dir.write_file("file.txt", lines.join("\n") + "\n");
+    work_dir.run_jj(["commit", "-m=initial"]).success();
+
+    lines.splice(5..5, (1..=3).map(|i| format!("inserted {i}")));
+    work_dir.write_file("file.txt", lines.join("\n") + "\n");
+    work_dir.run_jj(["commit", "-m=insert"]).success();
+
+    lines.splice(14..16, (1..=2).map(|i| format!("modified {i}")));
+    work_dir.write_file("file.txt", lines.join("\n") + "\n");
+    work_dir.run_jj(["commit", "-m=modify"]).success();
+
+    lines.drain(..2);
+    lines.extend((1..=2).map(|i| format!("appended {i}")));
+    work_dir.write_file("file.txt", lines.join("\n") + "\n");
+    work_dir
+        .run_jj(["describe", "-m=delete and append"])
+        .success();
+
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "--lines=5:8"]);
+    insta::assert_snapshot!(output, @"
+    rlvkpnrz test.use 2001-02-03 08:05:09    5: inserted 2
+    rlvkpnrz test.use 2001-02-03 08:05:09    6: inserted 3
+    qpvuntsm test.use 2001-02-03 08:05:08    7: initial 6
+    qpvuntsm test.use 2001-02-03 08:05:08    8: initial 7
+    [EOF]
+    ");
+
+    // Start line and count
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=11:+3"]);
+    insta::assert_snapshot!(output, @"
+    qpvuntsm test.use 2001-02-03 08:05:08   11: initial 10
+    qpvuntsm test.use 2001-02-03 08:05:08   12: initial 11
+    kkmpptxz test.use 2001-02-03 08:05:10   13: modified 1
+    [EOF]
+    ");
+
+    // Open-ended ranges
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=:2"]);
+    insta::assert_snapshot!(output, @"
+    qpvuntsm test.use 2001-02-03 08:05:08    1: initial 3
+    qpvuntsm test.use 2001-02-03 08:05:08    2: initial 4
+    [EOF]
+    ");
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=21:"]);
+    insta::assert_snapshot!(output, @"
+    qpvuntsm test.use 2001-02-03 08:05:08   21: initial 20
+    zsuskuln test.use 2001-02-03 08:05:11   22: appended 1
+    zsuskuln test.use 2001-02-03 08:05:11   23: appended 2
+    [EOF]
+    ");
+
+    // Out-of-order, repeated, and overlapping ranges are printed once in file
+    // order, with nothing in place of the gap.
+    let output = work_dir.run_jj([
+        "file", "annotate", "file.txt", "-L=14:15", "-L=3:5", "-L=4:+3", "-L=14:15",
+    ]);
+    insta::assert_snapshot!(output, @"
+    qpvuntsm test.use 2001-02-03 08:05:08    3: initial 5
+    rlvkpnrz test.use 2001-02-03 08:05:09    4: inserted 1
+    rlvkpnrz test.use 2001-02-03 08:05:09    5: inserted 2
+    rlvkpnrz test.use 2001-02-03 08:05:09    6: inserted 3
+    kkmpptxz test.use 2001-02-03 08:05:10   14: modified 2
+    qpvuntsm test.use 2001-02-03 08:05:08   15: initial 14
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_annotate_lines_at_revision() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file("file.txt", "a\nb\nc\nd\ne\nf\n");
+    work_dir.run_jj(["commit", "-m=initial"]).success();
+    work_dir.write_file("file.txt", "c\nd\ne\nf\ng\n");
+    work_dir.run_jj(["commit", "-m=commit1"]).success();
+    work_dir.write_file("file.txt", "x\ny\nz\nc\nd\ne\nf\ng\n");
+    work_dir.run_jj(["describe", "-m=commit2"]).success();
+
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=3:5"]);
+    insta::assert_snapshot!(output, @"
+    kkmpptxz test.use 2001-02-03 08:05:10    3: z
+    qpvuntsm test.use 2001-02-03 08:05:08    4: c
+    qpvuntsm test.use 2001-02-03 08:05:08    5: d
+    [EOF]
+    ");
+
+    // Line numbers refer to the file at the given revision.
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-r=@-", "-L=3:5"]);
+    insta::assert_snapshot!(output, @"
+    qpvuntsm test.use 2001-02-03 08:05:08    3: e
+    qpvuntsm test.use 2001-02-03 08:05:08    4: f
+    rlvkpnrz test.use 2001-02-03 08:05:09    5: g
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_annotate_lines_past_end() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    // The last line has no trailing newline.
+    work_dir.write_file("file.txt", "line1\nline2\nline3");
+    work_dir.write_file("empty.txt", "");
+    work_dir.run_jj(["describe", "-m=initial"]).success();
+
+    insta::allow_duplicates!(for range in ["2:100", "2:+100"] {
+        let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L", range]);
+        insta::assert_snapshot!(output, @"
+        qpvuntsm test.use 2001-02-03 08:05:08    2: line2
+        qpvuntsm test.use 2001-02-03 08:05:08    3: line3[EOF]
+        ");
+    });
+
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=4:10"]);
+    insta::assert_snapshot!(output, @"");
+
+    let output = work_dir.run_jj(["file", "annotate", "empty.txt", "-L=1:3"]);
+    insta::assert_snapshot!(output, @"");
+}
+
+#[test]
+fn test_annotate_lines_invalid_range() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file("file.txt", "line1\n");
+
+    let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L=7:5"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    error: invalid value '7:5' for '--lines <START:END>': start line 7 is after end line 5
+
+    For more information, try '--help'.
+    [EOF]
+    [exit status: 2]
+    ");
+
+    for range in ["0:3", "5:+0", "5", "a:b"] {
+        let output = work_dir.run_jj(["file", "annotate", "file.txt", "-L", range]);
+        assert_eq!(output.status.code(), Some(2), "{output}");
+    }
 }
