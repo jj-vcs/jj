@@ -99,28 +99,17 @@ pub fn elide_end<'a>(text: &'a str, ellipsis: &'a str, max_width: usize) -> (Cow
 ///
 /// The truncated string may have 0-width decomposed characters at start.
 fn truncate_start_pos(text: &str, max_width: usize) -> (usize, usize) {
-    truncate_start_pos_with_indices(
-        text.char_indices()
-            .rev()
-            .map(|(start, c)| (start + c.len_utf8(), c)),
-        max_width,
-    )
+    truncate_start_pos_bytes(text.as_bytes(), max_width)
 }
 
 fn truncate_start_pos_bytes(text: &[u8], max_width: usize) -> (usize, usize) {
-    truncate_start_pos_with_indices(
-        text.char_indices().rev().map(|(_, end, c)| (end, c)),
-        max_width,
-    )
-}
-
-fn truncate_start_pos_with_indices(
-    char_indices_rev: impl Iterator<Item = (usize, char)>,
-    max_width: usize,
-) -> (usize, usize) {
+    // Measure per grapheme cluster to match the callers' use of
+    // `UnicodeWidthStr::width()`. For example, an emoji presentation sequence
+    // such as `U+2764 U+FE0F` is a single 2-column cluster, whereas summing
+    // the width of each `char` gives 1.
     let mut acc_width = 0;
-    for (end, c) in char_indices_rev {
-        let new_width = acc_width + c.width().unwrap_or(0);
+    for (_, end, grapheme) in text.grapheme_indices().rev() {
+        let new_width = acc_width + grapheme.width();
         if new_width > max_width {
             return (end, acc_width);
         }
@@ -132,81 +121,53 @@ fn truncate_start_pos_with_indices(
 /// Shortens `text` to `max_width` by removing trailing characters, returning
 /// `(end_index, width)`.
 fn truncate_end_pos(text: &str, max_width: usize) -> (usize, usize) {
-    truncate_end_pos_with_indices(text.char_indices(), text.len(), max_width)
+    truncate_end_pos_bytes(text.as_bytes(), max_width)
 }
 
 fn truncate_end_pos_bytes(text: &[u8], max_width: usize) -> (usize, usize) {
-    truncate_end_pos_with_indices(
-        text.char_indices().map(|(start, _, c)| (start, c)),
-        text.len(),
-        max_width,
-    )
-}
-
-fn truncate_end_pos_with_indices(
-    char_indices_fwd: impl Iterator<Item = (usize, char)>,
-    text_len: usize,
-    max_width: usize,
-) -> (usize, usize) {
     let mut acc_width = 0;
-    for (start, c) in char_indices_fwd {
-        let new_width = acc_width + c.width().unwrap_or(0);
+    for (start, _, grapheme) in text.grapheme_indices() {
+        let new_width = acc_width + grapheme.width();
         if new_width > max_width {
             return (start, acc_width);
         }
         acc_width = new_width;
     }
-    (text_len, acc_width)
+    (text.len(), acc_width)
 }
 
 /// Skips `width` leading characters, returning `(start_index, skipped_width)`.
 ///
 /// The `skipped_width` may exceed the given `width` if `width` is not at
-/// character boundary.
+/// grapheme cluster boundary.
 ///
 /// The truncated string may have 0-width decomposed characters at start.
 fn skip_start_pos(text: &str, width: usize) -> (usize, usize) {
-    skip_start_pos_with_indices(text.char_indices(), text.len(), width)
-}
-
-fn skip_start_pos_with_indices(
-    char_indices_fwd: impl Iterator<Item = (usize, char)>,
-    text_len: usize,
-    width: usize,
-) -> (usize, usize) {
+    // Measure per grapheme cluster so the returned width is consistent with
+    // `truncate_start_pos()`.
     let mut acc_width = 0;
-    for (start, c) in char_indices_fwd {
+    for (start, _, grapheme) in text.as_bytes().grapheme_indices() {
         if acc_width >= width {
             return (start, acc_width);
         }
-        acc_width += c.width().unwrap_or(0);
+        acc_width += grapheme.width();
     }
-    (text_len, acc_width)
+    (text.len(), acc_width)
 }
 
 /// Skips `width` trailing characters, returning `(end_index, skipped_width)`.
 ///
 /// The `skipped_width` may exceed the given `width` if `width` is not at
-/// character boundary.
+/// grapheme cluster boundary.
 fn skip_end_pos(text: &str, width: usize) -> (usize, usize) {
-    skip_end_pos_with_indices(
-        text.char_indices()
-            .rev()
-            .map(|(start, c)| (start + c.len_utf8(), c)),
-        width,
-    )
-}
-
-fn skip_end_pos_with_indices(
-    char_indices_rev: impl Iterator<Item = (usize, char)>,
-    width: usize,
-) -> (usize, usize) {
+    // Measure per grapheme cluster so the returned width is consistent with
+    // `truncate_end_pos()`.
     let mut acc_width = 0;
-    for (end, c) in char_indices_rev {
+    for (_, end, grapheme) in text.as_bytes().grapheme_indices().rev() {
         if acc_width >= width {
             return (end, acc_width);
         }
-        acc_width += c.width().unwrap_or(0);
+        acc_width += grapheme.width();
     }
     (0, acc_width)
 }
@@ -814,6 +775,14 @@ mod tests {
             elide_start("a\u{300}bcde\u{300}", "A\u{300}CE\u{300}", 2),
             ("CE\u{300}".into(), 2)
         );
+
+        // `U+2764 U+FE0F` is a single 2-column grapheme cluster and shouldn't
+        // be split. (#10790)
+        let heart = "\u{2764}\u{fe0f}";
+        assert_eq!(elide_start(heart, "", 2), (heart.into(), 2));
+        assert_eq!(elide_start(heart, "", 1), ("".into(), 0));
+        assert_eq!(elide_start("a\u{2764}\u{fe0f}", "", 2), (heart.into(), 2));
+        assert_eq!(elide_start("a\u{2764}\u{fe0f}", "-", 2), ("-".into(), 1));
     }
 
     #[test]
@@ -887,6 +856,14 @@ mod tests {
             elide_end("a\u{300}bcde\u{300}", "A\u{300}CE\u{300}", 2),
             ("A\u{300}C".into(), 2)
         );
+
+        // `U+2764 U+FE0F` is a single 2-column grapheme cluster and shouldn't
+        // be split. (#10790)
+        let heart = "\u{2764}\u{fe0f}";
+        assert_eq!(elide_end(heart, "", 2), (heart.into(), 2));
+        assert_eq!(elide_end(heart, "", 1), ("".into(), 0));
+        assert_eq!(elide_end("\u{2764}\u{fe0f}x", "", 2), (heart.into(), 2));
+        assert_eq!(elide_end("x\u{2764}\u{fe0f}", "-", 2), ("x-".into(), 2));
     }
 
     #[test]
