@@ -78,9 +78,10 @@ pub struct ReadonlyTable {
     name: String,
     // Number of entries not counting the parent file
     num_local_entries: usize,
+    // Base data offset in bytes:
+    values_base: usize,
     // The file's entries in the raw format they're stored in on disk.
-    index: Vec<u8>,
-    values: Vec<u8>,
+    data: Vec<u8>,
 }
 
 impl ReadonlyTable {
@@ -114,15 +115,19 @@ impl ReadonlyTable {
         let index_size = num_local_entries * ReadonlyTableIndexEntry::size(key_size);
         let mut data = vec![];
         file.read_to_end(&mut data).map_err(to_load_err)?;
-        let values = data.split_off(index_size);
-        let index = data;
+        if data.len() < index_size {
+            return Err(to_load_err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unexpected data length",
+            )));
+        }
         Ok(Arc::new(Self {
             key_size,
             parent_file: maybe_parent_file,
             name,
             num_local_entries,
-            index,
-            values,
+            values_base: index_size,
+            data,
         }))
     }
 
@@ -141,14 +146,14 @@ impl ReadonlyTable {
 
     fn segment_value_offset_by_pos(&self, pos: usize) -> usize {
         if pos == self.num_local_entries {
-            self.values.len()
+            self.data.len() - self.values_base
         } else {
             ReadonlyTableIndexEntry::new(self, pos).value_offset()
         }
     }
 
     fn segment_value_by_pos(&self, pos: usize) -> &[u8] {
-        &self.values
+        &self.data[self.values_base..]
             [self.segment_value_offset_by_pos(pos)..self.segment_value_offset_by_pos(pos + 1)]
     }
 }
@@ -204,7 +209,7 @@ impl<'table> ReadonlyTableIndexEntry<'table> {
     fn new(table: &'table ReadonlyTable, pos: usize) -> Self {
         let entry_size = ReadonlyTableIndexEntry::size(table.key_size);
         let offset = entry_size * pos;
-        let data = &table.index[offset..][..entry_size];
+        let data = &table.data[..table.values_base][offset..][..entry_size];
         Self { data }
     }
 
@@ -632,6 +637,8 @@ impl TableStore {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use test_case::test_case;
 
     use super::*;
@@ -922,5 +929,25 @@ mod tests {
         let table = store.get_head()?;
         assert_eq!(table.get_value(b"abc"), Some(b"value".as_slice()));
         Ok(())
+    }
+
+    #[test]
+    fn stacked_table_load_truncated_index() {
+        let temp_dir = new_temp_dir();
+        let store = TableStore::init(temp_dir.path().to_path_buf(), 3);
+
+        let data = [
+            &b"\0\0\0\0"[..],   // no parent
+            &b"\x01\0\0\0"[..], // one entry
+            &b"abc"[..],        // index[0].key
+            &b"\0\0\0"[..],     // index[0].value_offset (truncated)
+        ]
+        .concat();
+        let result = ReadonlyTable::load_from(&mut &data[..], &store, "test".into(), 3);
+        assert_matches!(
+            result.err(),
+            Some(TableStoreError::LoadSegment { name, err })
+                if name == "test" && err.kind() == io::ErrorKind::InvalidData
+        );
     }
 }
