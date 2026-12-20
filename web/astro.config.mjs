@@ -3,7 +3,6 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
 import remarkDirective from 'remark-directive';
-import remarkGfm from 'remark-gfm';
 import remarkHeadingId from 'remark-heading-id';
 import remarkIncludeMarkdown from './plugins/remark-include-markdown.mjs';
 import remarkStableHeadingId from './plugins/remark-stable-heading-id.mjs';
@@ -17,7 +16,6 @@ export default defineConfig({
 	site: 'https://docs.jj-vcs.dev',
 	markdown: {
 		remarkPlugins: [
-			remarkGfm,
 			remarkDirective,
 			remarkIncludeMarkdown,
 			remarkYamlTable,
