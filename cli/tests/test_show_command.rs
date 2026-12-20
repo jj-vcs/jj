@@ -130,7 +130,7 @@ fn test_show_basic() {
     <<show commit::Author   : >>[38;5;3m<<show commit author name::Test User>>[39m<<show commit:: <>>[38;5;3m<<show commit author email local::test.user>><<show commit author email::@>><<show commit author email domain::example.com>>[39m<<show commit::> (>>[38;5;6m<<show commit author timestamp local format::2001-02-03 08:05:09>>[39m<<show commit::)>>
     <<show commit::Committer: >>[38;5;3m<<show commit committer name::Test User>>[39m<<show commit:: <>>[38;5;3m<<show commit committer email local::test.user>><<show commit committer email::@>><<show commit committer email domain::example.com>>[39m<<show commit::> (>>[38;5;6m<<show commit committer timestamp local format::2001-02-03 08:05:09>>[39m<<show commit::)>>
     <<show commit::>>
-    [38;5;3m<<show commit description placeholder::    (no description set)>>[39m<<show commit::>>
+    <<show commit::    >>[38;5;3m<<show commit description placeholder::(no description set)>>[39m<<show commit::>>
     <<show commit::>>
     [38;5;3m<<diff color_words header::Modified regular file file2:>>[39m
     [2m[38;5;1m<<diff color_words context removed line_number::   1>>[0m<<diff color_words context:: >>[2m[38;5;2m<<diff color_words context added line_number::   1>>[0m<<diff color_words context::: foo>>
@@ -222,7 +222,7 @@ fn test_show_basic() {
     <<show commit::Author   : >>[38;5;3m<<show commit author name::Test User>>[39m<<show commit:: <>>[38;5;3m<<show commit author email local::test.user>><<show commit author email::@>><<show commit author email domain::example.com>>[39m<<show commit::> (>>[38;5;6m<<show commit author timestamp local format::2001-02-03 08:05:09>>[39m<<show commit::)>>
     <<show commit::Committer: >>[38;5;3m<<show commit committer name::Test User>>[39m<<show commit:: <>>[38;5;3m<<show commit committer email local::test.user>><<show commit committer email::@>><<show commit committer email domain::example.com>>[39m<<show commit::> (>>[38;5;6m<<show commit committer timestamp local format::2001-02-03 08:05:09>>[39m<<show commit::)>>
     <<show commit::>>
-    [38;5;3m<<show commit description placeholder::    (no description set)>>[39m<<show commit::>>
+    <<show commit::    >>[38;5;3m<<show commit description placeholder::(no description set)>>[39m<<show commit::>>
     <<show commit::>>
     [1m<<diff git file_header::diff --git a/file2 b/file2>>[0m
     [1m<<diff git file_header::index 523a4a9de8..485b56a572 100644>>[0m

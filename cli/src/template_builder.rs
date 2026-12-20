@@ -5359,16 +5359,16 @@ mod tests {
         insta::assert_snapshot!(
             env.render_ok(r#"indent("__", label("error", "a\n") ++ label("warning", "b\n"))"#),
             @"
-        [38;5;1m__a[39m
-        [38;5;3m__b[39m
+        __[38;5;1ma[39m
+        __[38;5;3mb[39m
         ");
 
         // "\n" in labeled text
         insta::assert_snapshot!(
             env.render_ok(r#"indent("__", label("error", "a") ++ label("warning", "b\nc"))"#),
             @"
-        [38;5;1m__a[38;5;3mb[39m
-        [38;5;3m__c[39m
+        __[38;5;1ma[38;5;3mb[39m
+        __[38;5;3mc[39m
         ");
 
         // Labeled prefix + unlabeled content
