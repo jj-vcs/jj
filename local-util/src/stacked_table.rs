@@ -112,7 +112,14 @@ impl ReadonlyTable {
             None
         };
         let num_local_entries = read_u32(file)? as usize;
-        let index_size = num_local_entries * ReadonlyTableIndexEntry::size(key_size);
+        let index_size =
+            usize::checked_mul(num_local_entries, ReadonlyTableIndexEntry::size(key_size))
+                .ok_or_else(|| {
+                    to_load_err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "index size overflow",
+                    ))
+                })?;
         let mut data = vec![];
         file.read_to_end(&mut data).map_err(to_load_err)?;
         if data.len() < index_size {
@@ -944,6 +951,24 @@ mod tests {
         ]
         .concat();
         let result = ReadonlyTable::load_from(&mut &data[..], &store, "test".into(), 3);
+        assert_matches!(
+            result.err(),
+            Some(TableStoreError::LoadSegment { name, err })
+                if name == "test" && err.kind() == io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn stacked_table_load_index_size_overflow() {
+        let temp_dir = new_temp_dir();
+        let store = TableStore::init(temp_dir.path().to_path_buf(), 12);
+
+        let data = [
+            &b"\0\0\0\0"[..],                 // no parent
+            &0x10000000u32.to_le_bytes()[..], // overflows on 32bit platforms
+        ]
+        .concat();
+        let result = ReadonlyTable::load_from(&mut &data[..], &store, "test".into(), 12);
         assert_matches!(
             result.err(),
             Some(TableStoreError::LoadSegment { name, err })
