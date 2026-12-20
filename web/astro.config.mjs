@@ -1,4 +1,6 @@
 // @ts-check
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
@@ -12,6 +14,22 @@ import remarkYamlTable from './plugins/remark-yaml-table.mjs';
 
 const isPrerelease = process.env.JJ_DOCS_PRERELEASE === 'true';
 
+// List of files that may be included via ::include or ::yaml-table directives.
+// Hardcoded here to bust the cache when any of them change.
+const includableFiles = [
+	'AI_POLICY.md',
+	'CHANGELOG.md',
+	'GOVERNANCE.md',
+	'cli/tests/cli-reference@.md.snap',
+	'docs/git-command-table.yml',
+].map((file) => fileURLToPath(new URL(`../${file}`, import.meta.url)));
+
+// Input for the include plugins. Having the file content as part of the astro
+// config is what causes a cold build when any of the files change.
+const includableFileToContent = Object.fromEntries(
+	includableFiles.map((file) => [file, fs.readFileSync(file, 'utf-8')]),
+);
+
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://docs.jj-vcs.dev',
@@ -19,8 +37,8 @@ export default defineConfig({
 		processor: unified({
 			remarkPlugins: [
 				remarkDirective,
-				remarkIncludeMarkdown,
-				remarkYamlTable,
+				[remarkIncludeMarkdown, { includableFileToContent }],
+				[remarkYamlTable, { includableFileToContent }],
 				remarkHeadingId,
 				remarkStableHeadingId,
 				remarkStripMdExtension,
@@ -28,6 +46,19 @@ export default defineConfig({
 		}),
 	},
 	integrations: [
+		{
+			// Restart the dev server when an included file changes. That re-runs
+			// this config, which re-reads the files above.
+			name: 'jj-watch-includable-files',
+			hooks: {
+				'astro:config:setup': ({ addWatchFile }) =>
+					includableFiles.forEach((f) => addWatchFile(f)),
+				// Most files are outside Vite's root, so it doesn't watch them by default.
+				'astro:server:setup': ({ server }) => {
+					server.watcher.add(includableFiles);
+				},
+			},
+		},
 		mermaid(),
 		starlight({
 			routeMiddleware: './src/routeData.ts',

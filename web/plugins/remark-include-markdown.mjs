@@ -12,14 +12,13 @@
  *   - stripLinkPrefix: Optional string prefix to strip from links
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { visit } from 'unist-util-visit';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 
-export default function remarkIncludeMarkdown() {
+export default function remarkIncludeMarkdown({ includableFileToContent }) {
   return (tree, file) => {
     const includes = [];
 
@@ -36,12 +35,12 @@ export default function remarkIncludeMarkdown() {
       // Resolve the file path relative to the file containing the directive
       const resolvedPath = path.resolve(file.dirname, filePath);
 
-      if (!fs.existsSync(resolvedPath)) {
-        console.warn(`Include file not found: ${resolvedPath}`);
-        return;
+      let content = includableFileToContent[resolvedPath];
+      if (content === undefined) {
+        throw new Error(
+          `${file.path}: ${filePath} is not listed in includableFiles in astro.config.mjs`,
+        );
       }
-
-      let content = fs.readFileSync(resolvedPath, 'utf-8');
 
       // Handle start marker
       const startMarker = node.attributes?.start;

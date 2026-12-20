@@ -8,7 +8,6 @@
  * and the keys become column headers.
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { visit } from 'unist-util-visit';
@@ -16,7 +15,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 
-export default function remarkYamlTable() {
+export default function remarkYamlTable({ includableFileToContent }) {
   return (tree, file) => {
     const replacements = [];
 
@@ -33,12 +32,13 @@ export default function remarkYamlTable() {
       // Resolve the file path relative to the file containing the directive
       const resolvedPath = path.resolve(file.dirname, filePath);
 
-      if (!fs.existsSync(resolvedPath)) {
-        console.warn(`YAML file not found: ${resolvedPath}`);
-        return;
+      const content = includableFileToContent[resolvedPath];
+      if (content === undefined) {
+        throw new Error(
+          `${file.path}: ${filePath} is not listed in includableFiles in astro.config.mjs`,
+        );
       }
 
-      const content = fs.readFileSync(resolvedPath, 'utf-8');
       let data;
       try {
         data = yaml.load(content);
