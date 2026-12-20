@@ -1,13 +1,14 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
+import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
 import remarkDirective from 'remark-directive';
 import remarkHeadingId from 'remark-heading-id';
 import remarkIncludeMarkdown from './plugins/remark-include-markdown.mjs';
 import remarkStableHeadingId from './plugins/remark-stable-heading-id.mjs';
+import remarkStripMdExtension from './plugins/remark-strip-md-extension.mjs';
 import remarkYamlTable from './plugins/remark-yaml-table.mjs';
-import starlightStripMdExtension from './plugins/starlight-strip-md-extension.mjs';
 
 const isPrerelease = process.env.JJ_DOCS_PRERELEASE === 'true';
 
@@ -15,18 +16,20 @@ const isPrerelease = process.env.JJ_DOCS_PRERELEASE === 'true';
 export default defineConfig({
 	site: 'https://docs.jj-vcs.dev',
 	markdown: {
-		remarkPlugins: [
-			remarkDirective,
-			remarkIncludeMarkdown,
-			remarkYamlTable,
-			remarkHeadingId,
-			remarkStableHeadingId,
-		],
+		processor: unified({
+			remarkPlugins: [
+				remarkDirective,
+				remarkIncludeMarkdown,
+				remarkYamlTable,
+				remarkHeadingId,
+				remarkStableHeadingId,
+				remarkStripMdExtension,
+			],
+		}),
 	},
 	integrations: [
 		mermaid(),
 		starlight({
-			plugins: [starlightStripMdExtension()],
 			routeMiddleware: './src/routeData.ts',
 			title: isPrerelease ? 'Jujutsu docs (prerelease)' : 'Jujutsu docs',
 			favicon: "/images/jj-logo.svg",
