@@ -15,6 +15,7 @@
 use std::borrow::Cow;
 use std::cmp;
 use std::io;
+use std::io::Write as _;
 use std::ops::Range;
 
 use bstr::ByteSlice as _;
@@ -23,6 +24,7 @@ use unicode_width::UnicodeWidthStr as _;
 
 use crate::formatter::FormatRecorder;
 use crate::formatter::Formatter;
+use crate::formatter::LabelTrackingFormatter;
 
 pub fn complete_newline(s: impl Into<String>) -> String {
     let mut s = s.into();
@@ -392,14 +394,13 @@ pub fn write_indented(
     recorded_content: &FormatRecorder,
     mut write_prefix: impl FnMut(&mut dyn Formatter) -> io::Result<()>,
 ) -> io::Result<()> {
+    let mut formatter = LabelTrackingFormatter::new(formatter);
     let data = recorded_content.data();
     let mut new_line = true;
-    recorded_content.replay_with(formatter, |formatter, range| {
+    recorded_content.replay_with(&mut formatter, |formatter, range| {
         for line in data[range].split_inclusive(|&c| c == b'\n') {
             if new_line && line != b"\n" {
-                // Prefix inherits the current labels. This is implementation detail
-                // and may be fixed later.
-                write_prefix(formatter)?;
+                formatter.without_labels(|f| write_prefix(f))?;
             }
             formatter.write_all(line)?;
             new_line = line.ends_with(b"\n");
@@ -669,8 +670,6 @@ pub fn parse_author(author: &str) -> Result<(String, String), &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
-
     use indoc::indoc;
     use jj_lib::config::ConfigLayer;
     use jj_lib::config::ConfigSource;
@@ -1749,11 +1748,11 @@ mod tests {
                 |formatter| write_indented(formatter, &recorder, |fmt| write_prefix(fmt))
             ),
             @"
-        [38;5;1m>>foo[39m
-        [38;5;6m>>bar[39m
-        [38;5;6m>>baz[39m
+        >>[38;5;1mfoo[39m
+        >>[38;5;6mbar[39m
+        >>[38;5;6mbaz[39m
         [38;5;6m[39m
-        [38;5;6m>>quux[39m
+        >>[38;5;6mquux[39m
         "
         );
         Ok(())

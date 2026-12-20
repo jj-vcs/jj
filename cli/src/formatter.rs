@@ -712,13 +712,13 @@ impl FormatRecorder {
         })
     }
 
-    pub fn replay_with(
+    pub fn replay_with<T: Formatter + ?Sized>(
         &self,
-        formatter: &mut dyn Formatter,
-        mut write_data: impl FnMut(&mut dyn Formatter, Range<usize>) -> io::Result<()>,
+        formatter: &mut T,
+        mut write_data: impl FnMut(&mut T, Range<usize>) -> io::Result<()>,
     ) -> io::Result<()> {
         let mut last_pos = 0;
-        let mut flush_data = |formatter: &mut dyn Formatter, pos| -> io::Result<()> {
+        let mut flush_data = |formatter: &mut T, pos| -> io::Result<()> {
             if last_pos != pos {
                 write_data(formatter, last_pos..pos)?;
                 last_pos = pos;
@@ -778,6 +778,65 @@ impl Formatter for FormatRecorder {
 
     fn maybe_color(&self) -> bool {
         self.maybe_color
+    }
+}
+
+/// Formatter wrapper that tracks active labels.
+pub struct LabelTrackingFormatter<T> {
+    formatter: T,
+    labels: Vec<String>,
+}
+
+impl<T: Formatter> LabelTrackingFormatter<T> {
+    pub fn new(formatter: T) -> Self {
+        Self {
+            formatter,
+            labels: vec![],
+        }
+    }
+
+    /// Writes data without the labels tracked by this wrapper.
+    ///
+    /// Labels already on the underlying formatter remain active.
+    pub fn without_labels<R>(&mut self, f: impl FnOnce(&mut T) -> R) -> R {
+        for _ in &self.labels {
+            self.formatter.pop_label();
+        }
+        let result = f(&mut self.formatter);
+        for label in &self.labels {
+            self.formatter.push_label(label);
+        }
+        result
+    }
+}
+
+impl<T: Write> Write for LabelTrackingFormatter<T> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.formatter.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.formatter.flush()
+    }
+}
+
+impl<T: Formatter> Formatter for LabelTrackingFormatter<T> {
+    fn raw(&mut self) -> io::Result<Box<dyn Write + '_>> {
+        self.formatter.raw()
+    }
+
+    fn push_label(&mut self, label: &str) {
+        self.formatter.push_label(label);
+        self.labels.push(label.to_owned());
+    }
+
+    fn pop_label(&mut self) {
+        self.labels.pop();
+        self.formatter.pop_label();
+    }
+
+    fn maybe_color(&self) -> bool {
+        self.formatter.maybe_color()
     }
 }
 

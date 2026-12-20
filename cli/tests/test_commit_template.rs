@@ -479,7 +479,7 @@ fn test_log_builtin_templates_colored() {
     │  Author   : [38;5;1m(no name set)[39m <[38;5;1m(no email set)[39m> ([38;5;6m2001-02-03 08:05:08[39m)
     │  Committer: [38;5;1m(no name set)[39m <[38;5;1m(no email set)[39m> ([38;5;6m2001-02-03 08:05:08[39m)
     │
-    │  [38;5;2m    (no description set)[39m
+    │      [38;5;2m(no description set)[39m
     │
     [1m[38;5;14m◆[0m  Commit ID: [38;5;4me8849ae12c709f2321908879bc724fdb2ab8a781[39m
     │  Change ID: [38;5;5mqpvuntsmwlqtpsluzzsnyyzlmlwvmlnu[39m
@@ -487,14 +487,14 @@ fn test_log_builtin_templates_colored() {
     │  Author   : [38;5;3mTest User[39m <[38;5;3mtest.user@example.com[39m> ([38;5;6m2001-02-03 08:05:07[39m)
     │  Committer: [38;5;3mTest User[39m <[38;5;3mtest.user@example.com[39m> ([38;5;6m2001-02-03 08:05:07[39m)
     │
-    │  [38;5;2m    (no description set)[39m
+    │      [38;5;2m(no description set)[39m
     │
     [1m[38;5;14m◆[0m  Commit ID: [38;5;4m0000000000000000000000000000000000000000[39m
        Change ID: [38;5;5mzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz[39m
        Author   : [38;5;1m(no name set)[39m <[38;5;1m(no email set)[39m> ([38;5;6m1970-01-01 11:00:00[39m)
        Committer: [38;5;1m(no name set)[39m <[38;5;1m(no email set)[39m> ([38;5;6m1970-01-01 11:00:00[39m)
 
-       [38;5;2m    (no description set)[39m
+           [38;5;2m(no description set)[39m
 
     [EOF]
     ");
@@ -550,7 +550,7 @@ fn test_log_builtin_templates_colored_debug() {
     <<graph line0::│>>  <<log commit::Author   : >>[38;5;1m<<log commit name placeholder::(no name set)>>[39m<<log commit:: <>>[38;5;1m<<log commit email placeholder::(no email set)>>[39m<<log commit::> (>>[38;5;6m<<log commit author timestamp local format::2001-02-03 08:05:08>>[39m<<log commit::)>>
     <<graph line0::│>>  <<log commit::Committer: >>[38;5;1m<<log commit name placeholder::(no name set)>>[39m<<log commit:: <>>[38;5;1m<<log commit email placeholder::(no email set)>>[39m<<log commit::> (>>[38;5;6m<<log commit committer timestamp local format::2001-02-03 08:05:08>>[39m<<log commit::)>>
     <<graph line0::│>>  <<log commit::>>
-    <<graph line0::│>>  [38;5;2m<<log commit empty description placeholder::    (no description set)>>[39m<<log commit::>>
+    <<graph line0::│>>  <<log commit::    >>[38;5;2m<<log commit empty description placeholder::(no description set)>>[39m<<log commit::>>
     <<graph line0::│>>  <<log commit::>>
     [1m[38;5;14m<<graph line0 log commit node immutable::◆>>[0m  <<log commit::Commit ID: >>[38;5;4m<<log commit commit_id::e8849ae12c709f2321908879bc724fdb2ab8a781>>[39m<<log commit::>>
     <<graph line0::│>>  <<log commit::Change ID: >>[38;5;5m<<log commit change_id::qpvuntsmwlqtpsluzzsnyyzlmlwvmlnu>>[39m<<log commit::>>
@@ -558,14 +558,14 @@ fn test_log_builtin_templates_colored_debug() {
     <<graph line0::│>>  <<log commit::Author   : >>[38;5;3m<<log commit author name::Test User>>[39m<<log commit:: <>>[38;5;3m<<log commit author email local::test.user>><<log commit author email::@>><<log commit author email domain::example.com>>[39m<<log commit::> (>>[38;5;6m<<log commit author timestamp local format::2001-02-03 08:05:07>>[39m<<log commit::)>>
     <<graph line0::│>>  <<log commit::Committer: >>[38;5;3m<<log commit committer name::Test User>>[39m<<log commit:: <>>[38;5;3m<<log commit committer email local::test.user>><<log commit committer email::@>><<log commit committer email domain::example.com>>[39m<<log commit::> (>>[38;5;6m<<log commit committer timestamp local format::2001-02-03 08:05:07>>[39m<<log commit::)>>
     <<graph line0::│>>  <<log commit::>>
-    <<graph line0::│>>  [38;5;2m<<log commit empty description placeholder::    (no description set)>>[39m<<log commit::>>
+    <<graph line0::│>>  <<log commit::    >>[38;5;2m<<log commit empty description placeholder::(no description set)>>[39m<<log commit::>>
     <<graph line0::│>>  <<log commit::>>
     [1m[38;5;14m<<graph line0 log commit node immutable::◆>>[0m  <<log commit::Commit ID: >>[38;5;4m<<log commit commit_id::0000000000000000000000000000000000000000>>[39m<<log commit::>>
        <<log commit::Change ID: >>[38;5;5m<<log commit change_id::zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz>>[39m<<log commit::>>
        <<log commit::Author   : >>[38;5;1m<<log commit name placeholder::(no name set)>>[39m<<log commit:: <>>[38;5;1m<<log commit email placeholder::(no email set)>>[39m<<log commit::> (>>[38;5;6m<<log commit author timestamp local format::1970-01-01 11:00:00>>[39m<<log commit::)>>
        <<log commit::Committer: >>[38;5;1m<<log commit name placeholder::(no name set)>>[39m<<log commit:: <>>[38;5;1m<<log commit email placeholder::(no email set)>>[39m<<log commit::> (>>[38;5;6m<<log commit committer timestamp local format::1970-01-01 11:00:00>>[39m<<log commit::)>>
        <<log commit::>>
-       [38;5;2m<<log commit empty description placeholder::    (no description set)>>[39m<<log commit::>>
+       <<log commit::    >>[38;5;2m<<log commit empty description placeholder::(no description set)>>[39m<<log commit::>>
        <<log commit::>>
     [EOF]
     ");
