@@ -1169,31 +1169,6 @@ fn test_converge_with_inconsistent_parents() {
     [exit status: 1]
     ");
 
-    // Run the command again, but this time choose to abort at the prompt.
-    let output =
-        work_dir.run_jj_with(|cmd| force_interactive(cmd).args(["converge"]).write_stdin("q\n"));
-    insta::assert_snapshot!(output, @"
-    ------- stderr -------
-    Found 1 divergent change(s) in the specified revset:
-    - Change: vruxwmqvtpmx with 2 commits:
-        vruxwmqv/0 4bcd1134 d1 | (divergent) d2
-        vruxwmqv/1 c3de3020 d2 | (divergent) d2
-
-    Attempting to converge change vruxwmqvtpmx...
-
-    Could not determine automatically which parents to use
-    1: 4bcd1134ba57:
-          Parent: royxmykx b616a3ce c | c
-    2: c3de3020707a:
-          Parent: zsuskuln 38bded60 b | b
-    q: abort
-    Enter the index of the commit whose parents you want to use: 
-
-    Error: Aborting... nothing changed.
-    [EOF]
-    [exit status: 1]
-    ");
-
     // Run the command one more time, this time the user chooses parents.
     let output =
         work_dir.run_jj_with(|cmd| force_interactive(cmd).args(["converge"]).write_stdin("2\n"));
@@ -1211,18 +1186,17 @@ fn test_converge_with_inconsistent_parents() {
           Parent: royxmykx b616a3ce c | c
     2: c3de3020707a:
           Parent: zsuskuln 38bded60 b | b
-    q: abort
     Enter the index of the commit whose parents you want to use: 
 
-    Successfully converged change: created commit 5a4258f7aa61.
-    Working copy  (@) now at: vruxwmqv 5a4258f7 d1 d2 | d2
+    Successfully converged change: created commit 1a8c8c416f29.
+    Working copy  (@) now at: vruxwmqv 1a8c8c41 d1 d2 | d2
     Parent commit (@-)      : zsuskuln 38bded60 b | b
     [EOF]
     ");
 
     // Verify the commit graph after converge
     insta::assert_snapshot!(get_long_log_output(&work_dir), @"
-    @  d1 d2  vruxwmqv  5a4258f7 - description: d2
+    @  d1 d2  vruxwmqv  1a8c8c41 - description: d2
     ○  b  zsuskuln  38bded60 - description: b
     │ ○  c  royxmykx  b616a3ce - description: c
     ├─╯
@@ -1234,7 +1208,7 @@ fn test_converge_with_inconsistent_parents() {
 
     // Verify the evolution history after converge
     insta::assert_snapshot!(get_evolog(&work_dir, "d2"), @"
-    @    vruxwmqv 5a4258f7 d2
+    @    vruxwmqv 1a8c8c41 d2
     ├─╮
     │ ○  vruxwmqv/2 c3de3020 (hidden) d2
     ○ │  vruxwmqv/1 4bcd1134 (hidden) d2

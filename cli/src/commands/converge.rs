@@ -598,15 +598,9 @@ where
         write!(ui.stderr_formatter(), "{}: {}", index + 1, display_string)?;
         choices.push(format!("{}", index + 1));
     }
-    writeln!(ui.stderr_formatter(), "q: abort")?;
-    choices.push("q".to_string());
     let index = ui.prompt_choice(prompt, &choices, None)?;
     writeln!(ui.status(), "\n")?;
-    if index >= distinct_values.len() {
-        Err(user_error("Aborting... nothing changed."))
-    } else {
-        Ok(distinct_values.get_index(index).unwrap().0.clone())
-    }
+    Ok(distinct_values.get_index(index).unwrap().0.clone())
 }
 
 fn materialize_conflicted_description(
