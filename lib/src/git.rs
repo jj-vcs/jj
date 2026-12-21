@@ -2039,9 +2039,12 @@ pub enum GitUnlinkWorktreeError {
     /// Failed to remove the `.git` gitlink file.
     #[error("Failed to remove .git gitlink file")]
     RemoveGitLink(#[source] PathError),
-    /// Error from the Git subprocess.
+    /// Failed to remove the worktree bookkeeping directory.
+    #[error("Failed to remove worktree bookkeeping directory")]
+    RemoveWorktreeMeta(#[source] PathError),
+    /// Error opening the worktree repository.
     #[error(transparent)]
-    Subprocess(#[from] GitSubprocessError),
+    GitRepoAtWorkdir(#[from] GitRepoAtWorkdirError),
     /// The repo is not backed by a [`GitBackend`].
     #[error(transparent)]
     UnexpectedBackend(#[from] UnexpectedGitBackendError),
@@ -2055,13 +2058,12 @@ pub enum GitUnlinkWorktreeError {
 /// gitlink and Git's bookkeeping under `.git/worktrees/` are removed. This is
 /// the inverse of [`create_worktree()`], which likewise only sets those up.
 ///
-/// The gitlink is removed before the bookkeeping is pruned, so an error means
-/// either that nothing was done, or that the worktree is already disconnected
-/// and only stale metadata remains. Neither is worth failing a command over,
-/// so callers may treat all errors as non-fatal.
+/// The registration is resolved and removed before the gitlink is deleted, so
+/// an error means either that nothing was done, or that the worktree is
+/// already disconnected and only stale metadata remains. Neither is worth
+/// failing a command over, so callers may treat all errors as non-fatal.
 pub fn unlink_worktree(
     store: &Store,
-    subprocess_options: GitSubprocessOptions,
     worktree_path: &Path,
 ) -> Result<bool, GitUnlinkWorktreeError> {
     let dot_git = worktree_path.join(".git");
@@ -2069,16 +2071,29 @@ pub fn unlink_worktree(
         return Ok(false);
     }
     let git_backend = get_git_backend(store)?;
-    // `git worktree remove` isn't used because it deletes the directory
-    // contents, and forgetting a workspace should preserve its files.
+    let git_repo = git_backend.open_git_repo_at_workdir(worktree_path)?;
+
+    // Git's porcelain doesn't have a method that would directly do what
+    // we need here - remove all metadata of our worktree, while preserving
+    // the directory contents.
+    // `git worktree remove` can't be used -  it deletes the worktree contents,
+    // which forgetting a workspace must preserve. `git worktree prune` can't be
+    // used either - it drops "sibling" worktrees that are merely missing at the moment
+    // (e.g. on unmounted storage).
+    //
+    // `git_dir()` of a linked worktree is its private directory under the
+    // main repo's `worktrees/` dir. the main worktree has no separate
+    // bookkeeping to remove and cannot be unlinked.
+    if git_repo.worktree().is_none_or(|w| w.is_main()) {
+        return Ok(false);
+    }
+    let worktree_git_dir = git_repo.git_dir();
+    std::fs::remove_dir_all(worktree_git_dir)
+        .context(worktree_git_dir)
+        .map_err(GitUnlinkWorktreeError::RemoveWorktreeMeta)?;
     std::fs::remove_file(&dot_git)
         .context(&dot_git)
         .map_err(GitUnlinkWorktreeError::RemoveGitLink)?;
-    // TODO: `git worktree prune` removes metadata for all worktrees whose
-    // working directories are missing, not just the one we removed. Ideally
-    // we'd target only the specific worktree.
-    let git_ctx = GitSubprocessContext::from_git_backend(git_backend, subprocess_options);
-    git_ctx.spawn_worktree_prune()?;
     Ok(true)
 }
 
