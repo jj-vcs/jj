@@ -2831,6 +2831,9 @@ name = "jj-frontend"
 version = "0.48.0"
 dependencies = [
  "async-trait",
+ "bstr",
+ "eyre",
+ "insta",
  "jiff",
  "jj-lib",
  "thiserror 2.0.21",
