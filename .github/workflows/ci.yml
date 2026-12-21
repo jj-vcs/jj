@@ -82,7 +82,7 @@ jobs:
         toolchain: 1.97.1
         # comma-separated list of extra targets to install
         targets: ${{ matrix.extra_targets }}
-    - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6
+    - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02
       with:
         tool: nextest
     - name: Install mold
@@ -178,7 +178,7 @@ jobs:
         with:
           persist-credentials: false
       # Keep the version in sync with mise and the Nix development shell.
-      - uses: rvben/rumdl@34f714c2914c35f30808824570a2666a6a6a88f9 # v0.3.11
+      - uses: rvben/rumdl@237760b9734bb27a55594226f9a5aa91eeb33d90 # v0.4.2
         with:
           version: "0.2.78"
           config: .config/rumdl.toml
@@ -292,7 +292,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '22'
           package-manager-cache: false
