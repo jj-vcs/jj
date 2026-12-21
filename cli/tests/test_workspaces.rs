@@ -3213,6 +3213,83 @@ fn test_workspaces_add_colocated_unborn_head() {
     assert!(!test_env.env_root().join("tertiary/file").exists());
 }
 
+/// A colocated workspace's Git worktree must be readable by every Git that can
+/// read the repository. Relative worktree paths make Git 2.48 and later set
+/// `extensions.relativeWorktrees` in the shared config, and older Git then
+/// refuses every command in the repository and all its worktrees. So jj leaves
+/// the choice to Git's own `worktree.useRelativePaths`, whose default is
+/// absolute paths.
+#[test]
+fn test_workspaces_add_colocated_absolute_worktree_paths() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config("git.colocate = true");
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "main"])
+        .success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.write_file("file", "contents");
+    main_dir.run_jj(["commit", "-m", "initial"]).success();
+
+    // A new directory: `git worktree add` makes the worktree in place.
+    main_dir
+        .run_jj(["workspace", "add", "-r", "@-", "../secondary"])
+        .success();
+    assert_absolute_worktree(test_env.env_root(), "secondary");
+
+    // A populated directory: the worktree is made in a temporary directory and
+    // its paths are fixed with `git worktree repair`.
+    main_dir
+        .run_jj([
+            "workspace",
+            "add",
+            "--no-colocate",
+            "-r",
+            "@-",
+            "../tertiary",
+        ])
+        .success();
+    test_env
+        .work_dir("tertiary")
+        .run_jj(["git", "colocation", "enable"])
+        .success();
+    assert_absolute_worktree(test_env.env_root(), "tertiary");
+}
+
+/// Asserts that the repository at `root/main` sets no
+/// `extensions.relativeWorktrees`, and that the worktree at `root/workspace`
+/// and its bookkeeping in that repository point at each other by absolute
+/// paths.
+fn assert_absolute_worktree(root: &std::path::Path, workspace: &str) {
+    let config = std::fs::read_to_string(root.join("main/.git/config")).unwrap();
+    assert!(
+        !config.to_lowercase().contains("relativeworktrees"),
+        "after adding {workspace}, the repository config sets \
+         extensions.relativeWorktrees:\n{config}"
+    );
+    let gitlink_path = root.join(workspace).join(".git");
+    let gitlink = std::fs::read_to_string(&gitlink_path).unwrap();
+    let admin_dir = std::path::PathBuf::from(gitlink.trim().strip_prefix("gitdir: ").unwrap());
+    assert!(
+        admin_dir.is_absolute(),
+        "{} names a relative gitdir: {gitlink}",
+        gitlink_path.display()
+    );
+    let back_link_path = admin_dir.join("gitdir");
+    let back_link = std::fs::read_to_string(&back_link_path).unwrap();
+    assert!(
+        std::path::Path::new(back_link.trim()).is_absolute(),
+        "{} names a relative path: {back_link}",
+        back_link_path.display()
+    );
+    assert_eq!(
+        std::fs::canonicalize(back_link.trim()).unwrap(),
+        std::fs::canonicalize(&gitlink_path).unwrap(),
+        "{} does not name {}",
+        back_link_path.display(),
+        gitlink_path.display()
+    );
+}
+
 /// Returns the repo's Git HEAD: the ref name if HEAD points at a ref, or the
 /// commit id if HEAD is detached.
 fn git_head(repo: &gix::Repository) -> String {
