@@ -131,6 +131,7 @@ impl Rule {
             Self::formal_parameters => DepthRole::Ignore,
             Self::pattern => DepthRole::Ignore,
             Self::pattern_value_expression => DepthRole::Ignore,
+            Self::remote_bookmark => DepthRole::Ignore,
             Self::primary => DepthRole::Ignore,
             Self::neighbors_expression => DepthRole::Ignore,
             Self::range_expression => DepthRole::Ignore,
@@ -187,6 +188,7 @@ impl Rule {
             Self::formal_parameters => None,
             Self::pattern => None,
             Self::pattern_value_expression => None,
+            Self::remote_bookmark => None,
             Self::primary => None,
             Self::neighbors_expression => None,
             Self::range_expression => None,
@@ -381,6 +383,8 @@ pub enum ExpressionKind<'i> {
     Pattern(Box<PatternNode<'i>>),
     /// `<name>@<remote>`
     RemoteSymbol(RemoteRefSymbolBuf),
+    /// `remote_bookmark(<name>@<remote>)`
+    RemoteBookmark(RemoteRefSymbolBuf),
     /// `<name>@`
     AtWorkspace(String),
     /// `@`
@@ -411,6 +415,7 @@ impl<'i> FoldableExpression<'i> for ExpressionKind<'i> {
             Self::String(_) => Ok(self),
             Self::Pattern(pattern) => folder.fold_pattern(pattern, span),
             Self::RemoteSymbol(_)
+            | Self::RemoteBookmark(_)
             | ExpressionKind::AtWorkspace(_)
             | Self::AtCurrentWorkspace
             | Self::DagRangeAll
@@ -630,6 +635,13 @@ fn parse_primary_node(pair: Pair<Rule>) -> Result<ExpressionNode, RevsetParseErr
     let expr = match first.as_rule() {
         // Ignore inner span to preserve parenthesized expression as such.
         Rule::expression => parse_expression_node(first)?.kind,
+        Rule::remote_bookmark => {
+            let [name, _, remote] = first.into_inner().collect_array().unwrap();
+            ExpressionKind::RemoteBookmark(RemoteRefSymbolBuf {
+                name: parse_as_string_literal(name).into(),
+                remote: parse_as_string_literal(remote).into(),
+            })
+        }
         Rule::function => {
             let function = Box::new(FUNCTION_CALL_PARSER.parse(
                 first,
@@ -995,6 +1007,7 @@ mod tests {
                 ExpressionKind::Pattern(pattern)
             }
             ExpressionKind::RemoteSymbol(_)
+            | ExpressionKind::RemoteBookmark(_)
             | ExpressionKind::AtWorkspace(_)
             | ExpressionKind::AtCurrentWorkspace
             | ExpressionKind::DagRangeAll
