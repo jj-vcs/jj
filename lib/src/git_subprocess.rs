@@ -46,8 +46,9 @@ use crate::git::RefToPush;
 // * 2.40 still receives security patches (latest one was in Jan/2025)
 // * 2.41.0 introduced `git fetch --porcelain`
 // * 2.42.0 introduced `git worktree add --orphan`
+// * 2.48.0 introduced `git worktree add --relative-paths`
 // If bumped, please update ../../docs/install-and-setup.mdx
-const MINIMUM_GIT_VERSION: &str = "2.42.0";
+const MINIMUM_GIT_VERSION: &str = "2.48.0";
 
 /// Error originating by a Git subprocess
 #[derive(Error, Debug)]
@@ -309,11 +310,10 @@ impl GitSubprocessContext {
     /// but leaves that branch unborn, so the caller can move HEAD off it
     /// before anyone sees the worktree.
     ///
-    /// The paths Git records follow Git's `worktree.useRelativePaths` setting,
-    /// which defaults to absolute paths. jj does not turn it on: relative
-    /// paths make Git 2.48 and later set `extensions.relativeWorktrees` in
-    /// the repository's config, and older Git then refuses every command in
-    /// the repository and all its worktrees.
+    /// `--relative-paths` makes the worktree and the repository point at
+    /// each other by relative paths, to match jj's convention for portable
+    /// repositories. Git then sets `extensions.relativeWorktrees` in the
+    /// repository's config, which Git 2.47 and older cannot read.
     pub(crate) fn spawn_worktree_add(
         &self,
         destination: &Path,
@@ -321,7 +321,15 @@ impl GitSubprocessContext {
     ) -> Result<(), GitSubprocessError> {
         let mut command = self.create_command();
         command.stdout(Stdio::null());
-        command.args(["worktree", "add", "--orphan", "-b", branch_name, "--"]);
+        command.args([
+            "worktree",
+            "add",
+            "--orphan",
+            "--relative-paths",
+            "-b",
+            branch_name,
+            "--",
+        ]);
         command.arg(destination);
 
         let output = wait_with_output(self.spawn_cmd(command)?)?;
@@ -330,15 +338,15 @@ impl GitSubprocessContext {
     }
 
     /// Fix up the paths Git recorded for the worktree at `worktree_path`,
-    /// after the worktree or the repository has been moved. The paths follow
-    /// `worktree.useRelativePaths`, as in [`Self::spawn_worktree_add`].
+    /// after the worktree or the repository has been moved. The paths are
+    /// relative, as in [`Self::spawn_worktree_add`].
     pub(crate) fn spawn_worktree_repair(
         &self,
         worktree_path: &Path,
     ) -> Result<(), GitSubprocessError> {
         let mut command = self.create_command();
         command.stdout(Stdio::null());
-        command.args(["worktree", "repair", "--"]);
+        command.args(["worktree", "repair", "--relative-paths", "--"]);
         command.arg(worktree_path);
 
         let output = wait_with_output(self.spawn_cmd(command)?)?;
