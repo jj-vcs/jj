@@ -12,7 +12,6 @@ use std::process::ExitStatus;
 use bstr::ByteVec as _;
 use indexmap::IndexMap;
 use indoc::indoc;
-use itertools::FoldWhile;
 use itertools::Itertools as _;
 use jj_lib::backend::CommitId;
 use jj_lib::commit::Commit;
@@ -167,19 +166,18 @@ where
     I: IntoIterator,
     I::Item: AsRef<str>,
 {
-    let description = lines
-        .into_iter()
-        .fold_while(String::new(), |acc, line| {
-            let line = line.as_ref();
-            if line.strip_prefix("JJ: ignore-rest").is_some() {
-                FoldWhile::Done(acc)
-            } else if line.starts_with("JJ:") {
-                FoldWhile::Continue(acc)
-            } else {
-                FoldWhile::Continue(acc + line + "\n")
-            }
-        })
-        .into_inner();
+    let mut description = String::new();
+    for line in lines {
+        let line = line.as_ref();
+        if line.strip_prefix("JJ: ignore-rest").is_some() {
+            break;
+        } else if line.starts_with("JJ:") {
+            continue;
+        } else {
+            description.push_str(line);
+            description.push('\n');
+        }
+    }
     text_util::complete_newline(description.trim_matches('\n'))
 }
 
