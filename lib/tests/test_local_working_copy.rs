@@ -1415,7 +1415,7 @@ fn test_snapshot_modified_materialized_conflict(
     let hunks = get_new_merge_hunks(hunks);
     let mut new_contents = vec![];
     for hunk in hunks {
-        jj_core::conflicts::MaterializedMergeResult::new(
+        jj_core::conflicts::MaterializedMergeResult::from_text(
             &hunk,
             ConflictLabels::unlabeled(),
             &MergeOptions {

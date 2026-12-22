@@ -21,6 +21,7 @@ use std::mem;
 
 use bstr::BStr;
 use bstr::BString;
+use bstr::ByteSlice as _;
 use either::Either;
 use itertools::Itertools as _;
 
@@ -303,6 +304,27 @@ pub enum MergeResult {
     Resolved(BString),
     /// List of partially-resolved hunks if some of them cannot be merged.
     Conflict(Vec<Merge<BString>>),
+}
+
+impl MergeResult {
+    /// Convert this `MergeResult` into a `Merge<BString>`.
+    pub fn to_merge(&self) -> Merge<BString> {
+        match self {
+            Self::Resolved(content) => Merge::resolved(content.clone()),
+            Self::Conflict(conflict) => conflict_hunks_to_merge(conflict.iter()),
+        }
+    }
+}
+
+/// Convert a list of conflict hunks into a `Merge<BString>`.
+pub fn conflict_hunks_to_merge<'a, T: AsRef<[u8]> + 'a>(
+    hunks: impl IntoIterator<Item = &'a Merge<T>>,
+) -> Merge<BString> {
+    collect_merged(
+        hunks
+            .into_iter()
+            .map(|hunk| MergeHunk::Borrowed(hunk.map(|term| term.as_ref().as_bstr()))),
+    )
 }
 
 /// Splits `inputs` into hunks, resolves trivial merge conflicts for each.
