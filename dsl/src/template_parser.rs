@@ -47,6 +47,7 @@ use crate::dsl_util::ExpressionFolder;
 use crate::dsl_util::FoldableExpression;
 use crate::dsl_util::FunctionCallParser;
 use crate::dsl_util::InvalidArguments;
+use crate::dsl_util::MAX_TREE_DEPTH;
 use crate::dsl_util::StringLiteralParser;
 use crate::dsl_util::collect_similar;
 
@@ -58,8 +59,6 @@ mod private {
     #[grammar = "template.pest"]
     pub struct TemplateParser;
 }
-
-const MAX_TREE_DEPTH: usize = 256;
 
 const STRING_LITERAL_PARSER: StringLiteralParser<Rule> = StringLiteralParser {
     content_rule: Rule::string_content,

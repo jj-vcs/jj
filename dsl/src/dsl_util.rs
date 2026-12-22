@@ -28,6 +28,9 @@ use pest::RuleType;
 use pest::iterators::Pair;
 use pest::iterators::Pairs;
 
+/// Maximum depth of expression tree.
+pub(crate) const MAX_TREE_DEPTH: usize = 256;
+
 /// Manages diagnostic messages emitted during parsing.
 ///
 /// `T` is usually a parse error type of the language, which contains a message
