@@ -226,6 +226,10 @@ impl AliasExpandError for FilesetParseError {
         Self::new(FilesetParseErrorKind::RecursiveAlias(id.to_string()), span)
     }
 
+    fn nesting_limit_exceeded(span: pest::Span<'_>) -> Self {
+        Self::expression("Expression nesting limit exceeded", span)
+    }
+
     fn within_alias_expansion(self, id: AliasId<'_>, span: pest::Span<'_>) -> Self {
         let kind = match id {
             AliasId::Symbol(_) | AliasId::Pattern(..) | AliasId::Function(..) => {

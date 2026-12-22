@@ -314,6 +314,10 @@ impl AliasExpandError for RevsetParseError {
         Self::with_span(RevsetParseErrorKind::RecursiveAlias(id.to_string()), span)
     }
 
+    fn nesting_limit_exceeded(span: pest::Span<'_>) -> Self {
+        Self::expression("Expression nesting limit exceeded", span)
+    }
+
     fn within_alias_expansion(self, id: AliasId<'_>, span: pest::Span<'_>) -> Self {
         let kind = match id {
             AliasId::Symbol(_) | AliasId::Pattern(..) | AliasId::Function(..) => {
@@ -2099,6 +2103,51 @@ mod tests {
                 .kind,
             RevsetParseErrorKind::InAliasExpansion("F(x)".to_owned())
         );
+    }
+
+    #[test]
+    fn test_expand_alias_nesting_limit() {
+        fn innermost_kind(err: &RevsetParseError) -> &RevsetParseErrorKind {
+            let mut err = err;
+            while let Some(origin) = err.origin() {
+                err = origin;
+            }
+            err.kind()
+        }
+
+        // Each alias body is within the limit, but substituting it makes the
+        // tree deeper than the limit.
+        let deep_body = format!("{}x", "~".repeat(200));
+        let aliases_map = with_aliases([("F(x)", deep_body.as_str())]);
+        assert_matches!(aliases_map.parse("F(a)"), Ok(_));
+        let err = aliases_map.parse("F(F(a))").unwrap_err();
+        assert_eq!(
+            *err.kind,
+            RevsetParseErrorKind::InAliasExpansion("F(x)".to_owned())
+        );
+        assert_matches!(innermost_kind(&err), RevsetParseErrorKind::Expression(_));
+        // Should never crash
+        let query = format!("{}a{}", "F(".repeat(50), ")".repeat(50));
+        let err = aliases_map.parse(&query).unwrap_err();
+        assert_matches!(innermost_kind(&err), RevsetParseErrorKind::Expression(_));
+
+        // Deep argument passed to a deep alias body
+        let query = format!("F({}a)", "~".repeat(100));
+        let err = aliases_map.parse(&query).unwrap_err();
+        assert_matches!(innermost_kind(&err), RevsetParseErrorKind::Expression(_));
+
+        // Symbol alias used in a deep expression
+        let deep_symbol = format!("{}b", "~".repeat(200));
+        let aliases_map = with_aliases([("A", deep_symbol.as_str())]);
+        assert_matches!(aliases_map.parse("A"), Ok(_));
+        let query = format!("{}A", "~".repeat(100));
+        let err = aliases_map.parse(&query).unwrap_err();
+        assert_matches!(innermost_kind(&err), RevsetParseErrorKind::Expression(_));
+
+        // Arguments don't count toward the depth of the function call itself.
+        let aliases_map = with_aliases([("F(x)", "x")]);
+        let query = format!("F({}a)", "~".repeat(MAX_TREE_DEPTH - 3));
+        assert_matches!(aliases_map.parse(&query), Ok(_));
     }
 
     #[test]

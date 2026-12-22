@@ -18,6 +18,8 @@ use std::cmp;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::fmt;
+use std::iter;
+use std::mem;
 use std::slice;
 
 use itertools::Itertools as _;
@@ -854,6 +856,8 @@ pub trait AliasExpandError: Sized {
     fn invalid_arguments(err: InvalidArguments<'_>) -> Self;
     /// Recursion detected during alias substitution.
     fn recursive_expansion(id: AliasId<'_>, span: pest::Span<'_>) -> Self;
+    /// Alias substitution made the expression tree deeper than the limit.
+    fn nesting_limit_exceeded(span: pest::Span<'_>) -> Self;
     /// Attaches alias trace to the current error.
     fn within_alias_expansion(self, id: AliasId<'_>, span: pest::Span<'_>) -> Self;
 }
@@ -867,12 +871,17 @@ struct AliasExpander<'i, 'a, T, P> {
     locals: &'a HashMap<&'i str, ExpressionNode<'i, T>>,
     /// Stack of aliases and local parameters currently expanding.
     states: Vec<AliasExpandingState<'i, T>>,
+    /// Number of nodes from the root to the node currently being expanded.
+    depth: usize,
+    /// Largest `depth` reached since it was last reset.
+    max_depth: usize,
 }
 
 #[derive(Debug)]
 struct AliasExpandingState<'i, T> {
     id: AliasId<'i>,
-    locals: HashMap<&'i str, ExpressionNode<'i, T>>,
+    /// Expanded local variables and their tree depths.
+    locals: HashMap<&'i str, (ExpressionNode<'i, T>, usize)>,
 }
 
 impl<'i, T, P, E> AliasExpander<'i, '_, T, P>
@@ -881,16 +890,36 @@ where
     P: AliasDefinitionParser<Output<'i> = T, Error = E>,
     E: AliasExpandError,
 {
-    /// Local variables available to the current scope.
-    fn current_locals(&self) -> &HashMap<&'i str, ExpressionNode<'i, T>> {
-        self.states.last().map_or(self.locals, |s| &s.locals)
+    /// Looks up local variable available to the current scope. Returns the
+    /// expression node and its tree depth.
+    fn current_local(&self, name: &str) -> Option<(&ExpressionNode<'i, T>, usize)> {
+        if let Some(state) = self.states.last() {
+            state.locals.get(name).map(|(node, depth)| (node, *depth))
+        } else {
+            // Local variables of the outermost scope were parsed with the depth
+            // limit, but their depth isn't known here. Count them as leaves.
+            self.locals.get(name).map(|node| (node, 1))
+        }
+    }
+
+    /// Expands the argument node, and returns it with its tree depth.
+    fn fold_argument(
+        &mut self,
+        node: ExpressionNode<'i, T>,
+    ) -> Result<(ExpressionNode<'i, T>, usize), E> {
+        // The argument is substituted into the alias body, so its own depth
+        // doesn't count here.
+        let saved_max_depth = mem::replace(&mut self.max_depth, self.depth);
+        let node = self.fold_expression(node)?;
+        let depth = mem::replace(&mut self.max_depth, saved_max_depth) - self.depth;
+        Ok((node, depth))
     }
 
     fn expand_defn(
         &mut self,
         id: AliasId<'i>,
         defn: &'i str,
-        locals: HashMap<&'i str, ExpressionNode<'i, T>>,
+        locals: HashMap<&'i str, (ExpressionNode<'i, T>, usize)>,
         span: pest::Span<'i>,
     ) -> Result<T, E> {
         // The stack should be short, so let's simply do linear search.
@@ -919,10 +948,34 @@ where
 {
     type Error = E;
 
+    fn fold_expression(
+        &mut self,
+        node: ExpressionNode<'i, T>,
+    ) -> Result<ExpressionNode<'i, T>, Self::Error> {
+        // The depth was checked when the expression was parsed, but substituting
+        // aliases can make the tree deeper. A tree that is too deep overflows the
+        // stack here and in the later passes, which are recursive too.
+        let ExpressionNode { kind, span } = node;
+        if self.depth >= MAX_TREE_DEPTH {
+            return Err(E::nesting_limit_exceeded(span));
+        }
+        self.depth += 1;
+        self.max_depth = self.max_depth.max(self.depth);
+        let kind = kind.fold(self, span);
+        self.depth -= 1;
+        Ok(ExpressionNode { kind: kind?, span })
+    }
+
     fn fold_identifier(&mut self, name: &'i str, span: pest::Span<'i>) -> Result<T, Self::Error> {
-        if let Some(subst) = self.current_locals().get(name) {
+        if let Some((subst, subst_depth)) = self.current_local(name) {
             let id = AliasId::Parameter(name);
-            Ok(T::alias_expanded(id, Box::new(subst.clone())))
+            let depth = self.depth + subst_depth;
+            if depth > MAX_TREE_DEPTH {
+                return Err(E::nesting_limit_exceeded(span));
+            }
+            let subst = Box::new(subst.clone());
+            self.max_depth = self.max_depth.max(depth);
+            Ok(T::alias_expanded(id, subst))
         } else if let Some((id, defn, _doc)) = self.aliases_map.get_symbol(name) {
             let locals = HashMap::new(); // Don't spill out the current scope
             self.expand_defn(id, defn, locals, span)
@@ -939,7 +992,7 @@ where
         if let Some((id, param, defn, _doc)) = self.aliases_map.get_pattern(pattern.name) {
             // Resolve argument in the current scope, and pass it in to the
             // alias expansion scope.
-            let arg = self.fold_expression(pattern.value)?;
+            let arg = self.fold_argument(pattern.value)?;
             let locals = HashMap::from([(param, arg)]);
             self.expand_defn(id, defn, locals, span)
         } else {
@@ -972,8 +1025,9 @@ where
             };
             // Resolve arguments in the current scope, and pass them in to the alias
             // expansion scope.
-            let args = fold_expression_nodes(self, function.args)?;
-            let locals = params.iter().map(|s| s.as_str()).zip(args).collect();
+            let locals = iter::zip(params, function.args)
+                .map(|(param, node)| Ok((param.as_str(), self.fold_argument(node)?)))
+                .try_collect()?;
             self.expand_defn(id, defn, locals, span)
         } else {
             let function = Box::new(fold_function_call_args(self, *function)?);
@@ -1013,6 +1067,8 @@ where
         aliases_map,
         locals,
         states: Vec::new(),
+        depth: 0,
+        max_depth: 0,
     };
     expander.fold_expression(node)
 }
