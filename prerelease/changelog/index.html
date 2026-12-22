@@ -83,6 +83,10 @@ even when the hyperlink would be displayed. In
 whole function to fail.</p>
 </li>
 <li>
+<p>In templates, <code dir="auto">indent(prefix, content)</code> no longer applies <code dir="auto">content</code> labels to
+prefixes. <a href="https://github.com/jj-vcs/jj/issues/7732">#7732</a></p>
+</li>
+<li>
 <p>In templates, a missing <code dir="auto">Option&#x3C;Integer></code> value is now incomparable with an
 integer value. Previously, <code dir="auto">None</code>s were ordered before <code dir="auto">Some</code> integers. For
 example, <code dir="auto">None &#x3C; 42</code> and <code dir="auto">None >= 42</code> now both evaluate to <code dir="auto">false</code>.</p>
