@@ -22,7 +22,6 @@ use jj_lib::copies::CopiesTreeDiffEntry;
 use jj_lib::copies::CopyRecords;
 use jj_lib::diff::ContentDiff;
 use jj_lib::diff::DiffHunkKind;
-use jj_lib::files;
 use jj_lib::files::MergeOptions;
 use jj_lib::files::MergeResult;
 use jj_lib::matchers::FilesMatcher;
@@ -728,12 +727,15 @@ fn make_merge_file(
             is_checked: false,
             old_description: Some(Cow::Owned(describe_conflict_side(
                 file.ids.first().as_ref(),
-                file.contents.first().len(),
+                file.contents
+                    .first()
+                    .as_ref()
+                    .map_or(0, |content| content.len()),
             ))),
             new_description: Some(describe_binary_conflict(&file.contents, &file.ids)),
         }]
     } else {
-        let merge_result = files::merge_hunks(&file.contents, options);
+        let merge_result = conflicts::merge_file_hunks(&file.contents, options);
         make_merge_sections(merge_result)?
     };
     Ok(scm_record::File {
@@ -752,10 +754,10 @@ fn make_merge_file(
 /// Detects whether the conflict contains binary contents, in the same way as
 /// `buf_to_file_contents()` does for a single file: a NUL byte or invalid
 /// UTF-8 on any side.
-fn is_binary_conflict(contents: &Merge<BString>) -> bool {
+fn is_binary_conflict(contents: &Merge<Option<BString>>) -> bool {
     contents
-        .as_slice()
         .iter()
+        .flatten()
         .any(|contents| contents.contains(&0) || str::from_utf8(contents).is_err())
 }
 
@@ -770,16 +772,14 @@ fn describe_conflict_side(id: Option<&jj_lib::backend::FileId>, size: usize) -> 
 /// Describes a binary conflict for the UI, e.g.
 /// "side 7a1b.. (4 bytes), base 3c9d.. (4 bytes), side 8f0e.. (4 bytes)".
 fn describe_binary_conflict(
-    contents: &Merge<BString>,
+    contents: &Merge<Option<BString>>,
     ids: &Merge<Option<jj_lib::backend::FileId>>,
 ) -> Cow<'static, str> {
     let describe =
-        |(index, (contents, id)): (usize, (&BString, &Option<jj_lib::backend::FileId>))| {
+        |(index, (contents, id)): (usize, (&Option<BString>, &Option<jj_lib::backend::FileId>))| {
             let term = if index % 2 == 0 { "side" } else { "base" };
-            format!(
-                "{term} {}",
-                describe_conflict_side(id.as_ref(), contents.len())
-            )
+            let size = contents.as_ref().map_or(0, |contents| contents.len());
+            format!("{term} {}", describe_conflict_side(id.as_ref(), size))
         };
     Cow::Owned(
         contents
@@ -2270,7 +2270,7 @@ mod tests {
             to_file_id(right_tree.path_value(path).block_on()?),
         ]);
         let content = extract_as_single_hunk(&merge, store, path).block_on()?;
-        let merge_result = files::merge_hunks(&content, store.merge_options());
+        let merge_result = conflicts::merge_file_hunks(&content, store.merge_options());
         let sections = make_merge_sections(merge_result)?;
         insta::assert_debug_snapshot!(sections, @r#"
         [

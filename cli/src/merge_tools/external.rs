@@ -202,7 +202,8 @@ async fn run_mergetool_external_single_file(
             .unwrap_or(default_conflict_marker_style);
         (merge_result.materialize_to_bytes(marker_style), marker_len)
     } else if find_all_variables(&editor.merge_args).contains(&"marker_length") {
-        let marker_len = choose_materialized_conflict_marker_len(&file.contents);
+        let marker_len =
+            choose_materialized_conflict_marker_len(&conflicts::absent_as_empty(&file.contents));
         (BString::default(), marker_len)
     } else {
         // If the merge tool doesn't get conflict markers pre-populated in the output
@@ -211,11 +212,12 @@ async fn run_mergetool_external_single_file(
         // conflict marker length.
         (BString::default(), MIN_CONFLICT_MARKER_LEN)
     };
-    assert_eq!(file.contents.num_sides(), 2);
+    let contents = conflicts::absent_as_empty(&file.contents);
+    assert_eq!(contents.num_sides(), 2);
     let files: HashMap<&str, &[u8]> = maplit::hashmap! {
-        "base" => file.contents.get_remove(0).unwrap().as_slice(),
-        "left" => file.contents.get_add(0).unwrap().as_slice(),
-        "right" => file.contents.get_add(1).unwrap().as_slice(),
+        "base" => *contents.get_remove(0).unwrap(),
+        "left" => *contents.get_add(0).unwrap(),
+        "right" => *contents.get_add(1).unwrap(),
         "output" => initial_output_content.as_slice(),
     };
 

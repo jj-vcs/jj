@@ -22,6 +22,7 @@ use jj_core::conflict_labels::ConflictLabels;
 use jj_core::conflicts::ConflictMarkerStyle;
 use jj_core::conflicts::MIN_CONFLICT_MARKER_LEN;
 use jj_core::conflicts::MaterializedTreeValue;
+use jj_core::conflicts::absent_as_empty;
 use jj_core::conflicts::choose_materialized_conflict_marker_len;
 use jj_core::conflicts::extract_as_single_hunk;
 use jj_core::conflicts::materialize_tree_value;
@@ -1016,8 +1017,6 @@ fn test_materialize_conflict_with_absent_and_empty() {
     let side2 = testutils::write_file(store, path, "present\n");
 
     let conflict = Merge::from_vec(vec![Some(side1), None, Some(side2)]);
-    // FIXME: this should not result in a resolved file, since the conflict cannot
-    // be resolved using `MergedTree::resolve`.
     insta::assert_snapshot!(
         &materialize_conflict_string(
             store,
@@ -1025,7 +1024,14 @@ fn test_materialize_conflict_with_absent_and_empty() {
             &conflict,
             ConflictMarkerStyle::Diff,
         ),
-        @"present"
+        @r"
+    <<<<<<< conflict 1 of 1
+    %%%%%%% diff from: base
+    \\\\\\\        to: side #1
+    +++++++ side #2
+    present
+    >>>>>>> conflict 1 of 1 ends
+    "
     );
 }
 
@@ -2086,9 +2092,9 @@ fn test_update_conflict_from_content_with_long_markers() -> TestResult {
     );
 
     // The conflict should be materialized using long conflict markers
-    let materialized_marker_len = choose_materialized_conflict_marker_len(
+    let materialized_marker_len = choose_materialized_conflict_marker_len(&absent_as_empty(
         &extract_as_single_hunk(&conflict, store, path).block_on()?,
-    );
+    ));
     assert!(materialized_marker_len > MIN_CONFLICT_MARKER_LEN);
     let materialized =
         materialize_conflict_string(store, path, &conflict, ConflictMarkerStyle::Snapshot);
@@ -2507,9 +2513,9 @@ fn test_update_from_content_malformed_conflict() -> TestResult {
     );
 
     // The conflict should be materialized with normal markers
-    let materialized_marker_len = choose_materialized_conflict_marker_len(
+    let materialized_marker_len = choose_materialized_conflict_marker_len(&absent_as_empty(
         &extract_as_single_hunk(&conflict, store, path).block_on()?,
-    );
+    ));
     assert!(materialized_marker_len == MIN_CONFLICT_MARKER_LEN);
 
     let materialized =
@@ -2648,9 +2654,13 @@ fn materialize_conflict_string_with_labels(
         same_change: SameChange::Accept,
     };
     String::from_utf8(
-        MaterializedMergeResult::new(&contents, conflict_labels.clone(), &merge_options)
-            .materialize_to_bytes(marker_style)
-            .into(),
+        MaterializedMergeResult::from_file_contents(
+            &contents,
+            conflict_labels.clone(),
+            &merge_options,
+        )
+        .materialize_to_bytes(marker_style)
+        .into(),
     )
     .unwrap()
 }

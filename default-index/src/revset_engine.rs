@@ -1547,7 +1547,9 @@ async fn to_file_content(
         }
         MaterializedTreeValue::Symlink { id: _, target } => Ok(Merge::resolved(target.into())),
         MaterializedTreeValue::GitSubmodule(_) => Ok(empty()),
-        MaterializedTreeValue::FileConflict(file) => Ok(file.contents),
+        MaterializedTreeValue::FileConflict(file) => {
+            Ok(file.contents.into_map(Option::unwrap_or_default))
+        }
         MaterializedTreeValue::OtherConflict { .. } => Ok(empty()),
         MaterializedTreeValue::Tree(id) => {
             panic!("Unexpected tree with id {id:?} in diff at path {path:?}");
