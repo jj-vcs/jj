@@ -964,8 +964,21 @@ fn test_git_clone_conditional_config() {
     let source_repo_path = test_env.env_root().join("source");
     let old_workspace_dir = test_env.work_dir("old");
     let new_workspace_dir = test_env.work_dir("new");
+    let sha256_workspace_dir = test_env.work_dir("new-sha256");
     let source_git_repo = git::init(source_repo_path);
     set_up_non_empty_git_repo(&source_git_repo);
+    let sha256_source_git_repo = gix::ThreadSafeRepository::init_opts(
+        test_env.env_root().join("source-sha256"),
+        gix::create::Kind::WithWorktree,
+        gix::create::Options {
+            object_hash: Some(gix::hash::Kind::Sha256),
+            ..Default::default()
+        },
+        gix::open::Options::isolated(),
+    )
+    .unwrap()
+    .to_thread_local();
+    set_up_non_empty_git_repo(&sha256_source_git_repo);
 
     let run_jj = |work_dir: &TestWorkDir, args: &[&str]| {
         work_dir.run_jj_with(|cmd| {
@@ -978,15 +991,23 @@ fn test_git_clone_conditional_config() {
     let log_template = r#"separate(' ', author.email(), description.first_line()) ++ "\n""#;
     let op_log_template = r#"separate(' ', user, description.first_line()) ++ "\n""#;
 
-    // Override user.email and operation.username conditionally
+    // Override some settings conditionally.
     test_env.add_config(formatdoc! {"
         user.email = 'base@example.org'
         operation.hostname = 'base'
         operation.username = 'base'
+        git.colocate = true
+        git.object-hash = 'sha1'
+        [[--scope]]
+        --when.commit-backends = ['git']
+        git.colocate = false
+        git.object-hash = 'sha256'
         [[--scope]]
         --when.repositories = [{new_workspace_root}]
         user.email = 'new-repo@example.org'
         operation.username = 'new-repo'
+        git.colocate = true
+        git.object-hash = 'sha1'
         ",
         new_workspace_root = to_toml_value(new_workspace_dir.root().to_str().unwrap()),
     });
@@ -1008,7 +1029,9 @@ fn test_git_clone_conditional_config() {
     [EOF]
     ");
 
-    // Clone repo at the old workspace directory.
+    // Clone repo at the old workspace directory. `--when.repositories` matching
+    // the destination overrides `--when.commit-backends` (cloning the SHA-1
+    // remote succeeds on the first attempt without retry).
     let output = run_jj(&old_workspace_dir, &["git", "clone", "../source", "../new"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
@@ -1020,6 +1043,9 @@ fn test_git_clone_conditional_config() {
     Added 1 files, modified 0 files, removed 0 files
     [EOF]
     "#);
+    assert!(new_workspace_dir.root().join(".git").is_dir());
+    let colocated_git_repo = git::open(new_workspace_dir.root());
+    assert_eq!(colocated_git_repo.object_hash(), gix::hash::Kind::Sha1);
     run_jj(&new_workspace_dir, &["new"]).success();
     let output = run_jj(&new_workspace_dir, &["log", "-T", log_template]);
     insta::assert_snapshot!(output, @"
@@ -1040,6 +1066,30 @@ fn test_git_clone_conditional_config() {
     ○  @
     [EOF]
     ");
+
+    // `--when.commit-backends` applies to `git.colocate` and `git.object-hash`
+    // (cloning the SHA-256 remote succeeds on the first attempt without retry).
+    let output = run_jj(&root_dir, &["git", "clone", "source-sha256", "new-sha256"]);
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Fetching into new repo in "$TEST_ENV/new-sha256"
+    bookmark: main@origin [new] tracked
+    Setting the revset alias `trunk()` to `main@origin`.
+    Working copy  (@) now at: wmwvqwsz 789ae3be (empty) (no description set)
+    Parent commit (@-)      : tppoysxx 3964b98d main | message
+    Added 1 files, modified 0 files, removed 0 files
+    [EOF]
+    "#);
+    assert!(!sha256_workspace_dir.root().join(".git").exists());
+    let internal_git_repo = git::open(
+        sha256_workspace_dir
+            .root()
+            .join(".jj")
+            .join("repo")
+            .join("store")
+            .join("git"),
+    );
+    assert_eq!(internal_git_repo.object_hash(), gix::hash::Kind::Sha256);
 }
 
 #[test]
