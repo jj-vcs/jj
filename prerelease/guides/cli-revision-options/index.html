@@ -61,70 +61,70 @@ consistently, but it can be difficult to remember when each one is used.</p>
 <p>This document explains the difference between each option.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="summary">Summary</h2><a class="sl-anchor-link" href="#summary"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Summary”</span></a></div>
 <p>These flags are used to specify the sources of the operation:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Long flag</th><th>Short flag</th><th>Description</th></tr></thead><tbody><tr><td><code dir="auto">--revision</code> (or <code dir="auto">--revisions</code>)</td><td><code dir="auto">-r</code></td><td>The default, especially for commands that don’t need to specify a destination.</td></tr><tr><td><code dir="auto">--source</code></td><td><code dir="auto">-s</code></td><td>The specified revision and all its descendants.</td></tr><tr><td><code dir="auto">--from</code></td><td><code dir="auto">-f</code></td><td>The <em>contents</em> of a revision, or the bookmarks on a revision.</td></tr><tr><td><code dir="auto">--branch</code></td><td><code dir="auto">-b</code></td><td>A whole branch, relative to the destination.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Long flag</th>
+<th>Short flag</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--revision</code> (or <code dir="auto">--revisions</code>)</td>
+<td><code dir="auto">-r</code></td>
+<td>The default, especially for commands that don’t need to specify a destination.</td>
+</tr>
+<tr>
+<td><code dir="auto">--source</code></td>
+<td><code dir="auto">-s</code></td>
+<td>The specified revision and all its descendants.</td>
+</tr>
+<tr>
+<td><code dir="auto">--from</code></td>
+<td><code dir="auto">-f</code></td>
+<td>The <em>contents</em> of a revision, or the bookmarks on a revision.</td>
+</tr>
+<tr>
+<td><code dir="auto">--branch</code></td>
+<td><code dir="auto">-b</code></td>
+<td>A whole branch, relative to the destination.</td>
+</tr>
+</tbody>
+</table>
 <p>These flags are used when commands need both a “source” revision and a
 “destination” revision:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Long flag</th><th>Short flag</th><th>Description</th></tr></thead><tbody><tr><td><code dir="auto">--onto</code></td><td><code dir="auto">-o</code></td><td>Create children of the specified revisions.</td></tr><tr><td><code dir="auto">--insert-after</code></td><td><code dir="auto">-A</code></td><td>Insert <em>between</em> the specified revisions and their children.</td></tr><tr><td><code dir="auto">--insert-before</code></td><td><code dir="auto">-B</code></td><td>Insert <em>between</em> the specified revisions and their parents.</td></tr><tr><td><code dir="auto">--to</code>, <code dir="auto">--into</code></td><td><code dir="auto">-t</code></td><td>Which revision to place the selected <em>contents</em> into, or move the bookmarks to, or compare the <code dir="auto">from</code> revision contents against.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Long flag</th>
+<th>Short flag</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">--onto</code></td>
+<td><code dir="auto">-o</code></td>
+<td>Create children of the specified revisions.</td>
+</tr>
+<tr>
+<td><code dir="auto">--insert-after</code></td>
+<td><code dir="auto">-A</code></td>
+<td>Insert <em>between</em> the specified revisions and their children.</td>
+</tr>
+<tr>
+<td><code dir="auto">--insert-before</code></td>
+<td><code dir="auto">-B</code></td>
+<td>Insert <em>between</em> the specified revisions and their parents.</td>
+</tr>
+<tr>
+<td><code dir="auto">--to</code>, <code dir="auto">--into</code></td>
+<td><code dir="auto">-t</code></td>
+<td>Which revision to place the selected <em>contents</em> into, or move the bookmarks to, or compare the <code dir="auto">from</code> revision contents against.</td>
+</tr>
+</tbody>
+</table>
 <div class="sl-heading-wrapper level-h2"><h2 id="manipulating-revisions">Manipulating revisions</h2><a class="sl-anchor-link" href="#manipulating-revisions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore="">Section titled “Manipulating revisions”</span></a></div>
 <p>Most commands accept a revset with <code dir="auto">-r</code>. This selects the revisions in the
 revset, and no more. Examples: <code dir="auto">jj log -r REV</code> displays revisions in <code dir="auto">REV</code>, <code dir="auto">jj split -r REV</code> splits revision <code dir="auto">REV</code> into multiple revisions.</p>
