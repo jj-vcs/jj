@@ -31,6 +31,7 @@ use jj_lib::git_backend::GitBackend;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::ReadonlyRepo;
 use jj_lib::repo::Repo as _;
+use jj_lib::settings::UserSettings;
 use jj_lib::view::View;
 use jj_lib::workspace::Workspace;
 
@@ -165,20 +166,25 @@ pub async fn cmd_git_init(
         .and_then(|_| dunce::canonicalize(wc_path))
         .map_err(|e| user_error_with_message("Failed to create workspace", e))?;
 
-    let colocate = if command.settings().get_bool("git.colocate")? {
+    // Use settings for the new workspace so that conditional configs apply.
+    let (settings, config_env) =
+        command.settings_for_new_workspace(ui, &wc_path, GitBackend::NAME)?;
+
+    let colocate = if settings.get_bool("git.colocate")? {
         !args.no_colocate
     } else {
         args.colocate
     };
 
-    let object_hash = args.object_hash.map_or_else(
-        || command.settings().get::<ObjectHash>("git.object-hash"),
-        Result::Ok,
-    )?;
+    let object_hash = args
+        .object_hash
+        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
 
     do_init(
         ui,
         command,
+        &settings,
+        &config_env,
         &wc_path,
         WorkspaceName::DEFAULT,
         colocate,
@@ -197,9 +203,12 @@ pub async fn cmd_git_init(
     Ok(())
 }
 
+#[expect(clippy::too_many_arguments)]
 async fn do_init(
     ui: &mut Ui,
     command: &CommandHelper,
+    settings: &UserSettings,
+    config_env: &ConfigEnv,
     workspace_root: &Path,
     workspace_name: &WorkspaceName,
     colocate: bool,
@@ -243,12 +252,10 @@ async fn do_init(
         GitInitMode::Internal
     };
 
-    let (settings, config_env) =
-        command.settings_for_new_workspace(ui, workspace_root, GitBackend::NAME)?;
     match &init_mode {
         GitInitMode::Colocate => {
             let (workspace, repo) = Workspace::init_colocated_git(
-                &settings,
+                settings,
                 workspace_root,
                 workspace_name,
                 object_hash,
@@ -268,7 +275,7 @@ async fn do_init(
                     .map_err(|err| user_error_with_message("Failed to open git repository", err))?;
             }
             let (workspace, repo) = Workspace::init_external_git(
-                &settings,
+                settings,
                 workspace_root,
                 workspace_name,
                 git_repo_path,
@@ -283,7 +290,7 @@ async fn do_init(
             let git_repo = git::get_git_repo(workspace_command.repo().store())?;
             maybe_add_gitignore(&workspace_command)?;
             workspace_command.maybe_snapshot(ui).await?;
-            maybe_set_repository_level_trunk_alias(ui, &git_repo, &config_env)?;
+            maybe_set_repository_level_trunk_alias(ui, &git_repo, config_env)?;
             if !workspace_command.working_copy_shared_with_git() {
                 let mut tx = workspace_command.start_transaction();
                 if let Some(git_head_commit) = git::import_head_commit(tx.repo_mut()).await? {
@@ -306,7 +313,7 @@ async fn do_init(
             }
         }
         GitInitMode::Internal => {
-            Workspace::init_internal_git(&settings, workspace_root, workspace_name, object_hash)
+            Workspace::init_internal_git(settings, workspace_root, workspace_name, object_hash)
                 .await?;
         }
     }

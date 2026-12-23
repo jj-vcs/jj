@@ -1182,7 +1182,6 @@ fn test_git_init_colocated_via_flag_git_dir_not_exists() {
 #[test]
 fn test_git_init_conditional_config() {
     let test_env = TestEnvironment::default();
-    test_env.add_config("git.colocate = true");
     let old_workspace_dir = test_env.work_dir("old");
     let new_workspace_dir = test_env.work_dir("new");
 
@@ -1197,22 +1196,41 @@ fn test_git_init_conditional_config() {
     let log_template = r#"separate(' ', author.email(), description.first_line()) ++ "\n""#;
     let op_log_template = r#"separate(' ', user, description.first_line()) ++ "\n""#;
 
-    // Override user.email and operation.username conditionally
+    // Override some settings conditionally.
     test_env.add_config(formatdoc! {"
         user.email = 'base@example.org'
         operation.hostname = 'base'
         operation.username = 'base'
+        git.colocate = true
+        git.object-hash = 'sha1'
+        [[--scope]]
+        --when.commit-backends = ['git']
+        git.colocate = false
+        git.object-hash = 'sha256'
         [[--scope]]
         --when.repositories = [{new_workspace_root}]
         user.email = 'new-repo@example.org'
         operation.username = 'new-repo'
+        git.colocate = true
+        git.object-hash = 'sha1'
         ",
         new_workspace_root = to_toml_value(new_workspace_dir.root().to_str().unwrap()),
     });
 
     // Override operation.hostname by repo config, which should be loaded into
     // the command settings, but shouldn't be copied to the new repo.
+    // `--when.commit-backends` applies to `git.colocate` and `git.object-hash`.
     run_jj(&test_env.work_dir(""), &["git", "init", "old"]).success();
+    assert!(!old_workspace_dir.root().join(".git").exists());
+    let old_internal_git_repo = git::open(
+        old_workspace_dir
+            .root()
+            .join(".jj")
+            .join("repo")
+            .join("store")
+            .join("git"),
+    );
+    assert_eq!(old_internal_git_repo.object_hash(), gix::hash::Kind::Sha256);
     run_jj(
         &old_workspace_dir,
         &["config", "set", "--repo", "operation.hostname", "old-repo"],
@@ -1227,13 +1245,17 @@ fn test_git_init_conditional_config() {
     [EOF]
     ");
 
-    // Create new repo at the old workspace directory.
+    // Create new repo at the old workspace directory. `--when.repositories`
+    // matching the destination overrides `--when.commit-backends`.
     let output = run_jj(&old_workspace_dir, &["git", "init", "../new"]);
     insta::assert_snapshot!(output.normalize_backslash(), @r#"
     ------- stderr -------
     Initialized repo in "../new"
     [EOF]
     "#);
+    assert!(new_workspace_dir.root().join(".git").is_dir());
+    let new_colocated_git_repo = git::open(new_workspace_dir.root());
+    assert_eq!(new_colocated_git_repo.object_hash(), gix::hash::Kind::Sha1);
     run_jj(&new_workspace_dir, &["new"]).success();
     let output = run_jj(&new_workspace_dir, &["log", "-T", log_template]);
     insta::assert_snapshot!(output, @"

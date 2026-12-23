@@ -33,6 +33,7 @@ use jj_lib::ref_name::RemoteName;
 use jj_lib::ref_name::RemoteNameBuf;
 use jj_lib::ref_name::WorkspaceName;
 use jj_lib::repo::Repo as _;
+use jj_lib::settings::UserSettings;
 use jj_lib::str_util::StringExpression;
 use jj_lib::workspace::Workspace;
 
@@ -46,7 +47,6 @@ use crate::command_error::cli_error;
 use crate::command_error::user_error;
 use crate::command_error::user_error_with_message;
 use crate::commands::git::maybe_add_gitignore;
-use crate::config::ConfigEnv;
 use crate::git_util::GitSubprocessUi;
 use crate::git_util::absolute_git_url;
 use crate::git_util::load_git_import_options;
@@ -200,7 +200,16 @@ pub async fn cmd_git_clone(
     fs::create_dir_all(&wc_path)
         .map_err(|err| user_error_with_message(format!("Failed to create {wc_path_str}"), err))?;
 
-    let colocate = if command.settings().get_bool("git.colocate")? {
+    // Canonicalize because fs::remove_dir_all() doesn't seem to like e.g.,
+    // `/some/path/.`
+    let canonical_wc_path = dunce::canonicalize(&wc_path)
+        .map_err(|err| user_error_with_message(format!("Failed to create {wc_path_str}"), err))?;
+
+    // Use settings for the new workspace so that conditional configs apply.
+    let (settings, config_env) =
+        command.settings_for_new_workspace(ui, &canonical_wc_path, GitBackend::NAME)?;
+
+    let colocate = if settings.get_bool("git.colocate")? {
         !args.no_colocate
     } else {
         args.colocate
@@ -214,20 +223,15 @@ pub async fn cmd_git_clone(
         Some(texts) => Some(parse_union_name_patterns(ui, texts)?),
         None => is_specific.then(StringExpression::none),
     };
-    let object_hash = args.object_hash.map_or_else(
-        || command.settings().get::<ObjectHash>("git.object-hash"),
-        Result::Ok,
-    )?;
-
-    // Canonicalize because fs::remove_dir_all() doesn't seem to like e.g.
-    // `/some/path/.`
-    let canonical_wc_path = dunce::canonicalize(&wc_path)
-        .map_err(|err| user_error_with_message(format!("Failed to create {wc_path_str}"), err))?;
+    let object_hash = args
+        .object_hash
+        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
 
     let clone = async |object_hash: ObjectHash| -> Result<_, CommandError> {
-        let (workspace_command, config_env) = init_workspace(
+        let workspace_command = init_workspace(
             ui,
             command,
+            &settings,
             &canonical_wc_path,
             WorkspaceName::DEFAULT,
             colocate,
@@ -261,7 +265,7 @@ pub async fn cmd_git_clone(
             args.depth,
         )
         .await?;
-        Ok((workspace_command, default_branch, config_env))
+        Ok((workspace_command, default_branch))
     };
     let remove_repo_dirs = || -> io::Result<()> {
         let sub_dirs = [Some(".jj"), colocate.then_some(".git")];
@@ -318,7 +322,7 @@ pub async fn cmd_git_clone(
         }
     }
 
-    let (mut workspace_command, (working_branch, working_is_default), config_env) = clone_result?;
+    let (mut workspace_command, (working_branch, working_is_default)) = clone_result?;
 
     write_repo_presets(
         ui,
@@ -364,21 +368,20 @@ fn is_object_format_mismatch(err: &CommandError) -> bool {
 async fn init_workspace(
     ui: &Ui,
     command: &CommandHelper,
+    settings: &UserSettings,
     wc_path: &Path,
     workspace_name: &WorkspaceName,
     colocate: bool,
     object_hash: gix::hash::Kind,
-) -> Result<(WorkspaceCommandHelper, ConfigEnv), CommandError> {
-    let (settings, config_env) =
-        command.settings_for_new_workspace(ui, wc_path, GitBackend::NAME)?;
+) -> Result<WorkspaceCommandHelper, CommandError> {
     let (workspace, repo) = if colocate {
-        Workspace::init_colocated_git(&settings, wc_path, workspace_name, object_hash).await?
+        Workspace::init_colocated_git(settings, wc_path, workspace_name, object_hash).await?
     } else {
-        Workspace::init_internal_git(&settings, wc_path, workspace_name, object_hash).await?
+        Workspace::init_internal_git(settings, wc_path, workspace_name, object_hash).await?
     };
     let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
     maybe_add_gitignore(&workspace_command)?;
-    Ok((workspace_command, config_env))
+    Ok(workspace_command)
 }
 
 async fn configure_remote(
