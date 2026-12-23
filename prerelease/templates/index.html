@@ -226,7 +226,8 @@ For example, <code dir="auto">json({"commit_id" => commit_id, "tags" => tags})</
 <li>
 <p><code dir="auto">if(condition: Boolean, then, [else])</code>: Conditionally evaluates to <code dir="auto">then</code> or
 <code dir="auto">else</code>. If <code dir="auto">then</code> and <code dir="auto">else</code> share the same type, the expression evaluates to
-that type. Otherwise, the returned type is <code dir="auto">Any</code>.</p>
+that type. If <code dir="auto">else</code> is omitted, it evaluates to <code dir="auto">Option</code>. Otherwise, the
+returned type is <code dir="auto">Any</code>.</p>
 </li>
 <li>
 <p><code dir="auto">try(expr, fallback...)</code>: Evaluates each expression in order and returns the
