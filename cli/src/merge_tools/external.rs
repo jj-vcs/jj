@@ -27,7 +27,6 @@ use super::ConflictResolveError;
 use super::DiffEditError;
 use super::DiffGenerateError;
 use super::MergeToolFile;
-use super::MergeToolPartialResolutionError;
 use super::diff_working_copies::DiffEditWorkingCopies;
 use super::diff_working_copies::DiffType;
 use super::diff_working_copies::check_out_trees;
@@ -326,7 +325,7 @@ pub async fn run_mergetool_external(
     tree_builder: &mut MergedTreeBuilder,
     merge_tool_files: Vec<MergeToolFile>,
     default_conflict_marker_style: ConflictMarkerStyle,
-) -> Result<Option<MergeToolPartialResolutionError>, ConflictResolveError> {
+) -> Result<(), ConflictResolveError> {
     // TODO: add support for "dir" invocation mode, similar to the
     // "diff-invocation-mode" config option for diffs
     resolve_files_one_by_one(
