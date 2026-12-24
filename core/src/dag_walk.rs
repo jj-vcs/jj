@@ -589,7 +589,7 @@ mod tests {
 
         let result: Result<Vec<_>, _> =
             topo_order_reverse(vec!['C'], id_fn, neighbors_fn, cycle_fn);
-        assert_matches!(result, Err('C' | 'B' | 'A'));
+        assert_matches!(result, Err('A'..='C'));
     }
 
     #[test]
@@ -613,7 +613,7 @@ mod tests {
         let cycle_fn = |id| id;
 
         let result = topo_order_reverse(vec!['D'], id_fn, neighbors_fn, cycle_fn);
-        assert_matches!(result, Err('C' | 'B' | 'A'));
+        assert_matches!(result, Err('A'..='C'));
     }
 
     #[test]

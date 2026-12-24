@@ -1267,20 +1267,17 @@ mod tests {
         let cycle_fn = |id| id;
 
         let result = topo_order_reverse(vec![Ok('C')], id_fn, neighbors_fn, cycle_fn).block_on();
-        assert_matches!(result, Err('C' | 'B' | 'A'));
+        assert_matches!(result, Err('A'..='C'));
 
         let result: Vec<_> = topo_order_reverse_lazy(vec![Ok('C')], id_fn, neighbors_fn, cycle_fn)
             .take(4)
             .collect()
             .block_on();
-        assert_matches!(
-            result[..],
-            [Ok('C'), Ok('B'), Ok('A'), Err('C' | 'B' | 'A')]
-        );
+        assert_matches!(result[..], [Ok('C'), Ok('B'), Ok('A'), Err('A'..='C')]);
 
         let result =
             topo_order_reverse_ord(vec![Ok('C')], id_fn, neighbors_fn, cycle_fn).block_on();
-        assert_matches!(result, Err('C' | 'B' | 'A'));
+        assert_matches!(result, Err('A'..='C'));
     }
 
     #[test]
@@ -1304,7 +1301,7 @@ mod tests {
         let cycle_fn = |id| id;
 
         let result = topo_order_reverse(vec![Ok('D')], id_fn, neighbors_fn, cycle_fn).block_on();
-        assert_matches!(result, Err('C' | 'B' | 'A'));
+        assert_matches!(result, Err('A'..='C'));
 
         let result: Vec<_> = topo_order_reverse_lazy(vec![Ok('D')], id_fn, neighbors_fn, cycle_fn)
             .take(5)
@@ -1312,12 +1309,12 @@ mod tests {
             .block_on();
         assert_matches!(
             result[..],
-            [Ok('D'), Ok('C'), Ok('B'), Ok('A'), Err('C' | 'B' | 'A')]
+            [Ok('D'), Ok('C'), Ok('B'), Ok('A'), Err('A'..='C')]
         );
 
         let result =
             topo_order_reverse_ord(vec![Ok('D')], id_fn, neighbors_fn, cycle_fn).block_on();
-        assert_matches!(result, Err('C' | 'B' | 'A'));
+        assert_matches!(result, Err('A'..='C'));
     }
 
     #[test]
