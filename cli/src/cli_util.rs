@@ -133,6 +133,7 @@ use jj_lib::template_parser::TemplateDiagnostics;
 use jj_lib::transaction::Transaction;
 use jj_lib::ui_path::RepoPathUiConverter;
 use jj_lib::ui_path::UiPathParseError;
+use jj_lib::working_copy::CheckoutError;
 use jj_lib::working_copy::CheckoutStats;
 use jj_lib::working_copy::SnapshotOptions;
 use jj_lib::working_copy::SnapshotProgress;
@@ -1145,6 +1146,18 @@ impl UiRunnerEventHandler<'_> {
                 writeln!(
                     ui.status(),
                     "Concurrent modification detected, resolving automatically.",
+                )?;
+            }
+            RunnerEvent::ConcurrentCheckout => {
+                writeln!(
+                    ui.warning_default(),
+                    "The working copy was concurrently modified while this command was running."
+                )?;
+                writeln!(
+                    ui.hint_default(),
+                    "The operation's result was recorded, but the working copy stayed on the \
+                     commit left by the other process. Run `jj log` to see both; they may be \
+                     divergent."
                 )?;
             }
             RunnerEvent::DescendantsRebased {
@@ -2447,7 +2460,17 @@ impl WorkspaceCommandTransaction<'_> {
 
     pub async fn finish(self, ui: &Ui, description: impl Into<String>) -> Result<(), CommandError> {
         let Self { helper, tx, .. } = self;
-        helper.finish_transaction(ui, tx, description).await?;
+        match helper.finish_transaction(ui, tx, description).await {
+            Err(RunnerError::CheckOut {
+                source: CheckoutError::ConcurrentCheckout,
+                ..
+            }) => {
+                CliRunnerEventHandler::new(ui, &helper.env)
+                    .print_event(RunnerEvent::ConcurrentCheckout)
+                    .await?;
+            }
+            result => result?,
+        }
         Ok(())
     }
 
