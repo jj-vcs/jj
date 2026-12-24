@@ -45,7 +45,6 @@ use jj_lib::repo_path::InvalidRepoPathError;
 use jj_lib::repo_path::RepoPath;
 use jj_lib::repo_path::RepoPathBuf;
 use jj_lib::settings::UserSettings;
-use jj_lib::store::Store;
 use jj_lib::ui_path::RepoPathUiConverter;
 use jj_lib::working_copy::SnapshotError;
 use thiserror::Error;
@@ -512,71 +511,67 @@ impl MergeEditor {
             }
         }
 
-        match &self.tool {
+        let mut tree_builder = MergedTreeBuilder::new(tree.clone());
+        let partial_resolution = match &self.tool {
             MergeTool::Builtin => {
-                let tree = edit_merge_builtin(tree, merge_tool_files)
+                edit_merge_builtin(&mut tree_builder, merge_tool_files)
                     .await
                     .map_err(Box::new)?;
-                Ok((tree, None))
+                None
             }
             MergeTool::TextEditor(editor) => {
                 resolve_files_one_by_one(
                     ui,
                     &self.path_converter,
-                    tree,
                     merge_tool_files,
-                    async |merge_tool_file, tree_builder| {
+                    async |merge_tool_file| {
                         edit_conflict_markers_in_text_editor(
                             editor,
-                            tree.store(),
                             merge_tool_file,
                             self.conflict_marker_style,
-                            tree_builder,
+                            &mut tree_builder,
                         )
                         .await
                     },
                 )
-                .await
+                .await?
             }
             MergeTool::Ours => {
-                let tree = pick_conflict_side(tree, &merge_tool_files, 0).await?;
-                Ok((tree, None))
+                pick_conflict_side(&mut tree_builder, &merge_tool_files, 0).await?;
+                None
             }
             MergeTool::Theirs => {
-                let tree = pick_conflict_side(tree, &merge_tool_files, 1).await?;
-                Ok((tree, None))
+                pick_conflict_side(&mut tree_builder, &merge_tool_files, 1).await?;
+                None
             }
             MergeTool::External(editor) => {
                 external::run_mergetool_external(
                     ui,
                     &self.path_converter,
                     editor,
-                    tree,
+                    &mut tree_builder,
                     merge_tool_files,
                     self.conflict_marker_style,
                 )
-                .await
+                .await?
             }
-        }
+        };
+
+        let new_tree = tree_builder.write_tree().await?;
+        Ok((new_tree, partial_resolution))
     }
 }
 
-/// Resolves conflicts in the given files one by one by calling
-/// `resolve_file`, which should record the result in the tree builder passed
-/// to it. If resolving a file fails after at least one file has been
-/// resolved, the partially-resolved tree is returned along with the error so
-/// that the caller can save the resolved files.
+/// Resolves conflicts in the given files one by one by calling `resolve_file`.
+/// If resolving a file fails after at least one file has been resolved, the
+/// partially-resolved tree is returned along with the error so that the caller
+/// can save the resolved files.
 async fn resolve_files_one_by_one(
     ui: &Ui,
     path_converter: &RepoPathUiConverter,
-    tree: &MergedTree,
     merge_tool_files: Vec<MergeToolFile>,
-    resolve_file: impl AsyncFn(
-        MergeToolFile,
-        &mut MergedTreeBuilder,
-    ) -> Result<(), ConflictResolveError>,
-) -> Result<(MergedTree, Option<MergeToolPartialResolutionError>), ConflictResolveError> {
-    let mut tree_builder = MergedTreeBuilder::new(tree.clone());
+    mut resolve_file: impl AsyncFnMut(MergeToolFile) -> Result<(), ConflictResolveError>,
+) -> Result<Option<MergeToolPartialResolutionError>, ConflictResolveError> {
     let mut partial_resolution_error = None;
     for (i, merge_tool_file) in merge_tool_files.into_iter().enumerate() {
         writeln!(
@@ -584,7 +579,7 @@ async fn resolve_files_one_by_one(
             "Resolving conflicts in: {}",
             path_converter.format_file_path(&merge_tool_file.repo_path)
         )?;
-        match resolve_file(merge_tool_file, &mut tree_builder).await {
+        match resolve_file(merge_tool_file).await {
             Ok(()) => {}
             Err(err) if i == 0 => {
                 // If the first resolution fails, just return the error normally
@@ -601,8 +596,7 @@ async fn resolve_files_one_by_one(
             }
         }
     }
-    let new_tree = tree_builder.write_tree().await?;
-    Ok((new_tree, partial_resolution_error))
+    Ok(partial_resolution_error)
 }
 
 /// Materializes the conflict with markers, lets the user edit it in their
@@ -610,7 +604,6 @@ async fn resolve_files_one_by_one(
 /// file are kept as a (possibly partially resolved) conflict.
 async fn edit_conflict_markers_in_text_editor(
     editor: &TextEditor,
-    store: &Store,
     merge_tool_file: MergeToolFile,
     conflict_marker_style: ConflictMarkerStyle,
     tree_builder: &mut MergedTreeBuilder,
@@ -660,7 +653,7 @@ async fn edit_conflict_markers_in_text_editor(
     }
     let new_file_ids = conflicts::update_from_content(
         &file.unsimplified_ids,
-        store,
+        tree_builder.base_tree().store(),
         &repo_path,
         &new_content,
         conflict_marker_len,
@@ -676,11 +669,10 @@ async fn edit_conflict_markers_in_text_editor(
 }
 
 async fn pick_conflict_side(
-    tree: &MergedTree,
+    tree_builder: &mut MergedTreeBuilder,
     merge_tool_files: &[MergeToolFile],
     add_index: usize,
-) -> Result<MergedTree, BackendError> {
-    let mut tree_builder = MergedTreeBuilder::new(tree.clone());
+) -> Result<(), BackendError> {
     for merge_tool_file in merge_tool_files {
         let MergeToolFile {
             repo_path,
@@ -704,7 +696,8 @@ async fn pick_conflict_side(
         let new_file_id = if new_content.is_empty() && original_file_id.is_none() {
             None
         } else {
-            let new_file_id = tree
+            let new_file_id = tree_builder
+                .base_tree()
                 .store()
                 .write_file(repo_path, &mut new_content.as_slice())
                 .await?;
@@ -718,7 +711,7 @@ async fn pick_conflict_side(
             .set_or_remove_merge(repo_path.clone(), new_tree_value)
             .unwrap();
     }
-    tree_builder.write_tree().await
+    Ok(())
 }
 
 #[cfg(test)]

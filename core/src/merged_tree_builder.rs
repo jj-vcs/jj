@@ -76,6 +76,11 @@ impl MergedTreeBuilder {
         }
     }
 
+    /// Returns the base tree for this `MergedTreeBuilder`.
+    pub fn base_tree(&self) -> &MergedTree {
+        &self.base_tree
+    }
+
     /// Set an override compared to the base tree. Use `None` to remove a
     /// value from the tree.
     pub fn set_or_remove(&mut self, path: RepoPathBuf, value: Option<TreeValue>) {

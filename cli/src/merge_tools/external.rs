@@ -20,7 +20,6 @@ use jj_lib::merge::Diff;
 use jj_lib::merge::Merge;
 use jj_lib::merged_tree::MergedTree;
 use jj_lib::merged_tree_builder::MergedTreeBuilder;
-use jj_lib::store::Store;
 use jj_lib::ui_path::RepoPathUiConverter;
 use thiserror::Error;
 
@@ -182,7 +181,6 @@ pub enum ExternalToolError {
 
 async fn run_mergetool_external_single_file(
     editor: &ExternalMergeTool,
-    store: &Store,
     merge_tool_file: MergeToolFile,
     default_conflict_marker_style: ConflictMarkerStyle,
     tree_builder: &mut MergedTreeBuilder,
@@ -279,6 +277,7 @@ async fn run_mergetool_external_single_file(
         return Err(ConflictResolveError::EmptyOrUnchanged);
     }
 
+    let store = tree_builder.base_tree().store();
     let new_file_ids = if editor.merge_tool_edits_conflict_markers || exit_status_implies_conflict {
         tracing::info!(
             ?exit_status_implies_conflict,
@@ -324,21 +323,19 @@ pub async fn run_mergetool_external(
     ui: &Ui,
     path_converter: &RepoPathUiConverter,
     editor: &ExternalMergeTool,
-    tree: &MergedTree,
+    tree_builder: &mut MergedTreeBuilder,
     merge_tool_files: Vec<MergeToolFile>,
     default_conflict_marker_style: ConflictMarkerStyle,
-) -> Result<(MergedTree, Option<MergeToolPartialResolutionError>), ConflictResolveError> {
+) -> Result<Option<MergeToolPartialResolutionError>, ConflictResolveError> {
     // TODO: add support for "dir" invocation mode, similar to the
     // "diff-invocation-mode" config option for diffs
     resolve_files_one_by_one(
         ui,
         path_converter,
-        tree,
         merge_tool_files,
-        async |merge_tool_file, tree_builder| {
+        async |merge_tool_file| {
             run_mergetool_external_single_file(
                 editor,
-                tree.store(),
                 merge_tool_file,
                 default_conflict_marker_style,
                 tree_builder,
