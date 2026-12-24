@@ -347,15 +347,21 @@ impl DiffEditor {
     }
 }
 
-/// A file to be merged by a merge tool.
-struct MergeToolFile {
-    repo_path: RepoPathBuf,
-    conflict: MergedTreeValue,
-    file: MaterializedFileConflictValue,
-    merge_result: MaterializedMergeConflict,
+/// A conflicted file passed to a merge tool, which may already be resolvable
+/// without running the merge tool.
+enum MergeToolInput {
+    /// The file still has conflicts that need to be resolved by a merge tool.
+    NeedsTool(Box<MergeToolFile>),
+    /// The file's contents merged cleanly, so it can be resolved without
+    /// running a merge tool. This can happen if the conflict was created with
+    /// different merge options, for instance.
+    AlreadyResolved {
+        repo_path: RepoPathBuf,
+        tree_value: MergedTreeValue,
+    },
 }
 
-impl MergeToolFile {
+impl MergeToolInput {
     async fn from_tree_and_path(
         tree: &MergedTree,
         repo_path: &RepoPath,
@@ -365,6 +371,14 @@ impl MergeToolFile {
             Ok(Some(_)) => return Err(ConflictResolveError::NotAConflict(repo_path.to_owned())),
             Ok(None) => return Err(ConflictResolveError::PathNotFound(repo_path.to_owned())),
         };
+        // If the conflict can be resolved trivially, we don't need to
+        // materialize the file content.
+        if let Some(resolved) = conflict.resolve_trivial(tree.store().merge_options().same_change) {
+            return Ok(Self::AlreadyResolved {
+                repo_path: repo_path.to_owned(),
+                tree_value: Merge::resolved(resolved.clone()),
+            });
+        }
         let file =
             try_materialize_file_conflict_value(tree.store(), repo_path, &conflict, tree.labels())
                 .await?
@@ -378,25 +392,39 @@ impl MergeToolFile {
                 summary: conflict.describe(tree.labels()),
             });
         }
-        let merge_result = file.merge_contents(tree.store().merge_options());
-        // If somehow the MergeResult is already resolved, merge tools won't
-        // be able to handle it properly. This case shouldn't happen because
-        // normally the only situation where the materialized conflict would
-        // be resolved already is if there was an executable conflict, which we
-        // already checked earlier.
-        let MaterializedMergeResult::Conflict(merge_result) = merge_result else {
-            // TODO: maybe we could skip the merge tool and automatically mark
-            // it as resolved in this case?
-            return Err(ConflictResolveError::NotAConflict(repo_path.to_owned()));
-        };
-        Ok(Self {
-            repo_path: repo_path.to_owned(),
-            conflict,
-            file,
-            merge_result,
-        })
+        match file.merge_contents(tree.store().merge_options()) {
+            MaterializedMergeResult::Conflict(merge_result) => {
+                Ok(Self::NeedsTool(Box::new(MergeToolFile {
+                    repo_path: repo_path.to_owned(),
+                    conflict,
+                    file,
+                    merge_result,
+                })))
+            }
+            MaterializedMergeResult::Resolved(content) => {
+                let new_file_id = tree
+                    .store()
+                    .write_file(repo_path, &mut content.as_slice())
+                    .await?;
+                let tree_value = new_tree_value(&conflict, &file, Merge::normal(new_file_id));
+                Ok(Self::AlreadyResolved {
+                    repo_path: repo_path.to_owned(),
+                    tree_value,
+                })
+            }
+        }
     }
+}
 
+/// A file to be merged by a merge tool.
+struct MergeToolFile {
+    repo_path: RepoPathBuf,
+    conflict: MergedTreeValue,
+    file: MaterializedFileConflictValue,
+    merge_result: MaterializedMergeConflict,
+}
+
+impl MergeToolFile {
     /// Returns an error if the conflict has more than two sides, since most
     /// merge tools only support 3-way merges.
     fn check_two_sided(&self) -> Result<(), ConflictResolveError> {
@@ -498,14 +526,37 @@ impl MergeEditor {
         tree: &MergedTree,
         repo_paths: &[&RepoPath],
     ) -> Result<(MergedTree, Option<MergeToolPartialResolutionError>), ConflictResolveError> {
-        let merge_tool_files: Vec<MergeToolFile> = try_join_all(
+        let merge_tool_inputs = try_join_all(
             repo_paths
                 .iter()
-                .map(|&repo_path| MergeToolFile::from_tree_and_path(tree, repo_path)),
+                .map(|&repo_path| MergeToolInput::from_tree_and_path(tree, repo_path)),
         )
         .await?;
 
         let mut tree_builder = MergedTreeBuilder::new(tree.clone());
+
+        let mut merge_tool_files: Vec<MergeToolFile> = Vec::new();
+        for input in merge_tool_inputs {
+            match input {
+                MergeToolInput::NeedsTool(merge_tool_file) => {
+                    merge_tool_files.push(*merge_tool_file);
+                }
+                MergeToolInput::AlreadyResolved {
+                    repo_path,
+                    tree_value,
+                } => {
+                    writeln!(
+                        ui.status(),
+                        "Automatically resolved conflicts in: {}",
+                        self.path_converter.format_file_path(&repo_path)
+                    )?;
+                    tree_builder
+                        .set_or_remove_merge(repo_path, tree_value)
+                        .unwrap();
+                }
+            }
+        }
+
         let merge_tool_result = self
             .run_mergetool(ui, &mut tree_builder, merge_tool_files)
             .await;
@@ -536,6 +587,12 @@ impl MergeEditor {
         tree_builder: &mut MergedTreeBuilder,
         merge_tool_files: Vec<MergeToolFile>,
     ) -> Result<(), ConflictResolveError> {
+        // Skip running the merge tool if there's no files to resolve.
+        // This can happen if some files were already resolved automatically.
+        if merge_tool_files.is_empty() {
+            return Ok(());
+        }
+
         // Most tools only support 2-sided merges
         if self.tool.requires_two_sided() {
             for merge_tool_file in &merge_tool_files {

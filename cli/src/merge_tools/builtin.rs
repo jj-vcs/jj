@@ -876,6 +876,20 @@ mod tests {
     use testutils::working_copy::WorkingCopyModel;
 
     use super::*;
+    use crate::merge_tools::ConflictResolveError;
+    use crate::merge_tools::MergeToolInput;
+
+    fn merge_tool_file_from_tree_and_path(
+        tree: &MergedTree,
+        repo_path: &RepoPath,
+    ) -> Result<MergeToolFile, ConflictResolveError> {
+        match MergeToolInput::from_tree_and_path(tree, repo_path).block_on()? {
+            MergeToolInput::NeedsTool(merge_tool_file) => Ok(*merge_tool_file),
+            MergeToolInput::AlreadyResolved { .. } => {
+                panic!("expected {repo_path:?} to need a merge tool")
+            }
+        }
+    }
 
     fn make_diff(
         store: &Arc<Store>,
@@ -1290,7 +1304,7 @@ mod tests {
             .copy_id(new_copy_id.clone());
         let tree = tree_builder.write_merged_tree();
 
-        let merge_tool_file = MergeToolFile::from_tree_and_path(&tree, file_path).block_on()?;
+        let merge_tool_file = merge_tool_file_from_tree_and_path(&tree, file_path)?;
         let merge_file = make_merge_file(merge_tool_file)?;
         let mut tree_builder = MergedTreeBuilder::new(tree);
         apply_merge_builtin(
@@ -1330,7 +1344,7 @@ mod tests {
         // Only the last side contains invalid UTF-8, with no NUL bytes.
         builder.parent2().file(path, b"right\xff\n");
         let tree = builder.write_merged_tree();
-        let input = MergeToolFile::from_tree_and_path(&tree, path).block_on()?;
+        let input = merge_tool_file_from_tree_and_path(&tree, path)?;
         let [Some(left), Some(base), Some(right)] = input.file.ids.as_slice() else {
             panic!("Expected a three-way conflict");
         };
@@ -1371,8 +1385,8 @@ mod tests {
         builder.parent2().file(text, "right\n");
         let tree = builder.write_merged_tree();
         for checked in [false, true] {
-            let binary_input = MergeToolFile::from_tree_and_path(&tree, binary).block_on()?;
-            let text_input = MergeToolFile::from_tree_and_path(&tree, text).block_on()?;
+            let binary_input = merge_tool_file_from_tree_and_path(&tree, binary)?;
+            let text_input = merge_tool_file_from_tree_and_path(&tree, text)?;
             let binary_conflict = binary_input.conflict.clone();
             let text_conflict = text_input.conflict.clone();
             let mut binary_file = make_merge_file(binary_input)?;

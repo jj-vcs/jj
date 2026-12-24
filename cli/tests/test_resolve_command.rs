@@ -2201,7 +2201,8 @@ fn test_multiple_conflicts_with_error() -> TestResult {
 
 #[test]
 fn test_resolve_contents_merge_cleanly() -> TestResult {
-    let test_env = TestEnvironment::default();
+    let mut test_env = TestEnvironment::default();
+    let editor_script = test_env.set_up_fake_editor();
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
     let work_dir = test_env.work_dir("repo");
 
@@ -2231,33 +2232,95 @@ fn test_resolve_contents_merge_cleanly() -> TestResult {
     file2    2-sided conflict
     [EOF]
     ");
+    let setup_opid = work_dir.current_operation_id();
     // Now that we switched to word-level merging, the conflict in file1 can be
     // resolved automatically during merging.
     test_env.add_config("merge.hunk-level = 'word'");
 
-    // We reject `file1` since it is already resolved.
-    // TODO: we should automatically resolve file1 instead of rejecting it
-    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--tool", ":builtin", "file1"]), @r#"
+    // The file is resolved without running the merge tool.
+    std::fs::write(&editor_script, "fail")?;
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--tool", ":editor", "file1"]), @"
     ------- stderr -------
-    Error: Failed to resolve conflicts
-    Caused by: Couldn't find any conflicts at "file1" in this revision
+    Automatically resolved conflicts in: file1
+    Working copy  (@) now at: vruxwmqv b46052e3 conflict | (conflict) (empty) conflict
+    Parent commit (@-)      : zsuskuln ff2441ca a | a
+    Parent commit (@-)      : royxmykx fca8facc b | b
+    Added 0 files, modified 1 files, removed 0 files
+    Warning: There are unresolved conflicts at these paths:
+    file2    2-sided conflict
     [EOF]
-    [exit status: 1]
-    "#);
-    // The file on disk contains conflict markers since it was materialized with
-    // line-level merging.
-    insta::assert_snapshot!(work_dir.read_file("file1"), @r#"
+    ");
+    insta::assert_snapshot!(work_dir.read_file("file1"), @"x b y");
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    file2    2-sided conflict
+    [EOF]
+    ");
+
+    // If there's any remaining files, they get passed to the merge tool as
+    // normal (already-resolved files aren't passed).
+    work_dir.run_jj(["op", "restore", &setup_opid]).success();
+    std::fs::write(
+        &editor_script,
+        ["dump editor", "write\nresolution\n"].join("\0"),
+    )?;
+    let output = work_dir.run_jj(["resolve", "--tool", ":editor"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Automatically resolved conflicts in: file1
+    Resolving conflicts in: file2
+    Working copy  (@) now at: vruxwmqv 540691b0 conflict | conflict
+    Parent commit (@-)      : zsuskuln ff2441ca a | a
+    Parent commit (@-)      : royxmykx fca8facc b | b
+    Added 0 files, modified 2 files, removed 0 files
+    [EOF]
+    ");
+    insta::assert_snapshot!(
+        std::fs::read_to_string(test_env.env_root().join("editor"))?, @r#"
     <<<<<<< conflict 1 of 1
     %%%%%%% diff from: rlvkpnrz a2b618e2 "base"
     \\\\\\\        to: zsuskuln ff2441ca "a"
-    -a b c
-    +x b c
+    -base
+    +a
     +++++++ royxmykx fca8facc "b"
-    a b y
+    b
     >>>>>>> conflict 1 of 1 ends
     "#);
+    insta::assert_snapshot!(work_dir.read_file("file1"), @"x b y");
+    insta::assert_snapshot!(work_dir.read_file("file2"), @"resolution");
     insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
-    file1    2-sided conflict
+    ------- stderr -------
+    Error: No conflicts found at this revision
+    [EOF]
+    [exit status: 2]
+    ");
+
+    // If the merge tool fails, the automatically-resolved files are still
+    // saved as a partial resolution.
+    work_dir.run_jj(["op", "restore", &setup_opid]).success();
+    std::fs::write(&editor_script, "fail")?;
+    let output = work_dir.run_jj(["resolve", "--tool", ":editor"]);
+    insta::with_settings!({
+        // Redact fake editor binary path
+        filters => [(r"\bEditor '[^']*'", "Editor '<redacted>'")]
+    }, {
+        insta::assert_snapshot!(output.normalize_stderr_exit_status(), @"
+        ------- stderr -------
+        Automatically resolved conflicts in: file1
+        Resolving conflicts in: file2
+        Working copy  (@) now at: vruxwmqv 434b5d94 conflict | (conflict) (empty) conflict
+        Parent commit (@-)      : zsuskuln ff2441ca a | a
+        Parent commit (@-)      : royxmykx fca8facc b | b
+        Added 0 files, modified 1 files, removed 0 files
+        Warning: There are unresolved conflicts at these paths:
+        file2    2-sided conflict
+        Error: Stopped due to error after resolving 1 conflicts
+        Caused by: Editor '<redacted>' exited with exit status: 1
+        [EOF]
+        [exit status: 1]
+        ");
+    });
+    insta::assert_snapshot!(work_dir.read_file("file1"), @"x b y");
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
     file2    2-sided conflict
     [EOF]
     ");
