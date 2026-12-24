@@ -990,18 +990,56 @@ impl<'a> Expression<'a> {
     }
 }
 
-/// Environment (locals and self) in a stack frame.
+/// Environment for building template expressions.
 pub struct BuildContext<'a, 'i> {
+    /// Type of the global `self` property.
+    self_ty: TemplateValueType,
     /// Map of functions to create `Expression`.
     local_variables: HashMap<&'i str, &'i dyn Fn() -> Expression<'a>>,
-    /// Function to create a `self` property.
-    ///
-    /// This could be `local_variables["self"]`, but keyword lookup shouldn't be
-    /// overridden by a user-defined `self` variable.
-    self_variable: &'i dyn Fn() -> ValueProperty<'a>,
 }
 
-pub struct EvalContext {} // TODO
+impl BuildContext<'_, '_> {
+    fn new(self_ty: TemplateValueType) -> Self {
+        Self {
+            self_ty,
+            local_variables: HashMap::new(),
+        }
+    }
+
+    fn make_self_property(&self) -> ValueProperty<'static> {
+        ValueProperty {
+            ty_spec: TemplateValueTypeSpec::Type(self.self_ty.clone()),
+            property: SelfVar.into_dyn(),
+        }
+    }
+}
+
+/// Environment for evaluating template expressions.
+#[derive(Debug)]
+pub struct EvalContext {
+    self_value: TemplateValueRepr,
+}
+
+impl EvalContext {
+    fn new(self_value: TemplateValueRepr) -> Self {
+        Self { self_value }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SelfVar;
+
+impl TemplateProperty<EvalContext> for SelfVar {
+    type Output = TemplateValueRepr;
+
+    fn extract(&self, context: &EvalContext) -> Result<Self::Output, TemplatePropertyError> {
+        Ok(context.self_value.clone())
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        None
+    }
+}
 
 fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
@@ -1012,7 +1050,7 @@ fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
 ) -> TemplateParseResult<ValueProperty<'a>> {
     // Keyword is a 0-ary method on the "self" property
     let table = language.symbol_table();
-    let self_property = (build_ctx.self_variable)();
+    let self_property = build_ctx.make_self_property();
     let function = FunctionCallNode {
         name,
         name_span,
@@ -2383,8 +2421,8 @@ fn build_lambda_expression<'a, 'i, T>(
     let mut local_variables = build_ctx.local_variables.clone();
     local_variables.extend(iter::zip(&lambda.params, arg_fns));
     let inner_build_ctx = BuildContext {
+        self_ty: build_ctx.self_ty.clone(),
         local_variables,
-        self_variable: build_ctx.self_variable,
     };
     build_body(&inner_build_ctx, &lambda.body)
 }
@@ -2950,8 +2988,7 @@ pub fn build_expression<'a, L: TemplateLanguage<'a> + ?Sized>(
                 Ok(make())
             } else if *name == "self" {
                 // "self" is a special variable, so don't label it
-                let make = build_ctx.self_variable;
-                Ok(Expression::unlabeled(make()))
+                Ok(Expression::unlabeled(build_ctx.make_self_property()))
             } else {
                 let property = build_keyword(language, diagnostics, build_ctx, name, node.span)
                     .map_err(|err| {
@@ -3040,17 +3077,10 @@ where
     C: Clone + TemplateValue,
     L: TemplateLanguage<'a> + ?Sized,
 {
-    let self_placeholder = PropertyPlaceholder::new();
-    let build_ctx = BuildContext {
-        local_variables: HashMap::new(),
-        self_variable: &|| ValueProperty::new(self_placeholder.clone()),
-    };
+    let build_ctx = BuildContext::new(C::value_type());
     let property = expect_template_expression(language, diagnostics, &build_ctx, node)?;
-    let extract_fn = move || property.extract(&EvalContext {});
-    Ok(TemplateRenderer::new(
-        self_placeholder,
-        Box::new(extract_fn),
-    ))
+    let extract_fn = move |context: C| property.extract(&EvalContext::new(context.into_repr()));
+    Ok(TemplateRenderer::new(Box::new(extract_fn)))
 }
 
 /// Parses text, expands aliases, then builds template evaluation tree.
