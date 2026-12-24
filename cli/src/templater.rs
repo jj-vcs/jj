@@ -1019,20 +1019,17 @@ impl<C, O: Clone> TemplateProperty<C> for PropertyPlaceholder<O> {
     }
 }
 
-/// Adapter that renders compiled `template` with the `placeholder` value set.
+/// Renders a compiled template using a supplied context.
 pub struct TemplateRenderer<'a, C> {
-    placeholder: PropertyPlaceholder<C>,
-    extract_fn: Box<dyn Fn() -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
+    extract_fn: Box<dyn Fn(C) -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
     labels: Vec<String>,
 }
 
 impl<'a, C: Clone> TemplateRenderer<'a, C> {
     pub fn new(
-        placeholder: PropertyPlaceholder<C>,
-        extract_fn: Box<dyn Fn() -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
+        extract_fn: Box<dyn Fn(C) -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
     ) -> Self {
         Self {
-            placeholder,
             extract_fn,
             labels: Vec::new(),
         }
@@ -1050,9 +1047,7 @@ impl<'a, C: Clone> TemplateRenderer<'a, C> {
     }
 
     pub fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
-        let template = self
-            .placeholder
-            .with_value(context.clone(), || CapturedResult((self.extract_fn)()));
+        let template = CapturedResult((self.extract_fn)(context.clone()));
         let mut wrapper = TemplateFormatter::new(formatter, format_property_error_inline);
         format_labeled(&mut wrapper, &template, &self.labels)
     }
