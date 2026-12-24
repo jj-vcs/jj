@@ -504,6 +504,38 @@ impl MergeEditor {
                 .map(|&repo_path| MergeToolFile::from_tree_and_path(tree, repo_path)),
         )
         .await?;
+
+        let mut tree_builder = MergedTreeBuilder::new(tree.clone());
+        let merge_tool_result = self
+            .run_mergetool(ui, &mut tree_builder, merge_tool_files)
+            .await;
+
+        let partial_resolution = match merge_tool_result {
+            Ok(()) => None,
+            Err(err) if tree_builder.num_overrides() > 0 => {
+                // Some conflicts were already resolved, so we should return an error with the
+                // partially-resolved tree so that the caller can save the resolved files.
+                Some(MergeToolPartialResolutionError {
+                    source: err,
+                    resolved_count: tree_builder.num_overrides(),
+                })
+            }
+            Err(err) => {
+                // If the whole resolution fails, just return the error normally
+                return Err(err);
+            }
+        };
+
+        let new_tree = tree_builder.write_tree().await?;
+        Ok((new_tree, partial_resolution))
+    }
+
+    async fn run_mergetool(
+        &self,
+        ui: &Ui,
+        tree_builder: &mut MergedTreeBuilder,
+        merge_tool_files: Vec<MergeToolFile>,
+    ) -> Result<(), ConflictResolveError> {
         // Most tools only support 2-sided merges
         if self.tool.requires_two_sided() {
             for merge_tool_file in &merge_tool_files {
@@ -511,14 +543,10 @@ impl MergeEditor {
             }
         }
 
-        let mut tree_builder = MergedTreeBuilder::new(tree.clone());
-        let partial_resolution = match &self.tool {
-            MergeTool::Builtin => {
-                edit_merge_builtin(&mut tree_builder, merge_tool_files)
-                    .await
-                    .map_err(Box::new)?;
-                None
-            }
+        match &self.tool {
+            MergeTool::Builtin => edit_merge_builtin(tree_builder, merge_tool_files)
+                .await
+                .map_err(|err| ConflictResolveError::InternalTool(Box::new(err))),
             MergeTool::TextEditor(editor) => {
                 resolve_files_one_by_one(
                     ui,
@@ -529,74 +557,50 @@ impl MergeEditor {
                             editor,
                             merge_tool_file,
                             self.conflict_marker_style,
-                            &mut tree_builder,
+                            tree_builder,
                         )
                         .await
                     },
                 )
-                .await?
+                .await
             }
-            MergeTool::Ours => {
-                pick_conflict_side(&mut tree_builder, &merge_tool_files, 0).await?;
-                None
-            }
-            MergeTool::Theirs => {
-                pick_conflict_side(&mut tree_builder, &merge_tool_files, 1).await?;
-                None
-            }
+            MergeTool::Ours => pick_conflict_side(tree_builder, &merge_tool_files, 0)
+                .await
+                .map_err(ConflictResolveError::Backend),
+            MergeTool::Theirs => pick_conflict_side(tree_builder, &merge_tool_files, 1)
+                .await
+                .map_err(ConflictResolveError::Backend),
             MergeTool::External(editor) => {
                 external::run_mergetool_external(
                     ui,
                     &self.path_converter,
                     editor,
-                    &mut tree_builder,
+                    tree_builder,
                     merge_tool_files,
                     self.conflict_marker_style,
                 )
-                .await?
+                .await
             }
-        };
-
-        let new_tree = tree_builder.write_tree().await?;
-        Ok((new_tree, partial_resolution))
+        }
     }
 }
 
 /// Resolves conflicts in the given files one by one by calling `resolve_file`.
-/// If resolving a file fails after at least one file has been resolved, the
-/// partially-resolved tree is returned along with the error so that the caller
-/// can save the resolved files.
 async fn resolve_files_one_by_one(
     ui: &Ui,
     path_converter: &RepoPathUiConverter,
     merge_tool_files: Vec<MergeToolFile>,
     mut resolve_file: impl AsyncFnMut(MergeToolFile) -> Result<(), ConflictResolveError>,
-) -> Result<Option<MergeToolPartialResolutionError>, ConflictResolveError> {
-    let mut partial_resolution_error = None;
-    for (i, merge_tool_file) in merge_tool_files.into_iter().enumerate() {
+) -> Result<(), ConflictResolveError> {
+    for merge_tool_file in merge_tool_files {
         writeln!(
             ui.status(),
             "Resolving conflicts in: {}",
             path_converter.format_file_path(&merge_tool_file.repo_path)
         )?;
-        match resolve_file(merge_tool_file).await {
-            Ok(()) => {}
-            Err(err) if i == 0 => {
-                // If the first resolution fails, just return the error normally
-                return Err(err);
-            }
-            Err(err) => {
-                // Some conflicts were already resolved, so we should return an error with the
-                // partially-resolved tree so that the caller can save the resolved files.
-                partial_resolution_error = Some(MergeToolPartialResolutionError {
-                    source: err,
-                    resolved_count: i,
-                });
-                break;
-            }
-        }
+        resolve_file(merge_tool_file).await?;
     }
-    Ok(partial_resolution_error)
+    Ok(())
 }
 
 /// Materializes the conflict with markers, lets the user edit it in their

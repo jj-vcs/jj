@@ -81,6 +81,11 @@ impl MergedTreeBuilder {
         &self.base_tree
     }
 
+    /// Returns the number of paths which have been overridden.
+    pub fn num_overrides(&self) -> usize {
+        self.overrides.len()
+    }
+
     /// Set an override compared to the base tree. Use `None` to remove a
     /// value from the tree.
     pub fn set_or_remove(&mut self, path: RepoPathBuf, value: Option<TreeValue>) {
