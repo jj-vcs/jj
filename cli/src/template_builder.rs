@@ -1967,7 +1967,7 @@ where
             let tz_offset = std::env::var("JJ_TZ_OFFSET_MINS")
                 .ok()
                 .and_then(|tz_string| tz_string.parse::<i32>().ok())
-                .unwrap_or_else(|| jiff::ZonedDateTime::now().offset().seconds() / 60);
+                .unwrap_or(jiff::ZonedDateTime::now().offset().seconds() / 60);
             let out_property = self_property.map(move |mut timestamp| {
                 timestamp.tz_offset = tz_offset;
                 timestamp
