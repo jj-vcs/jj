@@ -1,0 +1,11 @@
+# Files to pass to `jj bench annotate -f` on the IntelliJ repo
+# (https://github.com/JetBrains/intellij-community)
+
+# Edited very often
+idea/252.28539.97 platform/platform-resources/src/META-INF/PlatformExtensions.xml
+# Large source file, deeply nested
+idea/252.28539.97 platform/platform-impl/src/com/intellij/openapi/editor/impl/EditorImpl.java
+# Medium history, very deeply nested
+idea/252.28539.97 java/java-psi-impl/src/com/intellij/psi/impl/source/resolve/graphInference/InferenceSession.java
+# Almost never edited, so mostly measures finding the relevant commits
+idea/252.28539.97 LICENSE.txt

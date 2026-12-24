@@ -1,0 +1,9 @@
+# Files to pass to `jj bench annotate -f` on the Firefox repo
+# (https://github.com/mozilla-firefox/firefox)
+
+# Large files
+FIREFOX_149_0_RELEASE dom/base/Document.cpp
+FIREFOX_149_0_RELEASE layout/base/PresShell.cpp
+FIREFOX_149_0_RELEASE browser/app/profile/firefox.js
+# Small file at the root
+FIREFOX_149_0_RELEASE LICENSE

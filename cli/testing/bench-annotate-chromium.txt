@@ -1,0 +1,10 @@
+# Files to pass to `jj bench annotate -f` on the Chromium repo
+# (https://github.com/chromium/chromium)
+
+# Large files
+140.0.7339.264 content/browser/renderer_host/render_frame_host_impl.cc
+140.0.7339.264 chrome/browser/about_flags.cc
+# Large file, deeply nested
+140.0.7339.264 third_party/blink/renderer/core/dom/document.cc
+# Small file at the root
+140.0.7339.264 LICENSE
