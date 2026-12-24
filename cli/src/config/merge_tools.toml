@@ -24,6 +24,7 @@ diff-args = ["$left", "$right", "--port", "17376-17380", "--no-browser"]
 [merge-tools.difft]
 diff-args = ["--color=always", "--width=$width", "$left", "$right"]
 edit-args = []  # Non-interactive diff formatter
+diff-invocation-mode = "file-by-file"
 
 [merge-tools.kdiff3]
 # --merge to open output pane, CreateBakFiles=0 to not include backup files in commit
