@@ -1309,7 +1309,7 @@ fn handle_clap_error(ui: &mut Ui, err: &clap::Error, hints: &[ErrorHint]) -> io:
         _ => {}
     }
     // Definitions for exit codes and streams come from
-    // https://github.com/clap-rs/clap/blob/master/src/error/mod.rs
+    // https://github.com/clap-rs/clap/blob/main/clap_builder/src/error/mod.rs
     match err.kind() {
         clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion => {
             write!(ui.stdout(), "{clap_str}")?;
