@@ -5613,6 +5613,227 @@ fn test_fetch_ignores_configured_refspecs() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn test_fetch_many_explicit_tags() -> TestResult {
+    // Regression test for https://github.com/jj-vcs/jj/issues/11009:
+    // 1,000 explicit tag refspecs produce ~92 KiB of refspec data, exceeding
+    // both Windows' 32,767-character CreateProcess command-line limit and
+    // Linux's 64 KiB pipe buffer.
+    const NUM_TAGS: usize = 1000;
+    let tag_name = |i: usize| format!("v1.2.3.{i:04}-some-build-tag");
+
+    let temp_dir = testutils::new_temp_dir();
+    let test_data = GitRepoData::create();
+    let commit1 = empty_git_commit(&test_data.origin_repo, "refs/heads/main", &[]);
+    let edits = (0..NUM_TAGS)
+        .map(|i| {
+            let full_name: gix::refs::FullName =
+                format!("refs/tags/{}", tag_name(i)).try_into().unwrap();
+            gix::refs::transaction::RefEdit::update(
+                full_name,
+                commit1,
+                gix::refs::transaction::PreviousValue::MustNotExist,
+                "create test tag",
+            )
+        })
+        .collect_vec();
+    test_data.origin_repo.edit_references(edits)?;
+
+    let mut tx = test_data.repo.start_transaction();
+    fetch_import_all(tx.repo_mut(), "origin".as_ref());
+
+    // Mutate the remote: move tag 1, delete tag 2, move tag 3 (which will be
+    // excluded by a negative refspec), and add an untracked tag.
+    let commit2 = empty_git_commit(&test_data.origin_repo, "refs/heads/main", &[commit1]);
+    git_ref(
+        &test_data.origin_repo,
+        &format!("refs/tags/{}", tag_name(1)),
+        commit2,
+    );
+    delete_git_ref(
+        &test_data.origin_repo,
+        &format!("refs/tags/{}", tag_name(2)),
+    );
+    git_ref(
+        &test_data.origin_repo,
+        &format!("refs/tags/{}", tag_name(3)),
+        commit2,
+    );
+    git_ref(
+        &test_data.origin_repo,
+        "refs/tags/v1.2.3.9999-untracked-tag",
+        commit2,
+    );
+
+    let import_options = default_import_options();
+    let mut subprocess_options = GitSubprocessOptions::from_settings(test_data.repo.settings())?;
+    let trace_path = temp_dir.path().join("git-trace.log");
+    subprocess_options
+        .environment
+        .insert("GIT_TRACE".into(), trace_path.clone().into());
+
+    let tag_expr = StringExpression::union_all(
+        (0..NUM_TAGS)
+            .map(|i| StringExpression::exact(tag_name(i)))
+            .collect_vec(),
+    )
+    .intersection(StringExpression::exact(tag_name(3)).negated());
+    let ref_expr = GitFetchRefExpression {
+        bookmark: StringExpression::exact("main"),
+        tag: tag_expr,
+    };
+
+    let mut fetcher = GitFetch::new(tx.repo_mut(), subprocess_options, &import_options)?;
+    fetch_with(&mut fetcher, "origin".as_ref(), &ref_expr)?;
+    fetcher.import_refs().block_on()?;
+
+    let target1 = RefTarget::normal(jj_id(commit1));
+    let target2 = RefTarget::normal(jj_id(commit2));
+    assert_eq!(
+        tx.repo()
+            .get_remote_bookmark(remote_symbol("main", "origin"))
+            .target,
+        target2
+    );
+    // Updated tracked tag reflects the new commit.
+    assert_eq!(
+        tx.repo()
+            .get_remote_tag(remote_symbol(&tag_name(1), "origin"))
+            .target,
+        target2
+    );
+    // Deleted tracked tag is pruned via the NoRemoteRef retry loop.
+    assert!(
+        tx.repo()
+            .get_remote_tag(remote_symbol(&tag_name(2), "origin"))
+            .is_absent()
+    );
+    assert!(
+        test_data
+            .git_repo
+            .try_find_reference(&format!("refs/jj/remote-tags/origin/{}", tag_name(2)))?
+            .is_none()
+    );
+    // Negated tag is not updated.
+    assert_eq!(
+        tx.repo()
+            .get_remote_tag(remote_symbol(&tag_name(3), "origin"))
+            .target,
+        target1
+    );
+    // Unchanged tracked tags remain present.
+    assert_eq!(
+        tx.repo()
+            .get_remote_tag(remote_symbol(&tag_name(4), "origin"))
+            .target,
+        target1
+    );
+    assert_eq!(
+        tx.repo()
+            .get_remote_tag(remote_symbol(&tag_name(NUM_TAGS - 1), "origin"))
+            .target,
+        target1
+    );
+    // Untracked remote tag was not fetched.
+    assert!(
+        tx.repo()
+            .get_remote_tag(remote_symbol("v1.2.3.9999-untracked-tag", "origin"))
+            .is_absent()
+    );
+
+    // Verify refspecs were passed via --stdin rather than argv.
+    let trace = fs::read_to_string(&trace_path)?;
+    let fetch_trace_lines = trace
+        .lines()
+        .filter(|line| line.contains("trace: built-in: git fetch "))
+        .collect_vec();
+    assert!(!fetch_trace_lines.is_empty(), "trace:\n{trace}");
+    for line in fetch_trace_lines {
+        assert!(line.contains("--stdin"), "expected --stdin in: {line}");
+        assert!(
+            !line.contains(&tag_name(1)),
+            "refspec should not be passed on argv: {line}"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_fetch_many_refspecs_early_exit_preserves_git_error() -> TestResult {
+    // When git exits early before reading all of stdin (exceeding OS pipe
+    // buffers), BrokenPipe must not mask git's actual error.
+    const NUM_TAGS: usize = 2000;
+    let mut test_repo = TestRepo::init_with_backend(TestRepoBackend::Git);
+    let missing_remote_path = test_repo.env.root().join("no-such-remote");
+
+    let mut tx = test_repo.repo.start_transaction();
+    git::add_remote(
+        tx.repo_mut(),
+        "missing".as_ref(),
+        missing_remote_path.to_str().unwrap(),
+        None,
+    )?;
+    tx.commit("add missing remote").block_on()?;
+    // Reload after Git configuration change so GitBackend picks up the remote.
+    test_repo.repo = test_repo
+        .env
+        .load_repo_at_head(&testutils::user_settings(), test_repo.repo_path());
+
+    let subprocess_options = GitSubprocessOptions::from_settings(test_repo.repo.settings())?;
+    let import_options = default_import_options();
+    let mut tx = test_repo.repo.start_transaction();
+    let mut fetcher = GitFetch::new(tx.repo_mut(), subprocess_options, &import_options)?;
+    let ref_expr = GitFetchRefExpression {
+        bookmark: StringExpression::none(),
+        tag: StringExpression::union_all(
+            (0..NUM_TAGS)
+                .map(|i| StringExpression::exact(format!("v1.2.3.{i:04}-some-build-tag")))
+                .collect_vec(),
+        ),
+    };
+    let err = fetch_with(&mut fetcher, "missing".as_ref(), &ref_expr).unwrap_err();
+    assert_matches!(err, GitFetchError::Subprocess(_));
+    assert!(
+        err.to_string().contains("Could not find repository at"),
+        "unexpected error: {err:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_fetch_ignores_prune_tags_config() -> TestResult {
+    let test_data = GitRepoData::create();
+    let config = test_data.git_repo.config_snapshot().clone();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(
+            config
+                .meta()
+                .path
+                .as_ref()
+                .expect("failed to find config file"),
+        )?
+        .write_all(b"\n[fetch]\n\tpruneTags = true\n[remote \"origin\"]\n\tpruneTags = true\n")?;
+
+    let commit = empty_git_commit(&test_data.origin_repo, "refs/heads/main", &[]);
+    let mut tx = test_data.repo.start_transaction();
+    fetch_import_all(tx.repo_mut(), "origin".as_ref());
+
+    // Create a local-only tag in the Git repo; fetching with `--prune` and
+    // `--stdin` must not prune it even when `fetch.pruneTags = true`.
+    git_ref(&test_data.git_repo, "refs/tags/local-only", commit);
+
+    fetch_import_all(tx.repo_mut(), "origin".as_ref());
+    assert!(
+        test_data
+            .git_repo
+            .try_find_reference("refs/tags/local-only")?
+            .is_some()
+    );
+    Ok(())
+}
+
 struct PushTestSetup {
     source_repo_dir: PathBuf,
     jj_repo: Arc<ReadonlyRepo>,
