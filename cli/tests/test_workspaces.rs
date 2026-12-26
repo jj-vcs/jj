@@ -3218,6 +3218,120 @@ fn test_workspaces_add_colocated_unborn_head() {
     assert!(!test_env.env_root().join("tertiary/file").exists());
 }
 
+/// A colocated workspace's Git worktree and the repository point at each other
+/// by relative paths, so that they can be moved together.
+#[test]
+fn test_workspaces_add_colocated_relative_worktree_paths() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config("git.colocate = true");
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "main"])
+        .success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.write_file("file", "contents");
+    main_dir.run_jj(["commit", "-m", "initial"]).success();
+
+    // A new directory: `git worktree add` makes the worktree in place.
+    main_dir
+        .run_jj(["workspace", "add", "-r", "@-", "../secondary"])
+        .success();
+    assert_relative_worktree(test_env.env_root(), "secondary");
+
+    // A populated directory: the worktree is made in a temporary directory and
+    // its paths are fixed with `git worktree repair`.
+    main_dir
+        .run_jj([
+            "workspace",
+            "add",
+            "--no-colocate",
+            "-r",
+            "@-",
+            "../tertiary",
+        ])
+        .success();
+    test_env
+        .work_dir("tertiary")
+        .run_jj(["git", "colocation", "enable"])
+        .success();
+    assert_relative_worktree(test_env.env_root(), "tertiary");
+}
+
+/// Git 2.47 and older reject `--relative-paths`, and jj names the Git version
+/// it requires.
+#[cfg(unix)]
+#[test]
+fn test_workspaces_add_colocated_git_too_old() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use crate::common::to_toml_value;
+
+    let test_env = TestEnvironment::default();
+    test_env.add_config("git.colocate = true");
+    // A Git that rejects `--relative-paths` as Git 2.47 does, and runs every
+    // other command.
+    let old_git = test_env.env_root().join("old-git");
+    std::fs::write(
+        &old_git,
+        indoc! {r#"
+            #!/bin/sh
+            for arg; do
+                if [ "$arg" = --relative-paths ]; then
+                    echo "error: unknown option \`relative-paths'" >&2
+                    exit 129
+                fi
+            done
+            exec git "$@"
+        "#},
+    )
+    .unwrap();
+    std::fs::set_permissions(&old_git, std::fs::Permissions::from_mode(0o755)).unwrap();
+    test_env.add_config(format!(
+        "git.executable-path = {}",
+        to_toml_value(old_git.to_str().unwrap())
+    ));
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "main"])
+        .success();
+    let main_dir = test_env.work_dir("main");
+
+    let output = main_dir.run_jj(["workspace", "add", "../secondary"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: Git does not recognize required option: relative-paths (note: Jujutsu requires git >= 2.48.0)
+    [EOF]
+    [exit status: 1]
+    ");
+}
+
+/// Asserts that the worktree at `root/workspace` and its bookkeeping in the
+/// repository point at each other by relative paths.
+fn assert_relative_worktree(root: &std::path::Path, workspace: &str) {
+    let gitlink_path = root.join(workspace).join(".git");
+    let gitlink = std::fs::read_to_string(&gitlink_path).unwrap();
+    let admin_dir = std::path::Path::new(gitlink.trim().strip_prefix("gitdir: ").unwrap());
+    assert!(
+        admin_dir.is_relative(),
+        "{} names an absolute gitdir: {gitlink}",
+        gitlink_path.display()
+    );
+    let back_link_path = root.join(workspace).join(admin_dir).join("gitdir");
+    let back_link = std::fs::read_to_string(&back_link_path).unwrap();
+    let back_link = std::path::Path::new(back_link.trim());
+    assert!(
+        back_link.is_relative(),
+        "{} names an absolute path: {}",
+        back_link_path.display(),
+        back_link.display()
+    );
+    assert_eq!(
+        std::fs::canonicalize(back_link_path.parent().unwrap().join(back_link)).unwrap(),
+        std::fs::canonicalize(&gitlink_path).unwrap(),
+        "{} does not name {}",
+        back_link_path.display(),
+        gitlink_path.display()
+    );
+}
+
 /// Returns the repo's Git HEAD: the ref name if HEAD points at a ref, or the
 /// commit id if HEAD is detached.
 fn git_head(repo: &gix::Repository) -> String {
