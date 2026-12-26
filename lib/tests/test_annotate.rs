@@ -13,6 +13,8 @@
 // limitations under the License.
 
 use std::fmt::Write as _;
+use std::ops::Range;
+use std::slice;
 use std::sync::Arc;
 
 use itertools::Itertools as _;
@@ -75,7 +77,7 @@ fn annotate_within(
     domain: &Arc<ResolvedRevsetExpression>,
     file_path: &RepoPath,
 ) -> String {
-    let mut annotator = FileAnnotator::from_commit(commit, file_path)
+    let mut annotator = FileAnnotator::from_commit(commit, file_path, None)
         .block_on()
         .unwrap();
     annotator.compute(repo, domain).block_on().unwrap();
@@ -110,6 +112,34 @@ fn format_annotation(annotation: &FileAnnotation) -> String {
         let desc = line_origin.commit.description().trim_end();
         let sigil = if origin.is_err() { '*' } else { ' ' };
         write!(output, "{desc}:{line_number}{sigil}: {line}").unwrap();
+    }
+    output
+}
+
+/// Annotates only the lines in `line_ranges`. Unselected lines are rendered
+/// without their origin, which is unspecified.
+fn annotate_line_ranges(
+    repo: &dyn Repo,
+    commit: &Commit,
+    file_path: &RepoPath,
+    line_ranges: &[Range<usize>],
+) -> String {
+    let mut annotator = FileAnnotator::from_commit(commit, file_path, Some(line_ranges))
+        .block_on()
+        .unwrap();
+    annotator
+        .compute(repo, &RevsetExpression::all())
+        .block_on()
+        .unwrap();
+    let mut output = String::new();
+    for (origin, line) in annotator.to_annotation().line_origins() {
+        if let Ok(line_origin) = origin {
+            let line_number = line_origin.line_number + 1;
+            let desc = line_origin.commit.description().trim_end();
+            write!(output, "{desc}:{line_number} : {line}").unwrap();
+        } else {
+            write!(output, "*: {line}").unwrap();
+        }
     }
     output
 }
@@ -156,6 +186,21 @@ fn test_annotate_linear(backend: TestRepoBackend) -> TestResult {
         insta::assert_snapshot!(annotate(tx.repo(), &commit4, file_path), @"
         commit2:2 : 2b
         commit3:2 : 3
+        ");
+    }
+
+    // Select no lines, either explicitly or by ranges past the end.
+    insta::allow_duplicates! {
+        insta::assert_snapshot!(annotate_line_ranges(tx.repo(), &commit4, file_path, &[]), @"
+        *: 2b
+        *: 3
+        ");
+    }
+    insta::allow_duplicates! {
+        insta::assert_snapshot!(
+            annotate_line_ranges(tx.repo(), &commit4, file_path, &[2..3, 5..8]), @"
+        *: 2b
+        *: 3
         ");
     }
     Ok(())
@@ -246,7 +291,7 @@ fn test_annotate_merge_simple(backend: TestRepoBackend) -> TestResult {
     }
 
     // Calculate incrementally
-    let mut annotator = FileAnnotator::from_commit(&commit4, file_path).block_on()?;
+    let mut annotator = FileAnnotator::from_commit(&commit4, file_path, None).block_on()?;
     assert_eq!(annotator.pending_commits().collect_vec(), [commit4.id()]);
     insta::allow_duplicates! {
         insta::assert_snapshot!(format_annotation(&annotator.to_annotation()), @"
@@ -425,6 +470,30 @@ fn test_annotate_merge_split(backend: TestRepoBackend) -> TestResult {
         commit4:5 : 4
         ");
     }
+
+    // Select lines reached through both sides of the merge.
+    insta::allow_duplicates! {
+        insta::assert_snapshot!(
+            annotate_line_ranges(tx.repo(), &commit4, file_path, slice::from_ref(&(1..4))), @"
+        *: 2
+        commit1:1 : 1a
+        commit1:2 : 1b
+        commit3:2 : 3
+        *: 4
+        ");
+    }
+
+    // Select a line reached through only one side.
+    insta::allow_duplicates! {
+        insta::assert_snapshot!(
+            annotate_line_ranges(tx.repo(), &commit4, file_path, slice::from_ref(&(2..3))), @"
+        *: 2
+        *: 1a
+        commit1:2 : 1b
+        *: 3
+        *: 4
+        ");
+    }
     Ok(())
 }
 
@@ -563,5 +632,163 @@ fn test_annotate_file_directory_transition(backend: TestRepoBackend) -> TestResu
     insta::allow_duplicates! {
         insta::assert_snapshot!(annotate(tx.repo(), &commit2, file_path2), @"commit2:1 : 2");
     }
+    Ok(())
+}
+
+#[test_case(TestRepoBackend::Test; "concurrent")]
+#[test_case(TestRepoBackend::Git; "no concurrent")]
+fn test_annotate_line_ranges_pending_commits(backend: TestRepoBackend) -> TestResult {
+    let test_repo = TestRepo::init_with_backend(backend);
+    let repo = &test_repo.repo;
+
+    let root_commit_id = repo.store().root_commit_id();
+    let file_path = repo_path("file");
+
+    let mut tx = repo.start_transaction();
+    let mut create_commit = create_commit_fn(tx.repo_mut());
+    let tree1 = create_tree(repo, &[(file_path, "1\n")]);
+    let tree2 = create_tree(repo, &[(file_path, "1\n2\n")]);
+    let commit1 = create_commit("commit1", &[root_commit_id], tree1);
+    let commit2 = create_commit("commit2", &[commit1.id()], tree2);
+    drop(create_commit);
+
+    let domain = RevsetExpression::commit(commit2.id().clone());
+    let mut annotator = FileAnnotator::from_commit(&commit2, file_path, None).block_on()?;
+    annotator.compute(tx.repo(), &domain).block_on()?;
+    assert_eq!(annotator.pending_commits().collect_vec(), [commit1.id()]);
+
+    // commit1 doesn't have to be visited if only the line added by commit2 is
+    // selected.
+    let line_ranges = slice::from_ref(&(1..2));
+    let mut annotator =
+        FileAnnotator::from_commit(&commit2, file_path, Some(line_ranges)).block_on()?;
+    annotator.compute(tx.repo(), &domain).block_on()?;
+    assert!(annotator.pending_commits().next().is_none());
+    Ok(())
+}
+
+#[test]
+fn test_annotate_line_ranges_match_full_annotation() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let root_commit_id = repo.store().root_commit_id();
+    let file_path = repo_path("file");
+
+    // 6
+    // |
+    // 5
+    // |\
+    // | 4  (edits the bottom half)
+    // | |
+    // 3 |  (edits the top half)
+    // |/
+    // 2
+    // |
+    // 1
+    let content1 = (0..30)
+        .map(|i| match i % 5 {
+            4 => "dup\n".to_owned(),
+            _ => format!("1-{i}\n"),
+        })
+        .collect_vec();
+    let lines1 = content1.iter().map(String::as_str).collect_vec();
+
+    let mut lines2 = lines1.clone();
+    lines2.splice(3..3, ["2a\n", "dup\n"]);
+    lines2[12] = "2b\n";
+
+    let mut lines3 = lines2.clone();
+    lines3.drain(5..8);
+    lines3.splice(1..1, ["3a\n", "dup\n", "3b\n"]);
+
+    let mut lines4 = lines2.clone();
+    lines4[20] = "4a\n";
+    lines4.drain(24..26);
+    lines4.extend(["dup\n", "4b\n"]);
+
+    // Apply the changes of both sides, and add a line in the merge itself.
+    let mut lines5 = lines4.clone();
+    lines5.drain(5..8);
+    lines5.splice(1..1, ["3a\n", "dup\n", "3b\n"]);
+    lines5.insert(16, "5\n");
+
+    let mut lines6 = lines5.clone();
+    lines6.remove(0);
+    lines6.splice(10..12, ["6a\n", "dup\n", "6b\n"]);
+
+    let mut tx = repo.start_transaction();
+    let mut create_commit = create_commit_fn(tx.repo_mut());
+    let [tree1, tree2, tree3, tree4, tree5, tree6] =
+        [&lines1, &lines2, &lines3, &lines4, &lines5, &lines6]
+            .map(|lines| create_tree(repo, &[(file_path, lines.concat().as_str())]));
+    let commit1 = create_commit("commit1", &[root_commit_id], tree1);
+    let commit2 = create_commit("commit2", &[commit1.id()], tree2);
+    let commit3 = create_commit("commit3", &[commit2.id()], tree3);
+    let commit4 = create_commit("commit4", &[commit2.id()], tree4);
+    let commit5 = create_commit("commit5", &[commit3.id(), commit4.id()], tree5);
+    let commit6 = create_commit("commit6", &[commit5.id()], tree6);
+    drop(create_commit);
+
+    let compute = |line_ranges: Option<&[Range<usize>]>| {
+        let mut annotator = FileAnnotator::from_commit(&commit6, file_path, line_ranges)
+            .block_on()
+            .unwrap();
+        annotator
+            .compute(tx.repo(), &RevsetExpression::all())
+            .block_on()
+            .unwrap();
+        annotator.to_annotation()
+    };
+
+    let full_annotation = compute(None);
+    let full_origins = full_annotation.line_origins().collect_vec();
+    assert_eq!(full_origins.len(), lines6.len());
+    // Every commit should contribute to the file.
+    let num_origin_commits = full_origins
+        .iter()
+        .map(|(origin, _)| origin.unwrap().commit.id())
+        .unique()
+        .count();
+    assert_eq!(num_origin_commits, 6);
+
+    let assert_matches_full = |line_ranges: &[Range<usize>]| {
+        let annotation = compute(Some(line_ranges));
+        let origins = annotation.line_origins().collect_vec();
+        assert_eq!(
+            origins.len(),
+            full_origins.len(),
+            "ranges {line_ranges:?} changed the number of lines"
+        );
+        for (i, ((origin, line), (full_origin, full_line))) in
+            origins.iter().zip(&full_origins).enumerate()
+        {
+            assert_eq!(
+                line, full_line,
+                "ranges {line_ranges:?} changed the content of line {i}"
+            );
+            if line_ranges.iter().any(|range| range.contains(&i)) {
+                assert_eq!(
+                    origin, full_origin,
+                    "ranges {line_ranges:?} changed the origin of selected line {i}"
+                );
+            } else {
+                assert!(
+                    origin.is_err(),
+                    "ranges {line_ranges:?} resolved unselected line {i}"
+                );
+            }
+        }
+    };
+
+    for start in 0..=lines6.len() {
+        for end in start..=lines6.len() {
+            assert_matches_full(slice::from_ref(&(start..end)));
+        }
+    }
+    // Gaps, unsorted and overlapping ranges, and alternating lines
+    assert_matches_full(&[0..3, 10..12, 30..33]);
+    assert_matches_full(&[20..28, 5..15, 14..22]);
+    assert_matches_full(&[7..8, 9..10, 11..12, 13..14]);
     Ok(())
 }

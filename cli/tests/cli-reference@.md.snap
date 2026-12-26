@@ -1237,6 +1237,11 @@ Annotates a revision line by line. Each line includes the source change that int
 
 ###### **Options:**
 
+* `-L`, `--lines <START:END>` — Only annotate the given range of lines (can be repeated)
+
+   Line numbers start at 1, with START and END inclusive. Omitting either end will annotate the whole file before / after that point. `START:+COUNT` selects `COUNT` lines beginning at `START`.
+
+   For example, `-L 5:7` and `-L 5:+3` both annotate lines 5, 6, and 7.
 * `-r`, `--revision <REVSET>` — an optional revision to start at
 * `-T`, `--template <TEMPLATE>` — Render each line using the given template
 

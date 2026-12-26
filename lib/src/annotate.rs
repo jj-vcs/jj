@@ -167,12 +167,16 @@ impl FileAnnotator {
     /// Initializes annotator for a specific file in the `starting_commit`.
     ///
     /// If the file is not found, the result would be empty.
+    ///
+    /// If `line_ranges` is given, only lines in those 0-based, half-open ranges are
+    /// annotated. Other lines are left unresolved, as `Err` in the result.
     pub async fn from_commit(
         starting_commit: &Commit,
         file_path: &RepoPath,
+        line_ranges: Option<&[Range<usize>]>,
     ) -> BackendResult<Self> {
         let source = Source::load(starting_commit.clone(), file_path).await?;
-        Ok(Self::with_source(file_path, source))
+        Ok(Self::with_source(file_path, source, line_ranges))
     }
 
     /// Initializes annotator for a specific file path starting with the given
@@ -187,22 +191,35 @@ impl FileAnnotator {
         starting_text: impl Into<Vec<u8>>,
     ) -> Self {
         let source = Source::new(starting_commit.clone(), BString::new(starting_text.into()));
-        Self::with_source(file_path, source)
+        Self::with_source(file_path, source, None)
     }
 
-    fn with_source(file_path: &RepoPath, mut source: Source) -> Self {
+    fn with_source(
+        file_path: &RepoPath,
+        mut source: Source,
+        line_ranges: Option<&[Range<usize>]>,
+    ) -> Self {
         source.fill_line_map();
         let starting_text = source.text.clone();
+
+        // Create the original_line map before filtering.
+        let original_line_map = (0..source.line_map.len())
+            .map(|line_number| {
+                Err(LineOrigin {
+                    commit: source.commit.clone(),
+                    line_number,
+                })
+            })
+            .collect();
+
+        // Filter the line_map by ranges if applicable.
+        if let Some(ranges) = line_ranges {
+            source.retain_lines(ranges);
+        }
+
         let num_empty_sources = usize::from(source.line_map.is_empty());
         let state = AnnotationState {
-            original_line_map: (0..source.line_map.len())
-                .map(|line_number| {
-                    Err(LineOrigin {
-                        commit: source.commit.clone(),
-                        line_number,
-                    })
-                })
-                .collect(),
+            original_line_map,
             commit_source_map: HashMap::from([(source.commit.id().clone(), source)]),
             num_unresolved_roots: 0,
             num_empty_sources,
@@ -301,6 +318,12 @@ impl Source {
     fn fill_line_map(&mut self) {
         let lines = self.text.split_inclusive(|b| *b == b'\n');
         self.line_map = lines.enumerate().map(|(i, _)| (i, i)).collect();
+    }
+
+    /// Drops any lines outside the given 0-based `ranges` of the starting file indices.
+    fn retain_lines(&mut self, ranges: &[Range<usize>]) {
+        self.line_map
+            .retain(|(_, starting)| ranges.iter().any(|range| range.contains(starting)));
     }
 }
 
