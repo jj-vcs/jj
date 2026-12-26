@@ -692,6 +692,16 @@ pub trait TemplatePropertyExt<C>: TemplateProperty<C> {
     }
 
     /// Translates to a property that will apply async `function` to an
+    /// extracted value.
+    fn and_then_async<O, F>(self, function: F) -> impl TemplateProperty<C, Output = O>
+    where
+        Self: Sized,
+        F: AsyncFn(Self::Output) -> Result<O, TemplatePropertyError>,
+    {
+        TemplateContextFunction::new(self, async move |_, value| function(value).await)
+    }
+
+    /// Translates to a property that will apply async `function` to an
     /// extracted value, forwarding runtime `context`.
     fn with_context<O, F>(self, function: F) -> TemplateContextFunction<Self, F>
     where
