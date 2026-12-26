@@ -36,6 +36,7 @@ use crate::cli_util::check_json_word_wrap_mangling;
 use crate::command_error::CommandError;
 use crate::complete;
 use crate::diff_util::DiffFormatArgs;
+use crate::formatter::FormatRecorder;
 use crate::graphlog::GraphStyle;
 use crate::graphlog::get_graphlog;
 use crate::templater::TemplateRenderer;
@@ -184,21 +185,20 @@ pub(crate) async fn cmd_evolog(
         };
 
         while let Some((entry, edges)) = evolution_nodes.try_next().await? {
-            let mut buffer = vec![];
+            let mut text_recorder = FormatRecorder::new(graph.maybe_color());
             let within_graph =
                 with_content_format.sub_width(graph.width(entry.commit.id(), &edges));
             within_graph
-                .write(ui.new_formatter(&mut buffer).as_mut(), async |formatter| {
+                .write(&mut text_recorder, async |formatter| {
                     template.format(&entry, formatter)
                 })
                 .await?;
             if let Some(renderer) = &diff_renderer {
                 let predecessors = entry.predecessors().await?;
-                let mut formatter = ui.new_formatter(&mut buffer);
                 renderer
                     .show_inter_diff(
                         ui,
-                        formatter.as_mut(),
+                        &mut text_recorder,
                         &predecessors,
                         &entry.commit,
                         &EverythingMatcher,
@@ -207,12 +207,9 @@ pub(crate) async fn cmd_evolog(
                     .await?;
             }
             let commit = Some(entry.commit.clone());
-            graph.add_node(
-                entry.commit.id(),
-                &edges,
-                |formatter| node_template.format(&commit, formatter),
-                &String::from_utf8_lossy(&buffer),
-            )?;
+            let mut node_recorder = FormatRecorder::new(graph.maybe_color());
+            node_template.format(&commit, &mut node_recorder)?;
+            graph.add_node(entry.commit.id(), &edges, &node_recorder, &text_recorder)?;
         }
     } else {
         let evolution_entries = evolution_entries.take(args.limit.unwrap_or(usize::MAX));

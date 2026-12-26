@@ -32,6 +32,7 @@ use renderdag::pipeline::coloring::build_line_id_allocator_from_rules;
 use renderdag::pipeline::row_shape_to_prefix_lines::box_drawing::Curved;
 use renderdag::pipeline::row_shape_to_prefix_lines::box_drawing::Square;
 
+use crate::formatter::FormatRecorder;
 use crate::formatter::Formatter;
 use crate::formatter::FormatterExt as _;
 use crate::ui::Ui;
@@ -54,6 +55,12 @@ pub struct GraphLog<'writer, K> {
     ui: &'writer Ui,
 }
 
+impl<K> GraphLog<'_, K> {
+    pub fn maybe_color(&self) -> bool {
+        self.formatter.maybe_color()
+    }
+}
+
 fn convert_graph_edge_into_ancestor<K: Clone>(e: &GraphEdge<K>) -> Ancestor<K> {
     match e.edge_type {
         GraphEdgeType::Direct => Ancestor::Parent(e.target.clone()),
@@ -70,8 +77,8 @@ where
         &mut self,
         id: &K,
         edges: &[GraphEdge<K>],
-        render_node_symbol: impl FnOnce(&mut dyn Formatter) -> io::Result<()>,
-        text: &str,
+        labeled_node: &FormatRecorder,
+        labeled_text: &FormatRecorder,
     ) -> io::Result<()> {
         let row_shape = self.shaper.next_row_shape(
             id.clone(),
@@ -96,14 +103,18 @@ where
                         .unwrap_or(row_shape.node_column % LINE_LABELS.len())
                 })
         });
+        // Here we assume that self.formatter has no labels. ui.new_formatter()
+        // + raw() does not preserve the outer labels.
         let mut glyph = vec![];
         let mut glyph_formatter = self.ui.new_formatter(&mut glyph);
         glyph_formatter.push_label("graph");
         if let Some(id) = node_line_id {
             glyph_formatter.push_label(LINE_LABELS[id % LINE_LABELS.len()]);
         }
-        render_node_symbol(glyph_formatter.as_mut())?;
+        labeled_node.replay(glyph_formatter.as_mut())?;
         drop(glyph_formatter);
+        let mut text = vec![];
+        labeled_text.replay(self.ui.new_formatter(&mut text).as_mut())?;
         let mut result = Ok(());
         self.text.write_next_lines(
             |text, color| {
@@ -114,7 +125,7 @@ where
             prefix_lines,
             row_shape.separator_line,
             &String::from_utf8_lossy(&glyph),
-            text,
+            &String::from_utf8_lossy(&text),
             self.shaper.options().min_row_height,
         );
         result

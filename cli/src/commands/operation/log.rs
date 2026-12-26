@@ -37,6 +37,7 @@ use crate::complete;
 use crate::diff_util::DiffFormatArgs;
 use crate::diff_util::DiffRenderer;
 use crate::diff_util::diff_formats_for_log;
+use crate::formatter::FormatRecorder;
 use crate::formatter::Formatter;
 use crate::graphlog::GraphStyle;
 use crate::graphlog::get_graphlog;
@@ -259,23 +260,19 @@ async fn do_op_log(
         };
         while let Some(node) = stream_nodes.next().await {
             let (op, edges) = node?;
-            let mut buffer = vec![];
+            let mut text_recorder = FormatRecorder::new(graph.maybe_color());
             let within_graph = with_content_format.sub_width(graph.width(op.id(), &edges));
             within_graph
-                .write(ui.new_formatter(&mut buffer).as_mut(), async |formatter| {
+                .write(&mut text_recorder, async |formatter| {
                     template.format(&op, formatter)
                 })
                 .await?;
             if let Some(show) = &maybe_show_op_diff {
-                let mut formatter = ui.new_formatter(&mut buffer);
-                show(ui, formatter.as_mut(), &op, &within_graph).await?;
+                show(ui, &mut text_recorder, &op, &within_graph).await?;
             }
-            graph.add_node(
-                op.id(),
-                &edges,
-                |formatter| op_node_template.format(&op, formatter),
-                &String::from_utf8_lossy(&buffer),
-            )?;
+            let mut node_recorder = FormatRecorder::new(graph.maybe_color());
+            op_node_template.format(&op, &mut node_recorder)?;
+            graph.add_node(op.id(), &edges, &node_recorder, &text_recorder)?;
         }
     } else {
         let mut stream: LocalBoxStream<'_, _> = if args.reversed {
