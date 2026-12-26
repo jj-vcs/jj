@@ -517,10 +517,8 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         "parents",
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
-            let out_property = self_property.and_then(|commit| {
-                let commits = commit.parents().block_on()?;
-                Ok(commits)
-            });
+            let out_property =
+                self_property.and_then_async(async |commit| Ok(commit.parents().await?));
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -651,9 +649,9 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property = self_property.and_then(|commit| {
+            let out_property = self_property.and_then_async(async |commit| {
                 // The given commit could be hidden in e.g. `jj evolog`.
-                let maybe_targets = repo.resolve_change_id(commit.change_id()).block_on()?;
+                let maybe_targets = repo.resolve_change_id(commit.change_id()).await?;
                 let divergent = maybe_targets.is_some_and(|targets| targets.is_divergent());
                 Ok(divergent)
             });
@@ -665,9 +663,9 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property = self_property.and_then(|commit| {
+            let out_property = self_property.and_then_async(async |commit| {
                 //  A commit is hidden if its commit id is not in the change id index.
-                let maybe_targets = repo.resolve_change_id(commit.change_id()).block_on()?;
+                let maybe_targets = repo.resolve_change_id(commit.change_id()).await?;
                 Ok(maybe_targets.is_none_or(|targets| !targets.has_visible(commit.id())))
             });
             Ok(ValueProperty::new(out_property))
@@ -678,9 +676,9 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property = self_property.and_then(|commit| {
+            let out_property = self_property.and_then_async(async |commit| {
                 // The given commit could be hidden in e.g. `jj evolog`.
-                let maybe_targets = repo.resolve_change_id(commit.change_id()).block_on()?;
+                let maybe_targets = repo.resolve_change_id(commit.change_id()).await?;
                 let offset = maybe_targets
                     .and_then(|targets| targets.find_offset(commit.id()))
                     .map(i64::try_from)
@@ -698,8 +696,8 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 .keyword_cache
                 .is_immutable_fn(language, function.name_span)?
                 .clone();
-            let out_property =
-                self_property.and_then(move |commit| Ok(is_immutable(commit.id()).block_on()?));
+            let out_property = self_property
+                .and_then_async(async move |commit| Ok(is_immutable(commit.id()).await?));
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -718,8 +716,8 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     },
                 )?;
                 let is_contained = revset.containing_fn();
-                let out_property =
-                    self_property.and_then(move |commit| Ok(is_contained(commit.id()).block_on()?));
+                let out_property = self_property
+                    .and_then_async(async move |commit| Ok(is_contained(commit.id()).await?));
                 Ok(ValueProperty::new(out_property))
             } else {
                 let repo = language.repo;
@@ -754,8 +752,8 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property =
-                self_property.and_then(|commit| Ok(commit.is_empty(repo.index()).block_on()?));
+            let out_property = self_property
+                .and_then_async(async |commit| Ok(commit.is_empty(repo.index()).await?));
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -772,8 +770,8 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             };
             let repo = language.repo;
             let matcher: Rc<dyn Matcher> = files.to_matcher().into();
-            let out_property = self_property.and_then(move |commit| {
-                Ok(TreeDiff::from_commit(repo, &commit, matcher.clone()).block_on()?)
+            let out_property = self_property.and_then_async(async move |commit| {
+                Ok(TreeDiff::from_commit(repo, &commit, matcher.clone()).await?)
             });
             Ok(ValueProperty::new(out_property))
         },
@@ -790,13 +788,13 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 FilesetExpression::all()
             };
             let matcher = files.to_matcher();
-            let out_property = self_property.and_then(move |commit| {
+            let out_property = self_property.and_then_async(async move |commit| {
                 let tree = commit.tree();
                 let entries: Vec<_> = tree
                     .entries_matching(&*matcher)
                     .map(|(path, value)| value.map(|value| TreeEntry { path, value }))
                     .try_collect()
-                    .block_on()?;
+                    .await?;
                 Ok(entries)
             });
             Ok(ValueProperty::new(out_property))
@@ -806,13 +804,13 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         "conflicted_files",
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
-            let out_property = self_property.and_then(|commit| {
+            let out_property = self_property.and_then_async(async |commit| {
                 let tree = commit.tree();
                 let entries: Vec<_> = tree
                     .conflicts()
                     .map(|(path, value)| value.map(|value| TreeEntry { path, value }))
                     .try_collect()
-                    .block_on()?;
+                    .await?;
                 Ok(entries)
             });
             Ok(ValueProperty::new(out_property))
@@ -937,10 +935,8 @@ fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable
         "predecessors",
         |_language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
-            let out_property = self_property.and_then(|entry| {
-                let commits = entry.predecessors().block_on()?;
-                Ok(commits)
-            });
+            let out_property =
+                self_property.and_then_async(async |entry| Ok(entry.predecessors().await?));
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -955,10 +951,10 @@ fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable
             };
             let repo = language.repo;
             let matcher: Rc<dyn Matcher> = files.to_matcher().into();
-            let out_property = self_property.and_then(move |entry| {
-                let predecessors = entry.predecessors().block_on()?;
+            let out_property = self_property.and_then_async(async move |entry| {
+                let predecessors = entry.predecessors().await?;
                 let from_tree =
-                    rebase_to_dest_parent(repo.index(), &predecessors, &entry.commit).block_on()?;
+                    rebase_to_dest_parent(repo.index(), &predecessors, &entry.commit).await?;
                 let to_tree = entry.commit.tree();
                 Ok(TreeDiff {
                     from_tree,
@@ -1826,7 +1822,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             function.expect_no_arguments()?;
             // TODO: cache and reuse diff entries within the current evaluation?
             let out_property =
-                self_property.and_then(|diff| Ok(diff.collect_entries().block_on()?));
+                self_property.and_then_async(async |diff| Ok(diff.collect_entries().await?));
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -1948,8 +1944,8 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 })?;
             let materialize_options = language.conflict_materialize_options();
             // TODO: cache and reuse stats within the current evaluation?
-            let out_property = (self_property, width_property, max_bar_width_property).and_then(
-                move |(diff, width, max_bar_width)| {
+            let out_property = (self_property, width_property, max_bar_width_property)
+                .and_then_async(async move |(diff, width, max_bar_width)| {
                     let mut options = options.clone();
                     if let Some(max_bar_width) = max_bar_width {
                         options.max_bar_width = Some(max_bar_width);
@@ -1958,7 +1954,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                     let tree_diff = diff.diff_stream();
                     let stats =
                         DiffStats::calculate(store, tree_diff, &options, &materialize_options)
-                            .block_on()?;
+                            .await?;
                     Ok(DiffStatsFormatted {
                         stats,
                         path_converter: path_converter.clone(),
@@ -1966,8 +1962,7 @@ fn register_tree_diff_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                         width: width.unwrap_or(80),
                         options,
                     })
-                },
-            );
+                });
             Ok(ValueProperty::new(out_property))
         },
     );
