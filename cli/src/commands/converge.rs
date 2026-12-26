@@ -277,13 +277,18 @@ impl<'a> Converge<'a> {
 
         // Now solve the author, description and parents, prompting the user for input
         // if necessary.
-        let author = self.generic_solver(automatic_converge_result.author, Self::choose_author)?;
-        let description = self.generic_solver(
-            automatic_converge_result.description,
-            Self::merge_description,
-        )?;
-        let parents =
-            self.generic_solver(automatic_converge_result.parents, Self::choose_parents)?;
+        let author = self
+            .generic_solver(automatic_converge_result.author, Self::choose_author)
+            .await?;
+        let description = self
+            .generic_solver(
+                automatic_converge_result.description,
+                Self::merge_description,
+            )
+            .await?;
+        let parents = self
+            .generic_solver(automatic_converge_result.parents, Self::choose_parents)
+            .await?;
 
         let (Some(author), Some(description), Some(parents)) = (&author, &description, &parents)
         else {
@@ -366,14 +371,15 @@ impl<'a> Converge<'a> {
         Ok(())
     }
 
-    fn generic_solver<T, InteractiveConvergeFn>(
+    async fn generic_solver<T, InteractiveConvergeFn>(
         &self,
         automatic_convergence: ConvergedAttribute<T>,
         interactive_converge: InteractiveConvergeFn,
     ) -> Result<Option<T>, CommandError>
     where
         T: Eq + Hash + Clone,
-        InteractiveConvergeFn: Fn(&Self, CommitId, HashSet<CommitId>) -> Result<T, CommandError>,
+        InteractiveConvergeFn:
+            AsyncFn(&Self, CommitId, HashSet<CommitId>) -> Result<T, CommandError>,
     {
         match automatic_convergence {
             ConvergedAttribute::Solved(value) => Ok(Some(value)),
@@ -384,17 +390,15 @@ impl<'a> Converge<'a> {
                 if !self.interactive {
                     Ok(None)
                 } else {
-                    Ok(Some(interactive_converge(
-                        self,
-                        base_commit,
-                        excluded_divergent_commits,
-                    )?))
+                    let value =
+                        interactive_converge(self, base_commit, excluded_divergent_commits).await?;
+                    Ok(Some(value))
                 }
             }
         }
     }
 
-    fn choose_author(
+    async fn choose_author(
         &self,
         _base_commit: CommitId,
         _excluded_divergent_commits: HashSet<CommitId>,
@@ -404,7 +408,7 @@ impl<'a> Converge<'a> {
             self.truncated_evolution_graph.divergent_commits(),
             "Could not determine automatically which author to use",
             |commit| commit.author().clone(),
-            |commit, _formatter| {
+            async |commit, _formatter| {
                 Ok(format!(
                     "{} ({}, {})\n",
                     short_commit_hash(commit.id()),
@@ -415,9 +419,10 @@ impl<'a> Converge<'a> {
             indoc! {"
             Enter the index of the author you want to use"},
         )
+        .await
     }
 
-    fn choose_parents(
+    async fn choose_parents(
         &self,
         _base_commit: CommitId,
         excluded_divergent_commits: HashSet<CommitId>,
@@ -434,14 +439,12 @@ impl<'a> Converge<'a> {
 
         // A function that takes one of the divergent commits and returns a string that
         // displays that commit's id and then its parents (one parent per line)
-        let display_fn = |commit: &Commit, _formatter: &mut dyn Formatter| {
+        let display_fn = async |commit: &Commit, _formatter: &mut dyn Formatter| {
             let mut display_string = String::new();
             writeln!(display_string, "{}:", short_commit_hash(commit.id()))
                 .map_err(internal_error)?;
-            for parent in commit.parent_ids() {
-                let parent_summary = self
-                    .tx
-                    .format_commit_summary(&self.repo().store().get_commit(parent)?);
+            for parent in commit.parents().await? {
+                let parent_summary = self.tx.format_commit_summary(&parent);
                 writeln!(display_string, "      Parent: {parent_summary}")
                     .map_err(internal_error)?;
             }
@@ -456,11 +459,11 @@ impl<'a> Converge<'a> {
             display_fn,
             indoc! {"
             Enter the index of one of the divergent commits whose parent(s) will be the parents of the solution"},
-        )
+        ).await
     }
 
     // TODO: Run the user's configured merge tool.
-    fn merge_description(
+    async fn merge_description(
         &self,
         base_commit: CommitId,
         _excluded_divergent_commits: HashSet<CommitId>,
@@ -490,7 +493,7 @@ impl<'a> Converge<'a> {
             .copied()
             .collect_vec();
 
-        let base_commit = self.repo().store().get_commit(&base_commit)?;
+        let base_commit = self.repo().store().get_commit_async(&base_commit).await?;
         let conflicted_description =
             materialize_conflicted_description(&candidate_commits, &base_commit);
         let merge_in_text_editor = self.ui.prompt_yes_no(
@@ -560,7 +563,7 @@ fn choose_change<'a>(
     Ok(change_ids[index])
 }
 
-fn choose_helper<T, ValueFn, DisplayFn>(
+async fn choose_helper<T, ValueFn, DisplayFn>(
     ui: &Ui,
     divergent_commits: &[Commit],
     introduction: &str,
@@ -571,7 +574,7 @@ fn choose_helper<T, ValueFn, DisplayFn>(
 where
     T: Eq + Hash + Clone,
     ValueFn: Fn(&Commit) -> T,
-    DisplayFn: Fn(&Commit, &mut dyn Formatter) -> Result<String, CommandError>,
+    DisplayFn: AsyncFn(&Commit, &mut dyn Formatter) -> Result<String, CommandError>,
 {
     assert!(!divergent_commits.is_empty());
     let distinct_values = {
@@ -594,7 +597,7 @@ where
     writeln!(ui.stderr_formatter(), "{introduction}")?;
     let mut choices: Vec<String> = Default::default();
     for (index, (_value, commit)) in distinct_values.iter().enumerate() {
-        let display_string = display_fn(commit, ui.stderr_formatter().as_mut())?;
+        let display_string = display_fn(commit, ui.stderr_formatter().as_mut()).await?;
         assert!(display_string.ends_with('\n'));
         write!(ui.stderr_formatter(), "{}: {}", index + 1, display_string)?;
         choices.push(format!("{}", index + 1));
