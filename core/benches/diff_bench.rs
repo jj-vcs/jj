@@ -32,6 +32,16 @@ fn reversed_lines(count: usize) -> (String, String) {
     (left_lines.join(""), right_lines.join(""))
 }
 
+fn halves_swapped_lines(count: usize) -> (String, String) {
+    let mut lines = vec![];
+    for i in 0..count {
+        lines.push(format!("left line {i}\n"));
+    }
+    let left = lines.join("");
+    lines.rotate_left(count / 2);
+    (left, lines.join(""))
+}
+
 fn bench_diff_lines(c: &mut Criterion) {
     let mut group = c.benchmark_group("bench_diff_lines");
     for count in [1000, 10000] {
@@ -49,6 +59,11 @@ fn bench_diff_lines(c: &mut Criterion) {
         group.bench_with_input(
             BenchmarkId::new("reversed", &label),
             &reversed_lines(count),
+            |b, (left, right)| b.iter(|| diff::diff([left, right])),
+        );
+        group.bench_with_input(
+            BenchmarkId::new("halves_swapped", &label),
+            &halves_swapped_lines(count),
             |b, (left, right)| b.iter(|| diff::diff([left, right])),
         );
     }
