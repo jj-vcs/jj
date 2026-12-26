@@ -101,14 +101,27 @@ impl GitIgnoreFile {
         prefix: &RepoPath,
         file: PathBuf,
     ) -> Result<Arc<Self>, GitIgnoreError> {
-        if file.is_file() {
-            let buf = fs::read(&file).map_err(|err| GitIgnoreError::ReadFile {
-                path: file.clone(),
+        match fs::read(&file) {
+            Ok(buf) => self.chain(prefix, &file, &buf),
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::NotFound
+                        | io::ErrorKind::NotADirectory
+                        | io::ErrorKind::IsADirectory
+                ) =>
+            {
+                Ok(self.clone())
+            }
+            // Fall back to is_file() to handle directories on Windows (where
+            // reading a directory fails with PermissionDenied) and preserve
+            // prior behavior when metadata cannot confirm a regular file (e.g.
+            // inaccessible parent directories, symlink loops, or invalid paths).
+            Err(_) if !file.is_file() => Ok(self.clone()),
+            Err(err) => Err(GitIgnoreError::ReadFile {
+                path: file,
                 source: err,
-            })?;
-            self.chain(prefix, &file, &buf)
-        } else {
-            Ok(self.clone())
+            }),
         }
     }
 
@@ -525,5 +538,118 @@ mod tests {
         // Non-UTF-8 paths should be parsed without an error.
         let ignore = GitIgnoreFile::empty().chain(RepoPath::root(), ignore_path(), &[224]);
         assert!(ignore.is_ok());
+    }
+
+    #[test]
+    fn test_gitignore_chain_with_file() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let base = GitIgnoreFile::empty();
+
+        // Regular file is read and chained.
+        let ignore_file = temp_dir.path().join(".gitignore");
+        fs::write(&ignore_file, b"ignored\n").unwrap();
+        let chained = base
+            .chain_with_file(repo_path("sub"), ignore_file.clone())
+            .unwrap();
+        assert!(chained.matches_file(repo_path("sub/ignored")));
+        assert!(!chained.matches_file(repo_path("ignored")));
+
+        // Missing file returns the existing GitIgnoreFile unchanged.
+        let missing = temp_dir.path().join("does-not-exist");
+        let unchanged = chained.chain_with_file(RepoPath::root(), missing).unwrap();
+        assert!(Arc::ptr_eq(&chained, &unchanged));
+
+        // Directory at the ignore file path is silently ignored.
+        let dir_path = temp_dir.path().join("ignore-dir");
+        fs::create_dir(&dir_path).unwrap();
+        let unchanged = chained.chain_with_file(RepoPath::root(), dir_path).unwrap();
+        assert!(Arc::ptr_eq(&chained, &unchanged));
+
+        // Path with a regular file as a parent component is silently ignored.
+        let non_dir_parent = ignore_file.join(".gitignore");
+        let unchanged = chained
+            .chain_with_file(RepoPath::root(), non_dir_parent)
+            .unwrap();
+        assert!(Arc::ptr_eq(&chained, &unchanged));
+
+        // Invalid path syntax on Windows is silently ignored.
+        #[cfg(windows)]
+        {
+            let invalid_name = temp_dir.path().join("invalid|name");
+            let unchanged = chained
+                .chain_with_file(RepoPath::root(), invalid_name)
+                .unwrap();
+            assert!(Arc::ptr_eq(&chained, &unchanged));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_gitignore_chain_with_file_symlinks_and_permissions() {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::symlink;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let base = GitIgnoreFile::empty();
+
+        // Symlink to a regular file is followed.
+        let target_file = temp_dir.path().join("real-ignore");
+        fs::write(&target_file, b"from-symlink\n").unwrap();
+        let file_link = temp_dir.path().join("link-to-file");
+        symlink(&target_file, &file_link).unwrap();
+        let chained = base.chain_with_file(RepoPath::root(), file_link).unwrap();
+        assert!(chained.matches_file(repo_path("from-symlink")));
+
+        // Broken symlink is silently ignored.
+        let broken_link = temp_dir.path().join("broken-link");
+        symlink(temp_dir.path().join("missing-target"), &broken_link).unwrap();
+        let unchanged = chained
+            .chain_with_file(RepoPath::root(), broken_link)
+            .unwrap();
+        assert!(Arc::ptr_eq(&chained, &unchanged));
+
+        // Symlink to a directory is silently ignored.
+        let target_dir = temp_dir.path().join("real-dir");
+        fs::create_dir(&target_dir).unwrap();
+        let dir_link = temp_dir.path().join("link-to-dir");
+        symlink(&target_dir, &dir_link).unwrap();
+        let unchanged = chained.chain_with_file(RepoPath::root(), dir_link).unwrap();
+        assert!(Arc::ptr_eq(&chained, &unchanged));
+
+        // Symlink loop is silently ignored.
+        let loop_link = temp_dir.path().join("loop-link");
+        symlink(&loop_link, &loop_link).unwrap();
+        let unchanged = chained
+            .chain_with_file(RepoPath::root(), loop_link)
+            .unwrap();
+        assert!(Arc::ptr_eq(&chained, &unchanged));
+
+        // File inside an unsearchable parent directory is silently ignored.
+        let blocked_dir = temp_dir.path().join("blocked-dir");
+        fs::create_dir(&blocked_dir).unwrap();
+        let blocked_file = blocked_dir.join(".gitignore");
+        fs::write(&blocked_file, b"secret\n").unwrap();
+        fs::set_permissions(&blocked_dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let parent_blocked = fs::File::open(&blocked_file).is_err();
+        let blocked_result = chained.chain_with_file(RepoPath::root(), blocked_file);
+        fs::set_permissions(&blocked_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        if parent_blocked {
+            let unchanged = blocked_result.unwrap();
+            assert!(Arc::ptr_eq(&chained, &unchanged));
+        }
+
+        // Unreadable regular file returns GitIgnoreError::ReadFile.
+        let unreadable = temp_dir.path().join("unreadable");
+        fs::write(&unreadable, b"secret\n").unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+        // Skip permission assertion if running with privileges that bypass mode bits (e.g. root).
+        if fs::File::open(&unreadable).is_err() {
+            let err = chained
+                .chain_with_file(RepoPath::root(), unreadable.clone())
+                .unwrap_err();
+            let GitIgnoreError::ReadFile { path, source } = err;
+            assert_eq!(path, unreadable);
+            assert_eq!(source.kind(), io::ErrorKind::PermissionDenied);
+        }
     }
 }
