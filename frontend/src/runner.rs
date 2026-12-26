@@ -198,6 +198,9 @@ pub enum RunnerEvent {
         /// The concurrent operations.
         operations: Vec<Operation>,
     },
+    /// The working copy was concurrently checked out by another process, so this
+    /// operation's checkout was skipped.
+    ConcurrentCheckout,
     /// Descendants of rewritten commits were rebased.
     DescendantsRebased {
         /// Number of rebased commits.
@@ -1420,25 +1423,33 @@ to the current parents may contain changes from multiple commits.
 
         // Update working copy before reporting repo changes, so that
         // potential errors while reporting changes (broken pipe, etc)
-        // don't leave the working copy in a stale state.
+        // don't leave the working copy in a stale state. A failed update is
+        // returned after the remaining events are reported, since the
+        // operation itself has already been committed.
+        let mut update_working_copy_result = Ok(());
         if self.may_update_working_copy {
             if let Some(new_commit) = &maybe_new_wc_commit {
-                let stats = update_working_copy(
+                let result = update_working_copy(
                     self.user_repo.repo(),
                     &mut self.workspace,
                     maybe_old_wc_commit.as_ref(),
                     new_commit,
                 )
-                .await?;
-                event_handler
-                    .event(RunnerEvent::WorkingCopyUpdated {
-                        repo: self.user_repo.clone(),
-                        old_commit: maybe_old_wc_commit.clone(),
-                        new_commit: new_commit.clone(),
-                        stats,
-                    })
-                    .await
-                    .map_err(RunnerError::EventHandling)?;
+                .await;
+                match result {
+                    Ok(stats) => {
+                        event_handler
+                            .event(RunnerEvent::WorkingCopyUpdated {
+                                repo: self.user_repo.clone(),
+                                old_commit: maybe_old_wc_commit.clone(),
+                                new_commit: new_commit.clone(),
+                                stats,
+                            })
+                            .await
+                            .map_err(RunnerError::EventHandling)?;
+                    }
+                    Err(err) => update_working_copy_result = Err(err),
+                }
             } else {
                 // It seems the workspace was deleted, so we shouldn't try to
                 // update it.
@@ -1475,7 +1486,7 @@ to the current parents may contain changes from multiple commits.
                 .await
                 .map_err(RunnerError::EventHandling)?;
         }
-        Ok(())
+        update_working_copy_result
     }
 }
 
