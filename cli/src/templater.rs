@@ -27,9 +27,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use bstr::BStr;
 use bstr::BString;
-use itertools::Itertools as _;
+use futures::StreamExt as _;
+use futures::TryStreamExt as _;
+use futures::stream;
 use jj_lib::backend::Signature;
 use jj_lib::backend::Timestamp;
 use jj_lib::config::ConfigValue;
@@ -358,6 +361,7 @@ where
 /// output.
 pub struct CoalesceCandidates<T>(pub Vec<T>);
 
+#[async_trait(?Send)]
 impl<C, T> TemplateProperty<C> for CoalesceCandidates<T>
 where
     T: TemplateProperty<C>,
@@ -365,10 +369,10 @@ where
 {
     type Output = CoalesceTemplate;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
         let mut candidates = Vec::new();
         for property in &self.0 {
-            let template = property.extract(context)?;
+            let template = property.extract(context).await?;
             let recorded = RecordedTemplate::record(&template)?;
             let empty = recorded.is_empty();
             if empty == Some(true) {
@@ -446,9 +450,9 @@ impl RecordedTemplate {
     }
 
     /// Transforms contents with the given rendering function.
-    pub fn reformat<F>(&self, mut f: F) -> Result<Self, TemplatePropertyError>
+    pub async fn reformat<F>(&self, mut f: F) -> Result<Self, TemplatePropertyError>
     where
-        F: FnMut(&mut TemplateFormatter, &FormatRecorder) -> Result<(), TemplatePropertyError>,
+        F: AsyncFnMut(&mut TemplateFormatter, &FormatRecorder) -> Result<(), TemplatePropertyError>,
     {
         let mut plain_content = FormatRecorder::new(false);
         let mut color_content = FormatRecorder::new(true);
@@ -457,7 +461,7 @@ impl RecordedTemplate {
             (&mut color_content, &self.color_content),
         ] {
             let mut wrapper = TemplateFormatter::new(recorder, propagate_property_error);
-            f(&mut wrapper, source)?;
+            f(&mut wrapper, source).await?;
         }
         Ok(Self {
             plain_content,
@@ -592,18 +596,20 @@ where
 }
 
 /// Lazily evaluated value which can fail to evaluate.
+#[async_trait(?Send)]
 pub trait TemplateProperty<C> {
     type Output;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError>;
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError>;
     fn extract_static(&self) -> Option<Self::Output>;
 }
 
+#[async_trait(?Send)]
 impl<C, P: TemplateProperty<C> + ?Sized> TemplateProperty<C> for Box<P> {
     type Output = <P as TemplateProperty<C>>::Output;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        <P as TemplateProperty<C>>::extract(self, context)
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        <P as TemplateProperty<C>>::extract(self, context).await
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -611,13 +617,15 @@ impl<C, P: TemplateProperty<C> + ?Sized> TemplateProperty<C> for Box<P> {
     }
 }
 
+#[async_trait(?Send)]
 impl<C, P: TemplateProperty<C>> TemplateProperty<C> for Option<P> {
     type Output = Option<P::Output>;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        self.as_ref()
-            .map(|property| property.extract(context))
-            .transpose()
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        match self {
+            Some(property) => property.extract(context).await.map(Some),
+            None => Ok(None),
+        }
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -632,11 +640,15 @@ impl<C, P: TemplateProperty<C>> TemplateProperty<C> for Option<P> {
 macro_rules! tuple_impls {
     ($( ( $($n:tt $T:ident),+ ) )+) => {
         $(
+            #[async_trait(?Send)]
             impl<C, $($T: TemplateProperty<C>,)+> TemplateProperty<C> for ($($T,)+) {
                 type Output = ($($T::Output,)+);
 
-                fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-                    Ok(($(self.$n.extract(context)?,)+))
+                async fn extract(
+                    &self,
+                    context: &C,
+                ) -> Result<Self::Output, TemplatePropertyError> {
+                    Ok(($(self.$n.extract(context).await?,)+))
                 }
 
                 fn extract_static(&self) -> Option<Self::Output> {
@@ -679,12 +691,12 @@ pub trait TemplatePropertyExt<C>: TemplateProperty<C> {
         TemplateFunction::new(self, move |value| Ok(function(value)))
     }
 
-    /// Translates to a property that will apply fallible `function` to an
+    /// Translates to a property that will apply async `function` to an
     /// extracted value, forwarding runtime `context`.
     fn with_context<O, F>(self, function: F) -> TemplateContextFunction<Self, F>
     where
         Self: Sized,
-        F: Fn(&C, Self::Output) -> Result<O, TemplatePropertyError>,
+        F: AsyncFn(&C, Self::Output) -> Result<O, TemplatePropertyError>,
     {
         TemplateContextFunction::new(self, function)
     }
@@ -741,10 +753,11 @@ impl<C, P: TemplateProperty<C> + ?Sized> TemplatePropertyExt<C> for P {}
 /// Adapter that wraps literal value in `TemplateProperty`.
 pub struct Literal<O>(pub O);
 
+#[async_trait(?Send)]
 impl<C, O: Clone> TemplateProperty<C> for Literal<O> {
     type Output = O;
 
-    fn extract(&self, _context: &C) -> Result<Self::Output, TemplatePropertyError> {
+    async fn extract(&self, _context: &C) -> Result<Self::Output, TemplatePropertyError> {
         Ok(self.0.clone())
     }
 
@@ -775,15 +788,15 @@ impl<'a, C> SerializeMapProperty<'a, C> {
     }
 }
 
+#[async_trait(?Send)]
 impl<C> TemplateProperty<C> for SerializeMapProperty<'_, C> {
     type Output = SerializeMap;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        let entries = self
-            .entries
-            .iter()
-            .map(|e| e.extract(context))
-            .try_collect()?;
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        let entries = stream::iter(&self.entries)
+            .then(|e| e.extract(context))
+            .try_collect()
+            .await?;
         Ok(SerializeMap { entries })
     }
 
@@ -814,6 +827,7 @@ pub struct ConditionalProperty<P, Q, R> {
     pub else_arm: R,
 }
 
+#[async_trait(?Send)]
 impl<C, P, Q, R> TemplateProperty<C> for ConditionalProperty<P, Q, R>
 where
     P: TemplateProperty<C, Output = bool>,
@@ -822,10 +836,10 @@ where
 {
     type Output = Q::Output;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        match self.condition.extract(context)? {
-            true => self.then_arm.extract(context),
-            false => self.else_arm.extract(context),
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        match self.condition.extract(context).await? {
+            true => self.then_arm.extract(context).await,
+            false => self.else_arm.extract(context).await,
         }
     }
 
@@ -857,15 +871,16 @@ impl<T: Template> Template for CapturedResult<T> {
 /// Extracts all properties and captures each result, including errors.
 pub struct CaptureResults<T>(pub Vec<T>);
 
+#[async_trait(?Send)]
 impl<C, T: TemplateProperty<C>> TemplateProperty<C> for CaptureResults<T> {
     type Output = Vec<CapturedResult<T::Output>>;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        Ok(self
-            .0
-            .iter()
-            .map(|p| CapturedResult(p.extract(context)))
-            .collect())
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        Ok(stream::iter(&self.0)
+            .then(|p| p.extract(context))
+            .map(CapturedResult)
+            .collect()
+            .await)
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -880,11 +895,15 @@ impl<C, T: TemplateProperty<C>> TemplateProperty<C> for CaptureResults<T> {
 /// Extracts all properties, fails fast on the first error.
 pub struct CollectList<T>(pub Vec<T>);
 
+#[async_trait(?Send)]
 impl<C, T: TemplateProperty<C>> TemplateProperty<C> for CollectList<T> {
     type Output = Vec<T::Output>;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        self.0.iter().map(|p| p.extract(context)).collect()
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        stream::iter(&self.0)
+            .then(|p| p.extract(context))
+            .try_collect()
+            .await
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -918,16 +937,18 @@ impl<T: Template> Template for TryList<T> {
     }
 }
 
+#[async_trait(?Send)]
 impl<C, T: TemplateProperty<C>> TemplateProperty<C> for TryList<T> {
     type Output = T::Output;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
         let (last, contents) = self.0.split_last().unwrap();
-        if let Some(value) = contents.iter().find_map(|p| p.extract(context).ok()) {
-            Ok(value)
-        } else {
-            last.extract(context) // propagate the last error
+        for p in contents {
+            if let Ok(value) = p.extract(context).await {
+                return Ok(value);
+            }
         }
+        last.extract(context).await // propagate the last error
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -954,6 +975,7 @@ impl<P, F> TemplateFunction<P, F> {
     }
 }
 
+#[async_trait(?Send)]
 impl<C, O, P, F> TemplateProperty<C> for TemplateFunction<P, F>
 where
     P: TemplateProperty<C>,
@@ -961,8 +983,8 @@ where
 {
     type Output = O;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        (self.function)(self.property.extract(context)?)
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        (self.function)(self.property.extract(context).await?)
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -980,21 +1002,22 @@ impl<P, F> TemplateContextFunction<P, F> {
     pub fn new<C, O>(property: P, function: F) -> Self
     where
         P: TemplateProperty<C>,
-        F: Fn(&C, P::Output) -> Result<O, TemplatePropertyError>,
+        F: AsyncFn(&C, P::Output) -> Result<O, TemplatePropertyError>,
     {
         Self { property, function }
     }
 }
 
+#[async_trait(?Send)]
 impl<C, O, P, F> TemplateProperty<C> for TemplateContextFunction<P, F>
 where
     P: TemplateProperty<C>,
-    F: Fn(&C, P::Output) -> Result<O, TemplatePropertyError>,
+    F: AsyncFn(&C, P::Output) -> Result<O, TemplatePropertyError>,
 {
     type Output = O;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
-        (self.function)(context, self.property.extract(context)?)
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        (self.function)(context, self.property.extract(context).await?).await
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -1028,7 +1051,7 @@ impl<'a, C> TemplateRenderer<'a, C> {
     }
 
     pub async fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
-        let template = CapturedResult(self.property.extract(context));
+        let template = CapturedResult(self.property.extract(context).await);
         let mut wrapper = TemplateFormatter::new(formatter, format_property_error_inline);
         format_labeled(&mut wrapper, &template, &self.labels)
     }
