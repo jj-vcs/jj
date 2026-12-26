@@ -21,6 +21,7 @@ use jj_core::backend::Timestamp;
 use jj_core::index::IndexError;
 use jj_core::index::ReadonlyIndex;
 use jj_core::index_store::IndexStoreError;
+use jj_core::op_heads_store::OpHeadsKey;
 use jj_core::op_heads_store::OpHeadsStore;
 use jj_core::op_heads_store::OpHeadsStoreError;
 use jj_core::op_store;
@@ -248,9 +249,14 @@ impl UnpublishedOperation {
     /// Publishes the operation by updating the operation heads, and returns the
     /// repo loaded at the operation.
     pub async fn publish(self) -> Result<Arc<ReadonlyRepo>, TransactionCommitError> {
-        let _lock = self.op_heads_store.lock().await?;
+        let op_heads_key = OpHeadsKey::Repo;
+        let _lock = self.op_heads_store.lock(&op_heads_key).await?;
         self.op_heads_store
-            .update_op_heads(self.operation().parent_ids(), self.operation().id())
+            .update_op_heads(
+                &op_heads_key,
+                self.operation().parent_ids(),
+                self.operation().id(),
+            )
             .await?;
         Ok(self.repo)
     }

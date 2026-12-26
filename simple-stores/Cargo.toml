@@ -36,6 +36,7 @@ tracing = { workspace = true }
 eyre = { workspace = true }
 insta = { workspace = true }
 maplit = { workspace = true }
+test-case = { workspace = true }
 
 [features]
 # Enables migration of Git-tracking refs stored by old versions.
