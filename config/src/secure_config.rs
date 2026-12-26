@@ -39,13 +39,6 @@ use crate::protos::secure_config::ConfigMetadata;
 const CONFIG_FILE: &str = "config.toml";
 const METADATA_FILE: &str = "metadata.binpb";
 const CONFIG_ID_BYTES: usize = 10;
-#[cfg(not(unix))]
-const CONTENT_PREFIX: &str = r###"# DO NOT EDIT.
-# This file is for old versions of jj.
-# It will be used for jj >= v0.37.
-# Use `jj config path` or `jj config edit` to find and edit the new file
-
-"###;
 const CONFIG_NOT_FOUND: &str = r###"Per-repo config not found. Generating an empty one.
 Per-repo config is stored in the same directory as your user config for security reasons.
 If you work across multiple computers, you may want to keep your user config directory in sync."###;
@@ -59,6 +52,8 @@ pub struct SecureConfig {
     config_id_name: &'static str,
     /// The name of the legacy config file.
     legacy_config_name: &'static str,
+    /// The `jj config` flag that targets this config ("repo" or "workspace").
+    config_flag: &'static str,
     /// A cache of the output \[maybe_\]load_config
     cache: RefCell<Option<(Option<PathBuf>, ConfigMetadata)>>,
 }
@@ -151,18 +146,20 @@ impl SecureConfig {
         repo_dir: PathBuf,
         config_id_name: &'static str,
         legacy_config_name: &'static str,
+        config_flag: &'static str,
     ) -> Self {
         Self {
             repo_dir,
             config_id_name,
             legacy_config_name,
+            config_flag,
             cache: RefCell::new(None),
         }
     }
 
     /// Creates a secure config for a repo. Takes the .jj/repo directory.
     pub fn new_repo(repo_dir: PathBuf) -> Self {
-        Self::new(repo_dir, "config-id", "config.toml")
+        Self::new(repo_dir, "config-id", "config.toml", "repo")
     }
 
     /// Creates a secure config for a workspace. Takes the .jj directory.
@@ -171,6 +168,7 @@ impl SecureConfig {
             workspace_dir,
             "workspace-config-id",
             "workspace-config.toml",
+            "workspace",
         )
     }
 
@@ -283,73 +281,26 @@ impl SecureConfig {
         })
     }
 
-    #[cfg(unix)]
-    fn update_legacy_config_file(
-        &self,
-        new_config: &Path,
-        _content: &[u8],
-    ) -> Result<(), SecureConfigError> {
+    /// Checks for a legacy config file (stored inside the repo), which is no
+    /// longer read. Returns a warning if one exists.
+    fn check_legacy_config(&self) -> LoadedSecureConfig {
         let legacy_config = self.repo_dir.join(self.legacy_config_name);
-        // Make old versions and new versions of jj share the same config file.
-        fs::remove_file(&legacy_config).context(&legacy_config)?;
-        std::os::unix::fs::symlink(new_config, &legacy_config).context(&legacy_config)?;
-        Ok(())
-    }
-
-    #[cfg(not(unix))]
-    fn update_legacy_config_file(
-        &self,
-        _new_config: &Path,
-        content: &[u8],
-    ) -> Result<(), SecureConfigError> {
-        let legacy_config = self.repo_dir.join(self.legacy_config_name);
-        // I considered making this readonly, but that would prevent you from
-        // updating the config with old versions of jj.
-        // In the future, we consider something a little more robust, where as
-        // the non-legacy config changes, we propagate that to the legacy config.
-        // However, it seems a little overkill, considering it only affects windows
-        // users who use multiple versions of jj at once, and only for a year.
-        let mut new_content = CONTENT_PREFIX.as_bytes().to_vec();
-        new_content.extend_from_slice(content);
-        fs::write(&legacy_config, new_content).context(&legacy_config)?;
-        Ok(())
-    }
-
-    /// Migrates the legacy config, if it exists.
-    fn maybe_migrate_legacy_config(
-        &self,
-        rng: &mut ChaCha20Rng,
-        root_config_dir: &Path,
-    ) -> Result<LoadedSecureConfig, SecureConfigError> {
-        // TODO: This function should be updated in jj 0.49 to no longer
-        // automatically migrate repos, but instead print out a warning.
-        let legacy_config = self.repo_dir.join(self.legacy_config_name);
-        let config = match fs::read(&legacy_config).context(&legacy_config) {
-            Ok(config_content) => config_content,
-            // No legacy config files found.
-            Err(e) if e.source.kind() == NotFound => return Ok(Default::default()),
-            Err(e) => return Err(e.into()),
-        };
-        let metadata = ConfigMetadata {
-            path: path_to_bytes(&self.repo_dir).ok().map(|b| b.to_vec()),
-        };
-        let config_file = self.generate_config(
-            root_config_dir,
-            &generate_config_id(rng),
-            Some(&config),
-            &metadata,
-        )?;
-        self.update_legacy_config_file(&config_file, &config)?;
-        Ok(LoadedSecureConfig {
-            warnings: vec![format!(
-                "Your config file has been migrated from {} to {}. You can edit the new file with \
-                 `jj config edit`",
+        // Use symlink_metadata() so a dangling symlink is also reported.
+        let warnings = if legacy_config.symlink_metadata().is_ok() {
+            vec![format!(
+                "Found a legacy config file at {}, which is no longer used for security reasons. \
+                 To keep using it, move its contents to the file opened by `jj config edit --{}` \
+                 and then delete the legacy file.",
                 legacy_config.display(),
-                config_file.display(),
-            )],
-            config_file: Some(config_file),
-            metadata,
-        })
+                self.config_flag,
+            )]
+        } else {
+            vec![]
+        };
+        LoadedSecureConfig {
+            warnings,
+            ..Default::default()
+        }
     }
 
     /// Determines the path to the config, and any metadata associated with it.
@@ -391,9 +342,7 @@ impl SecureConfig {
                     Err(e) => return Err(e),
                 }
             }
-            Err(e) if e.source.kind() == NotFound => {
-                self.maybe_migrate_legacy_config(rng, root_config_dir)?
-            }
+            Err(e) if e.source.kind() == NotFound => self.check_legacy_config(),
             Err(e) => return Err(SecureConfigError::PathError(e)),
         };
         *self.cache.borrow_mut() = Some((loaded.config_file.clone(), loaded.metadata.clone()));
@@ -448,14 +397,19 @@ mod tests {
             Self {
                 _td: td,
                 rng: ChaCha20Rng::seed_from_u64(0),
-                config: SecureConfig::new(repo_dir.clone(), "config-id", "legacy-config.toml"),
+                config: SecureConfig::new(
+                    repo_dir.clone(),
+                    "config-id",
+                    "legacy-config.toml",
+                    "repo",
+                ),
                 repo_dir,
                 config_dir,
             }
         }
 
         fn secure_config_for_dir(&self, d: PathBuf) -> SecureConfig {
-            SecureConfig::new(d, "config-id", "legacy-config.toml")
+            SecureConfig::new(d, "config-id", "legacy-config.toml", "repo")
         }
     }
 
@@ -500,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn test_migrate_legacy_config() -> TestResult {
+    fn test_legacy_config_not_migrated() -> TestResult {
         let mut env = TestEnv::new();
 
         let legacy_config = env.repo_dir.join("legacy-config.toml");
@@ -508,18 +462,22 @@ mod tests {
         let loaded = env
             .config
             .maybe_load_config(&mut env.rng, &env.config_dir)?;
-        assert!(loaded.config_file.is_some());
-        assert!(!loaded.metadata.path.unwrap().is_empty());
-        let config_contents = fs::read_to_string(loaded.config_file.as_deref().unwrap())?;
-        assert_eq!(config_contents, "config");
-        assert!(!loaded.warnings.is_empty());
+        // The legacy config should not be loaded or migrated, but we should warn
+        // about it.
+        assert_eq!(loaded.config_file, None);
+        assert_eq!(loaded.metadata, Default::default());
+        assert_eq!(loaded.warnings.len(), 1);
+        assert!(!env.repo_dir.join("config-id").exists());
+        assert_eq!(fs::read_dir(&env.config_dir)?.count(), 0);
+        assert_eq!(fs::read_to_string(&legacy_config)?, "config");
 
-        // On unix, it should be a symlink.
-        if cfg!(unix) {
-            fs::write(loaded.config_file.as_deref().unwrap(), "new")?;
-            let legacy_contents = fs::read_to_string(&legacy_config)?;
-            assert_eq!(legacy_contents, "new");
-        }
+        // Once a new config exists, the legacy config is ignored silently.
+        *env.config.cache.borrow_mut() = None;
+        let loaded = env.config.load_config(&mut env.rng, &env.config_dir)?;
+        assert!(loaded.config_file.is_some());
+        *env.config.cache.borrow_mut() = None;
+        let loaded = env.config.load_config(&mut env.rng, &env.config_dir)?;
+        assert!(loaded.warnings.is_empty());
         Ok(())
     }
 
