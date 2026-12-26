@@ -1725,11 +1725,13 @@ impl WorkspaceCommandHelper {
         revision_arg: &RevisionArg,
     ) -> Result<Commit, CommandError> {
         let expression = self.parse_revset(ui, revision_arg)?;
-        revset_util::evaluate_revset_to_single_commit(&expression)
-            .await
-            .map_err(|err| {
-                err.to_command_error(revision_arg.as_ref(), &self.commit_summary_template())
-            })
+        match revset_util::evaluate_revset_to_single_commit(&expression).await {
+            Ok(commit) => Ok(commit),
+            Err(err) => {
+                let template = self.commit_summary_template();
+                Err(err.to_command_error(revision_arg.as_ref(), &template))
+            }
+        }
     }
 
     /// Evaluates revset expressions to set of commit IDs. The
