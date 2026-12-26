@@ -1008,6 +1008,8 @@ resolve conflicts. Individual hints can be disabled:
 [hints]
 # Disable the hint about how to resolve conflicts
 resolving-conflicts = false
+# Disable the hint about pushing deleted bookmarks
+push-deleted-bookmarks = false
 ```
 
 The default values are defined in [hints.toml].
