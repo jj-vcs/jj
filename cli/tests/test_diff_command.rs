@@ -4332,6 +4332,30 @@ fn test_diff_rename_in_merge_commit() {
 }
 
 #[test]
+fn test_diff_rename_in_merge_commit_with_conflicting_origins() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.run_jj(["new", "-m", "left"]).success();
+    work_dir.write_file("a", "same contents\n");
+    work_dir.run_jj(["new", "@-", "-m", "right"]).success();
+    work_dir.write_file("b", "same contents\n");
+    work_dir.run_jj(["new", "@-+", "-m", "merge"]).success();
+    work_dir.remove_file("a");
+    work_dir.remove_file("b");
+    work_dir.write_file("t", "same contents\n");
+
+    let output = work_dir.run_jj(["diff", "--summary"]);
+    insta::assert_snapshot!(output, @"
+    D a
+    D b
+    A t
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_diff_stat_max_bar_width() {
     let test_env = TestEnvironment::default();
     test_env.add_config(
