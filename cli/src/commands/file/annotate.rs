@@ -144,7 +144,9 @@ async fn render_file_annotation(
             first_line_in_hunk,
             hunk_index: hunk_number - 1,
         };
-        template_render.format(&annotation_line, formatter.as_mut())?;
+        template_render
+            .format(&annotation_line, formatter.as_mut())
+            .await?;
         last_id = Some(line_origin.commit.id());
     }
 

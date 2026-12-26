@@ -74,7 +74,7 @@ pub async fn cmd_workspace_list(
         let commit = repo.store().get_commit_async(wc_commit_id).await?;
         let ws_ref = WorkspaceRef::new(name.clone(), commit);
 
-        template.format(&ws_ref, formatter.as_mut())?;
+        template.format(&ws_ref, formatter.as_mut()).await?;
     }
 
     Ok(())

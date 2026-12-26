@@ -234,10 +234,12 @@ pub(crate) async fn cmd_squash(
             Ok(source) => source,
             Err(err) => {
                 let was_multiple = matches!(err, RevsetEvaluationSizeError::Multiple(_, _));
-                let command_error = err.to_command_error(
-                    revision_arg.as_ref(),
-                    &workspace_command.commit_summary_template(),
-                );
+                let command_error = err
+                    .to_command_error(
+                        revision_arg.as_ref(),
+                        &workspace_command.commit_summary_template(),
+                    )
+                    .await;
                 if was_multiple {
                     return Err(command_error.hinted(
                         "--revision must resolve to a single revision. Use --from and --into \
@@ -384,7 +386,7 @@ pub(crate) async fn cmd_squash(
                     commit_builder.set_description(&description_with_trailers);
                     let temp_commit = commit_builder.write_hidden().await?;
                     let intro = "";
-                    let template = description_template(ui, &tx, intro, &temp_commit)?;
+                    let template = description_template(ui, &tx, intro, &temp_commit).await?;
                     edit_description(&text_editor, &template)?
                 } else {
                     description_with_trailers
@@ -405,7 +407,7 @@ pub(crate) async fn cmd_squash(
             commit_builder.set_description(combined);
             let temp_commit = commit_builder.write_hidden().await?;
             let intro = "Enter a description for the combined commit.";
-            let template = description_template(ui, &tx, intro, &temp_commit)?;
+            let template = description_template(ui, &tx, intro, &temp_commit).await?;
             edit_description(&text_editor, &template)?
         };
         commit_builder.set_description(description);
@@ -425,7 +427,7 @@ pub(crate) async fn cmd_squash(
         if let Some(mut formatter) = ui.status_formatter() {
             if insert_destination_commit {
                 write!(formatter, "Created new commit ")?;
-                tx.write_commit_summary(formatter.as_mut(), &commit)?;
+                tx.write_commit_summary(formatter.as_mut(), &commit).await?;
                 writeln!(formatter)?;
             }
             if num_rebased > 0 {
@@ -440,7 +442,8 @@ pub(crate) async fn cmd_squash(
         if let Some(mut formatter) = ui.status_formatter() {
             if insert_destination_commit {
                 write!(formatter, "Created new commit ")?;
-                tx.write_commit_summary(formatter.as_mut(), &destination)?;
+                tx.write_commit_summary(formatter.as_mut(), &destination)
+                    .await?;
                 writeln!(formatter)?;
             }
             if num_rebased > 0 {
@@ -505,7 +508,7 @@ async fn select_diff(
     for source in sources {
         let parent_tree = source.parent_tree(tx.repo().index()).await?;
         let source_tree = source.tree();
-        let format_instructions = || {
+        let format_instructions = async || {
             formatdoc! {"
                 You are moving changes from: {source}
                 into commit: {destination}
@@ -518,8 +521,8 @@ async fn select_diff(
                 to the destination. If you don't make any changes, then all the changes
                 from the source will be moved into the destination.
                 ",
-                source = tx.format_commit_summary(source),
-                destination = tx.format_commit_summary(destination),
+                source = tx.format_commit_summary(source).await,
+                destination = tx.format_commit_summary(destination).await,
             }
         };
         let selected_tree = diff_selector

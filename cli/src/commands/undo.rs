@@ -198,11 +198,13 @@ pub async fn cmd_undo(
         let template = tx.base_workspace_helper().operation_summary_template();
 
         write!(formatter, "Undid operation: ")?;
-        template.format(&target_op, formatter.as_mut())?;
+        template.format(&target_op, formatter.as_mut()).await?;
         writeln!(formatter)?;
 
         write!(formatter, "Restored to operation: ")?;
-        template.format(&target_op_parent, formatter.as_mut())?;
+        template
+            .format(&target_op_parent, formatter.as_mut())
+            .await?;
         writeln!(formatter)?;
     }
     tx.finish(

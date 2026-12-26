@@ -17,10 +17,11 @@ use std::collections::HashSet;
 use bstr::ByteVec as _;
 use clap::ArgGroup;
 use clap_complete::ArgValueCompleter;
+use futures::StreamExt as _;
 use futures::TryStreamExt as _;
 use futures::future::try_join_all;
+use futures::stream;
 use indexmap::IndexSet;
-use itertools::Itertools as _;
 use jj_lib::backend::CommitId;
 use jj_lib::commit::conflict_label_for_commits;
 use jj_lib::merge::Merge;
@@ -130,19 +131,23 @@ pub(crate) async fn cmd_revert(
             to_revert.len() - 1
         )
     };
-    let commits_to_revert_with_new_commit_descriptions = {
+    let commits_to_revert_with_new_commit_descriptions: Vec<_> = {
         let template_text = command
             .settings()
             .get_string("templates.revert_description")?;
         let template = workspace_command.parse_commit_template(ui, &template_text)?;
 
-        to_revert
-            .into_iter()
-            .map(|commit| {
-                let commit_description = template.format_plain_text(&commit).into_string_lossy();
-                (commit, commit_description)
-            })
-            .collect_vec()
+        let commit_descs = to_revert.into_iter().map(async |commit| {
+            let commit_description = template
+                .format_plain_text(&commit)
+                .await
+                .into_string_lossy();
+            (commit, commit_description)
+        });
+        stream::iter(commit_descs)
+            .buffered(workspace_command.repo().store().concurrency())
+            .collect()
+            .await
     };
     let mut tx = workspace_command.start_transaction();
     let original_parent_commit_ids: HashSet<_> = new_parent_ids.iter().cloned().collect();
@@ -233,7 +238,8 @@ pub(crate) async fn cmd_revert(
             formatter.as_mut(),
             &tx.commit_summary_template(),
             &reverted_commits,
-        )?;
+        )
+        .await?;
         if num_rebased > 0 {
             writeln!(formatter, "Rebased {num_rebased} descendant commits.")?;
         }

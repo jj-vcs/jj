@@ -323,7 +323,7 @@ impl DiffEditor {
         &self,
         trees: Diff<&MergedTree>,
         matcher: &dyn Matcher,
-        format_instructions: impl FnOnce() -> String,
+        format_instructions: impl AsyncFnOnce() -> String,
     ) -> Result<MergedTree, DiffEditError> {
         match &self.tool {
             DiffEditTool::Builtin => {
@@ -335,7 +335,7 @@ impl DiffEditor {
             }
             DiffEditTool::External(editor) => {
                 let instructions = match self.use_instructions {
-                    true => Some(format_instructions()),
+                    true => Some(format_instructions().await),
                     false => None,
                 };
                 edit_diff_external(

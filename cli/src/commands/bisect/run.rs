@@ -172,7 +172,7 @@ pub(crate) async fn cmd_bisect_run(
                         "Pre-bisection check: ensuring this revision is {expected}:"
                     )?;
                     let commit_template = workspace_command.commit_summary_template();
-                    commit_template.format(&commit, formatter.as_mut())?;
+                    commit_template.format(&commit, formatter.as_mut()).await?;
                     writeln!(formatter)?;
                 }
 
@@ -215,7 +215,7 @@ pub(crate) async fn cmd_bisect_run(
                     // TODO: Show a graph of the current range instead?
                     let commit_template = workspace_command.commit_summary_template();
                     write!(formatter, "Now evaluating: ")?;
-                    commit_template.format(&commit, formatter.as_mut())?;
+                    commit_template.format(&commit, formatter.as_mut()).await?;
                     writeln!(formatter)?;
                 }
 
@@ -285,12 +285,16 @@ pub(crate) async fn cmd_bisect_run(
             let commit_template = workspace_command.commit_summary_template();
             if let [first_target_commit] = first_target_commits.as_slice() {
                 write!(formatter, "The first {target} revision is: ")?;
-                commit_template.format(first_target_commit, formatter.as_mut())?;
+                commit_template
+                    .format(first_target_commit, formatter.as_mut())
+                    .await?;
                 writeln!(formatter)?;
             } else {
                 writeln!(formatter, "The first {target} revisions are:")?;
                 for first_target_commit in first_target_commits {
-                    commit_template.format(&first_target_commit, formatter.as_mut())?;
+                    commit_template
+                        .format(&first_target_commit, formatter.as_mut())
+                        .await?;
                     writeln!(formatter)?;
                 }
             }
@@ -302,7 +306,7 @@ pub(crate) async fn cmd_bisect_run(
             let commit_template = workspace_command.commit_summary_template();
             writeln!(formatter, "The first {target} revisions are:")?;
             for commit in bad_commits {
-                commit_template.format(&commit, formatter.as_mut())?;
+                commit_template.format(&commit, formatter.as_mut()).await?;
                 writeln!(formatter)?;
             }
             writeln!(
@@ -310,7 +314,7 @@ pub(crate) async fn cmd_bisect_run(
                 "These revisions may also be {target}, but couldn't be evaluated:"
             )?;
             for commit in possibly_bad {
-                commit_template.format(&commit, formatter.as_mut())?;
+                commit_template.format(&commit, formatter.as_mut()).await?;
                 writeln!(formatter)?;
             }
         }

@@ -165,7 +165,9 @@ async fn write_tree_entries(
     let repo = workspace_command.repo();
     let mut entries = pin!(entries);
     while let Some(entry) = entries.try_next().await? {
-        template.format(&entry, ui.stdout_formatter().as_mut())?;
+        template
+            .format(&entry, ui.stdout_formatter().as_mut())
+            .await?;
         let materialized =
             materialize_tree_value(repo.store(), &entry.path, entry.value, tree.labels()).await?;
         match materialized {

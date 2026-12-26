@@ -201,7 +201,7 @@ pub async fn cmd_bookmark_list(
         .iter()
         .flat_map(|item| itertools::chain([&item.primary], &item.tracked))
     {
-        template.format(commit_ref, formatter.as_mut())?;
+        template.format(commit_ref, formatter.as_mut()).await?;
     }
     drop(formatter);
 

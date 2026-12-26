@@ -94,12 +94,14 @@ pub async fn cmd_tag_set(
     if let Some(mut formatter) = ui.status_formatter() {
         if new_count > 0 {
             write!(formatter, "Created {new_count} tags pointing to ")?;
-            tx.write_commit_summary(formatter.as_mut(), &target_commit)?;
+            tx.write_commit_summary(formatter.as_mut(), &target_commit)
+                .await?;
             writeln!(formatter)?;
         }
         if moved_count > 0 {
             write!(formatter, "Moved {moved_count} tags to ")?;
-            tx.write_commit_summary(formatter.as_mut(), &target_commit)?;
+            tx.write_commit_summary(formatter.as_mut(), &target_commit)
+                .await?;
             writeln!(formatter)?;
         }
     }

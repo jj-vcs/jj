@@ -184,7 +184,9 @@ pub async fn cmd_redo(
     if let Some(mut formatter) = ui.status_formatter() {
         write!(formatter, "Restored to operation: ")?;
         let template = tx.base_workspace_helper().operation_summary_template();
-        template.format(&target_op_parent, formatter.as_mut())?;
+        template
+            .format(&target_op_parent, formatter.as_mut())
+            .await?;
         writeln!(formatter)?;
     }
     tx.finish(

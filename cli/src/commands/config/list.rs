@@ -117,7 +117,7 @@ pub async fn cmd_config_list(
         ui.request_pager();
         let mut formatter = ui.stdout_formatter();
         for annotated in &annotated_values {
-            template.format(annotated, formatter.as_mut())?;
+            template.format(annotated, formatter.as_mut()).await?;
         }
     } else {
         // Note to stderr explaining why output is empty.

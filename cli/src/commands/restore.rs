@@ -16,8 +16,9 @@ use std::io::Write as _;
 
 use clap_complete::ArgValueCandidates;
 use clap_complete::ArgValueCompleter;
+use futures::StreamExt as _;
+use futures::stream;
 use indoc::formatdoc;
-use itertools::Itertools as _;
 use jj_lib::commit::conflict_label_for_commits;
 use jj_lib::merge::Diff;
 use jj_lib::object_id::ObjectId as _;
@@ -144,10 +145,14 @@ pub(crate) async fn cmd_restore(
     let diff_selector =
         workspace_command.diff_selector(ui, args.tool.as_deref(), args.interactive)?;
     let to_tree = to_commit.tree();
-    let format_instructions = || {
-        let mut from_summaries = from_commits
+    let format_instructions = async || {
+        let from_summaries = from_commits
             .iter()
             .map(|commit| workspace_command.format_commit_summary(commit));
+        let from_summaries: Vec<_> = stream::iter(from_summaries)
+            .buffered(workspace_command.repo().store().concurrency())
+            .collect()
+            .await;
         formatdoc! {"
             You are restoring changes from: {from_commits}
             to commit: {to_commit}
@@ -157,7 +162,7 @@ pub(crate) async fn cmd_restore(
             ",
             //                                   "You are restoring changes from: "
             from_commits = from_summaries.join("\n                                "),
-            to_commit = workspace_command.format_commit_summary(&to_commit),
+            to_commit = workspace_command.format_commit_summary(&to_commit).await,
         }
     };
     let new_tree = diff_selector

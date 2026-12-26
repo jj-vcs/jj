@@ -88,7 +88,7 @@ pub(crate) async fn cmd_file_list(
             path,
             value: value?,
         };
-        template.format(&entry, formatter.as_mut())?;
+        template.format(&entry, formatter.as_mut()).await?;
     }
     print_unmatched_explicit_paths(ui, &workspace_command, &fileset_expression, [&tree]).await?;
     Ok(())

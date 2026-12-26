@@ -200,7 +200,7 @@ pub(crate) async fn cmd_converge(
         }
         return Ok(());
     }
-    report_divergent_changes(ui, &divergent_changes, &tx.commit_summary_template())?;
+    report_divergent_changes(ui, &divergent_changes, &tx.commit_summary_template()).await?;
     let change_id = choose_change(ui, &divergent_changes, interactive)?;
 
     Converge::new(ui, tx, &divergent_changes, change_id.clone(), interactive)
@@ -444,7 +444,7 @@ impl<'a> Converge<'a> {
             writeln!(display_string, "{}:", short_commit_hash(commit.id()))
                 .map_err(internal_error)?;
             for parent in commit.parents().await? {
-                let parent_summary = self.tx.format_commit_summary(&parent);
+                let parent_summary = self.tx.format_commit_summary(&parent).await;
                 writeln!(display_string, "      Parent: {parent_summary}")
                     .map_err(internal_error)?;
             }
@@ -644,10 +644,10 @@ fn materialize_conflicted_description(
     materialize_merge_result_to_bytes(&description_merge, &conflict_labels, &options).to_string()
 }
 
-fn report_divergent_changes(
+async fn report_divergent_changes(
     ui: &Ui,
     divergent_changes: &CommitsByChangeId,
-    commit_summary_template: &TemplateRenderer<Commit>,
+    commit_summary_template: &TemplateRenderer<'_, Commit>,
 ) -> io::Result<()> {
     let mut formatter = ui.stderr_formatter();
     let n = divergent_changes.len();
@@ -664,7 +664,9 @@ fn report_divergent_changes(
         )?;
         for commit in commits.iter().take(10) {
             write!(formatter, "    ")?;
-            commit_summary_template.format(commit, formatter.as_mut())?;
+            commit_summary_template
+                .format(commit, formatter.as_mut())
+                .await?;
             writeln!(formatter)?;
         }
         if commits.len() > 10 {

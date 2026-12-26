@@ -61,7 +61,7 @@ impl Direction {
         }
     }
 
-    fn target_not_found_error(
+    async fn target_not_found_error(
         &self,
         workspace_command: &WorkspaceCommandHelper,
         args: &MovementArgsInternal,
@@ -104,14 +104,16 @@ impl Direction {
         let template = workspace_command.commit_summary_template();
         let mut cmd_err = user_error(err_msg);
         for commit in commits {
-            cmd_err.add_formatted_hint_with(|formatter| {
-                if args.should_edit {
-                    write!(formatter, "Working copy: ")?;
-                } else {
-                    write!(formatter, "Working copy parent: ")?;
-                }
-                template.format(commit, formatter)
-            });
+            cmd_err
+                .add_formatted_hint_with(async |formatter| {
+                    if args.should_edit {
+                        write!(formatter, "Working copy: ")?;
+                    } else {
+                        write!(formatter, "Working copy parent: ")?;
+                    }
+                    template.format(commit, formatter).await
+                })
+                .await;
         }
 
         cmd_err
@@ -199,15 +201,17 @@ async fn get_target_commit(
                 .commits(workspace_command.repo().store())
                 .try_collect()
                 .await?;
-            return Err(direction.target_not_found_error(workspace_command, args, &start_commits));
+            return Err(direction
+                .target_not_found_error(workspace_command, args, &start_commits)
+                .await);
         }
-        commits => choose_commit(ui, workspace_command, direction, commits)?,
+        commits => choose_commit(ui, workspace_command, direction, commits).await?,
     };
 
     Ok(target.clone())
 }
 
-fn choose_commit<'a>(
+async fn choose_commit<'a>(
     ui: &Ui,
     workspace_command: &WorkspaceCommandHelper,
     direction: Direction,
@@ -222,7 +226,7 @@ fn choose_commit<'a>(
     let template = workspace_command.commit_summary_template();
     for (i, commit) in commits.iter().enumerate() {
         write!(formatter, "{}: ", i + 1)?;
-        template.format(commit, formatter.as_mut())?;
+        template.format(commit, formatter.as_mut()).await?;
         writeln!(formatter)?;
     }
     drop(formatter);

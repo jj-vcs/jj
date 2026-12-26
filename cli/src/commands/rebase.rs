@@ -418,7 +418,8 @@ pub(crate) async fn cmd_rebase(
                 formatter.as_mut(),
                 &tx.base_workspace_helper().commit_summary_template(),
                 &abandoned_divergent,
-            )?;
+            )
+            .await?;
         }
     }
     let stats = computed_move.apply(tx.repo_mut(), &rebase_options).await?;

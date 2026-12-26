@@ -115,7 +115,7 @@ pub(crate) async fn cmd_absorb(
     let source = if diff_selector.is_interactive() {
         let parent_tree = source_commit.parent_tree(repo.index()).await?;
         let source_tree = source_commit.tree();
-        let format_instructions = || {
+        let format_instructions = async || {
             formatdoc! {"
                 You are selecting changes from: {source} to be considered for
                 absorption into ancestors.
@@ -129,7 +129,7 @@ pub(crate) async fn cmd_absorb(
                 (using annotation). Any hunks that cannot be absorbed unambiguously
                 remain in the source commit.
                 ",
-                source = workspace_command.format_commit_summary(&source_commit),
+                source = workspace_command.format_commit_summary(&source_commit).await,
             }
         };
         let selected_tree = diff_selector
@@ -178,7 +178,8 @@ pub(crate) async fn cmd_absorb(
                 formatter.as_mut(),
                 &tx.commit_summary_template(),
                 stats.rewritten_destinations.iter().rev(),
-            )?;
+            )
+            .await?;
         }
         if stats.num_rebased > 0 {
             writeln!(

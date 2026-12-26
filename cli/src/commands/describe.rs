@@ -156,7 +156,8 @@ pub(crate) async fn cmd_describe(
             // trailer to an empty description would break that logic.
             if use_editor || !commit_builder.description().is_empty() {
                 let temp_commit = commit_builder.write_hidden().await?;
-                let new_description = add_trailers_with_template(&trailer_template, &temp_commit)?;
+                let new_description =
+                    add_trailers_with_template(&trailer_template, &temp_commit).await?;
                 commit_builder.set_description(new_description);
             }
         }
@@ -176,11 +177,12 @@ pub(crate) async fn cmd_describe(
         .await?;
 
         if let [(_, intro, temp_commit)] = &*temp_commits {
-            let template = description_template(ui, &tx, intro, temp_commit)?;
+            let template = description_template(ui, &tx, intro, temp_commit).await?;
             let description = edit_description(&text_editor, &template)?;
             commit_builders[0].set_description(description);
         } else {
-            let descriptions = edit_multiple_descriptions(ui, &text_editor, &tx, &temp_commits)?
+            let descriptions = edit_multiple_descriptions(ui, &text_editor, &tx, &temp_commits)
+                .await?
                 .validate_commit_descriptions()?;
             for (commit, commit_builder) in iter::zip(&commits, &mut commit_builders) {
                 let description = descriptions.get(commit.id()).unwrap();
