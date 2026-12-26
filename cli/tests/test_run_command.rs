@@ -2318,3 +2318,77 @@ fn test_run_sparse() {
     [EOF]
     ");
 }
+
+#[test]
+fn test_run_clean_parallel_and_failed_untracked_cleanup() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let fake_formatter = assert_cmd::cargo::cargo_bin("fake-formatter");
+    let fake_formatter_path = fake_formatter.to_string_lossy().into_owned();
+    let work_dir = test_env.work_dir("repo");
+
+    create_commit_with_files(
+        &work_dir,
+        "a",
+        &[],
+        &[(".gitignore", "ignored.txt\n"), ("a.txt", "a")],
+    );
+    create_commit_with_files(&work_dir, "b", &["a"], &[("b.txt", "b")]);
+
+    // Prime slot 1 with an ignored artifact, then verify `--clean --jobs 2` wipes it.
+    work_dir
+        .run_jj(&[
+            "run",
+            "--jobs",
+            "1",
+            "-r",
+            "a",
+            "--",
+            &fake_formatter_path,
+            "--tee",
+            "ignored.txt",
+        ])
+        .success();
+    let slot1_wc = work_dir.root().join(".jj/run/default/1/working_copy");
+    assert!(slot1_wc.join("ignored.txt").exists());
+
+    work_dir
+        .run_jj(&[
+            "run",
+            "--clean",
+            "--jobs",
+            "2",
+            "-r",
+            "a::b",
+            "--",
+            &fake_formatter_path,
+            "--tee",
+            "ran.txt",
+        ])
+        .success();
+    assert!(!slot1_wc.join("ignored.txt").exists());
+
+    // Failing run leaves ignored artifact intact while cleaning untracked stray files.
+    let failed = work_dir.run_jj(&[
+        "run",
+        "--config",
+        r#"snapshot.auto-track="none()""#,
+        "--jobs",
+        "1",
+        "-r",
+        "a",
+        "--",
+        &fake_formatter_path,
+        "--tee",
+        "ignored.txt",
+        "--tee",
+        "stray1.txt",
+        "--tee",
+        "sub/stray2.txt",
+        "--fail",
+    ]);
+    assert!(!failed.status.success());
+    assert!(slot1_wc.join("ignored.txt").exists());
+    assert!(!slot1_wc.join("stray1.txt").exists());
+    assert!(!slot1_wc.join("sub/stray2.txt").exists());
+}
