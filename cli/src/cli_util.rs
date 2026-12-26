@@ -3370,15 +3370,6 @@ fn hide_short_subcommand_aliases(cmd: &mut Command) {
         .aliases(short_aliases);
 }
 
-pub fn format_template<C: Clone>(ui: &Ui, arg: &C, template: &TemplateRenderer<C>) -> String {
-    let mut output = vec![];
-    template
-        .format(arg, ui.new_formatter(&mut output).as_mut())
-        .expect("write() to vec backed formatter should never fail");
-    // Template output is usually UTF-8, but it can contain file content.
-    output.into_string_lossy()
-}
-
 // Like `BoxFuture<_>`, but doesn't require `Send`.
 type BoxedCliDispatchFuture<'a> = Pin<Box<dyn Future<Output = Result<(), CommandError>> + 'a>>;
 pub type BoxedAsyncCliDispatch<'a> = Box<dyn AsyncCliDispatch + 'a>;
