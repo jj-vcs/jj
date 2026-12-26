@@ -3106,6 +3106,141 @@ fn fsmonitor_gitignore_rescan_subtree() -> TestResult {
 }
 
 #[test]
+fn test_fsmonitor_checkout_skips_files() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+    let workspace_root = test_repo.env.root().join("workspace");
+    let state_path = test_repo.env.root().join("state");
+    std::fs::create_dir(&workspace_root)?;
+    std::fs::create_dir(&state_path)?;
+    // Our test fsmonitor doesn't report any changes, similar to a real
+    // fsmonitor when nothing has changed since the last snapshot.
+    let tree_state_settings = TreeStateSettings {
+        fsmonitor_settings: FsmonitorSettings::Test {
+            changed_files: vec![],
+        },
+        ..TreeStateSettings::try_from_user_settings(repo.settings())?
+    };
+    let mut tree_state = TreeState::init(
+        repo.store().clone(),
+        workspace_root.clone(),
+        state_path.clone(),
+        &tree_state_settings,
+    )?;
+
+    let file_path = repo_path("file");
+    let sparse_path = repo_path("sparse/file");
+    let replaced_path = repo_path("replaced");
+    let tree1 = create_tree(repo, &[(replaced_path, "old\n")]);
+    let tree2 = create_tree(repo, &[(file_path, "new\n"), (sparse_path, "new\n")]);
+    tree_state
+        .set_sparse_patterns(vec![file_path.to_owned(), replaced_path.to_owned()])
+        .block_on()?;
+    tree_state.check_out(&tree1).block_on()?;
+
+    // Write out something else at each path, so that jj is forced to skip it
+    // during checkout. At the end of this next block:
+    //
+    // * `file` already exists, and its contents differ from the ones in `tree2`.
+    //   jj doesn't overwrite it.
+    // * `replaced` has been turned from a file to a directory. `tree2` doesn't
+    //   have `replaced`, so jj tries to delete the file that `tree1` had there,
+    //   but it won't delete a directory.
+    // * `sparse/file` also has different contents, but it isn't in the sparse
+    //   patterns yet, so this checkout ignores it. `set_sparse_patterns` below
+    //   adds it. jj then tries to write the file, and skips it because it
+    //   already exists.
+    testutils::write_working_copy_file(&workspace_root, file_path, "existing\n");
+    testutils::write_working_copy_file(&workspace_root, sparse_path, "existing\n");
+    std::fs::remove_file(replaced_path.to_fs_path_unchecked(&workspace_root))?;
+    std::fs::create_dir(replaced_path.to_fs_path_unchecked(&workspace_root))?;
+
+    let stats = tree_state.check_out(&tree2).block_on()?;
+    assert_eq!(
+        stats.skipped_files, 2,
+        "file and replaced should be skipped"
+    );
+    tree_state.save()?;
+
+    let mut tree_state = TreeState::load(
+        repo.store().clone(),
+        workspace_root.clone(),
+        state_path,
+        &tree_state_settings,
+    )?;
+    tree_state.snapshot(&empty_snapshot_options()).block_on()?;
+    let expected_tree = create_tree(repo, &[(file_path, "existing\n"), (sparse_path, "new\n")]);
+    assert_tree_eq!(*tree_state.current_tree(), expected_tree);
+
+    let stats = tree_state
+        .set_sparse_patterns(vec![RepoPathBuf::root()])
+        .block_on()?;
+    assert_eq!(stats.skipped_files, 1);
+    tree_state.snapshot(&empty_snapshot_options()).block_on()?;
+    let expected_tree = create_tree(
+        repo,
+        &[(file_path, "existing\n"), (sparse_path, "existing\n")],
+    );
+    assert_tree_eq!(*tree_state.current_tree(), expected_tree);
+
+    // With the snapshot above, jj has read both files, so it can start relying
+    // on the fsmonitor again. The fsmonitor doesn't report this write, so it
+    // shouldn't be visible to the snapshot.
+    testutils::write_working_copy_file(&workspace_root, file_path, "not listed\n");
+    tree_state.snapshot(&empty_snapshot_options()).block_on()?;
+    assert_tree_eq!(*tree_state.current_tree(), expected_tree);
+    Ok(())
+}
+
+#[test]
+fn test_fsmonitor_reset_rechecks_files() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+    let workspace_root = test_repo.env.root().join("workspace");
+    let state_path = test_repo.env.root().join("state");
+    std::fs::create_dir(&workspace_root)?;
+    std::fs::create_dir(&state_path)?;
+    let tree_state_settings = TreeStateSettings {
+        fsmonitor_settings: FsmonitorSettings::Test {
+            changed_files: vec![],
+        },
+        ..TreeStateSettings::try_from_user_settings(repo.settings())?
+    };
+    let mut tree_state = TreeState::init(
+        repo.store().clone(),
+        workspace_root,
+        state_path,
+        &tree_state_settings,
+    )?;
+
+    // Also test executable and symlink files -- we must detect those as needs
+    // rechecking too.
+    let file_path = repo_path("file");
+    let executable_path = repo_path("executable");
+    let symlink_path = repo_path("symlink");
+    let tree1 = create_tree_with(repo, |builder| {
+        builder.file(file_path, "old\n");
+        builder.file(executable_path, "old\n").executable(true);
+        builder.symlink(symlink_path, "old");
+    });
+    let tree2 = create_tree_with(repo, |builder| {
+        builder.file(file_path, "new\n");
+        builder.file(executable_path, "new\n").executable(true);
+        builder.symlink(symlink_path, "new");
+    });
+    tree_state.check_out(&tree2).block_on()?;
+
+    // If a user runs `git reset --mixed` in a colocated repo, the next jj
+    // command makes this call. It switches to `tree1`, but the files on disk
+    // still have the contents from `tree2`.
+    tree_state.reset(&tree1).block_on()?;
+    assert_tree_eq!(*tree_state.current_tree(), tree1);
+    tree_state.snapshot(&empty_snapshot_options()).block_on()?;
+    assert_tree_eq!(*tree_state.current_tree(), tree2);
+    Ok(())
+}
+
+#[test]
 fn test_snapshot_max_new_file_size() -> TestResult {
     let mut test_workspace = TestWorkspace::init();
     let workspace_root = test_workspace.workspace.workspace_root().to_owned();
