@@ -27,6 +27,7 @@ use std::sync::Arc;
 use bstr::BString;
 use futures::StreamExt as _;
 use futures::TryStreamExt as _;
+use futures::stream;
 use futures::stream::BoxStream;
 use itertools::Itertools as _;
 use jj_lib::backend::BackendResult;
@@ -1307,9 +1308,11 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property = self_property.and_then(|commit_ref| {
-                let maybe_id = commit_ref.target.as_normal();
-                Ok(maybe_id.map(|id| repo.store().get_commit(id)).transpose()?)
+            let out_property = self_property.and_then_async(async |commit_ref| {
+                match commit_ref.target.as_normal() {
+                    Some(id) => Ok(Some(repo.store().get_commit_async(id).await?)),
+                    None => Ok(None),
+                }
             });
             Ok(ValueProperty::new(out_property))
         },
@@ -1319,11 +1322,15 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property = self_property.and_then(|commit_ref| {
-                let ids = commit_ref.target.removes().map(Option::as_ref);
-                let commits: Vec<_> = ids
-                    .map(|id| id.map(|id| repo.store().get_commit(id)).transpose())
-                    .try_collect()?;
+            let out_property = self_property.and_then_async(async |commit_ref| {
+                let commits: Vec<_> = stream::iter(commit_ref.target.removes().map(Option::as_ref))
+                    .map(async |id| match id {
+                        Some(id) => repo.store().get_commit_async(id).await.map(Some),
+                        None => Ok(None),
+                    })
+                    .buffered(repo.store().concurrency())
+                    .try_collect()
+                    .await?;
                 Ok(commits)
             });
             Ok(ValueProperty::new(out_property))
@@ -1334,11 +1341,15 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property = self_property.and_then(|commit_ref| {
-                let ids = commit_ref.target.adds().map(Option::as_ref);
-                let commits: Vec<_> = ids
-                    .map(|id| id.map(|id| repo.store().get_commit(id)).transpose())
-                    .try_collect()?;
+            let out_property = self_property.and_then_async(async |commit_ref| {
+                let commits: Vec<_> = stream::iter(commit_ref.target.adds().map(Option::as_ref))
+                    .map(async |id| match id {
+                        Some(id) => repo.store().get_commit_async(id).await.map(Some),
+                        None => Ok(None),
+                    })
+                    .buffered(repo.store().concurrency())
+                    .try_collect()
+                    .await?;
                 Ok(commits)
             });
             Ok(ValueProperty::new(out_property))
