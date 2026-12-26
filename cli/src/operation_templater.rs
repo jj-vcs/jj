@@ -15,6 +15,7 @@
 //! Template environment for `jj op log`.
 
 use std::any::Any;
+use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -56,6 +57,7 @@ pub struct OperationTemplateLanguage {
     repo_loader: RepoLoader,
     current_op_id: Option<OperationId>,
     current_dir: PathBuf,
+    env_vars: HashMap<String, String>,
     type_registry: Rc<TemplateTypeRegistry>,
     symbol_table: TemplateSymbolTable<'static, Self>,
     cache_extensions: ExtensionsMap,
@@ -68,6 +70,7 @@ impl OperationTemplateLanguage {
         repo_loader: &RepoLoader,
         current_op_id: Option<&OperationId>,
         current_dir: &Path,
+        env_vars: &HashMap<String, String>,
         extensions: &[impl AsRef<dyn OperationTemplateLanguageExtension>],
     ) -> Self {
         let mut type_registry = template_builder::new_core_type_registry();
@@ -87,6 +90,7 @@ impl OperationTemplateLanguage {
             repo_loader: repo_loader.clone(),
             current_op_id: current_op_id.cloned(),
             current_dir: current_dir.to_owned(),
+            env_vars: env_vars.clone(),
             type_registry: Rc::new(type_registry),
             symbol_table,
             cache_extensions,
@@ -95,6 +99,10 @@ impl OperationTemplateLanguage {
 }
 
 impl TemplateLanguage<'static> for OperationTemplateLanguage {
+    fn env_vars(&self) -> &HashMap<String, String> {
+        &self.env_vars
+    }
+
     fn settings(&self) -> &UserSettings {
         self.repo_loader.settings()
     }

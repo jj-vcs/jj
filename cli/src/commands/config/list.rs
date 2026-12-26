@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -89,7 +90,11 @@ pub async fn cmd_config_list(
     args: &ConfigListArgs,
 ) -> Result<(), CommandError> {
     let template: TemplateRenderer<AnnotatedValue> = {
-        let language = ConfigTemplateLanguage::new(command.settings(), command.cwd());
+        let language = ConfigTemplateLanguage::new(
+            command.config_env().env_vars(),
+            command.settings(),
+            command.cwd(),
+        );
         let text = match &args.template {
             Some(value) => value.to_owned(),
             None => command.settings().get_string("templates.config_list")?,
@@ -131,6 +136,7 @@ pub async fn cmd_config_list(
 }
 
 struct ConfigTemplateLanguage {
+    env_vars: HashMap<String, String>,
     settings: UserSettings,
     current_dir: PathBuf,
     type_registry: Rc<TemplateTypeRegistry>,
@@ -138,7 +144,11 @@ struct ConfigTemplateLanguage {
 }
 
 impl ConfigTemplateLanguage {
-    fn new(settings: &UserSettings, current_dir: &Path) -> Self {
+    fn new(
+        env_vars: &HashMap<String, String>,
+        settings: &UserSettings,
+        current_dir: &Path,
+    ) -> Self {
         let mut type_registry = template_builder::new_core_type_registry();
         type_registry
             .register::<AnnotatedValue>("AnnotatedConfigValue")
@@ -146,6 +156,7 @@ impl ConfigTemplateLanguage {
         let mut symbol_table = TemplateSymbolTable::builtin();
         register_symbols(&mut symbol_table);
         Self {
+            env_vars: env_vars.clone(),
             settings: settings.clone(),
             current_dir: current_dir.to_owned(),
             type_registry: Rc::new(type_registry),
@@ -155,6 +166,10 @@ impl ConfigTemplateLanguage {
 }
 
 impl TemplateLanguage<'static> for ConfigTemplateLanguage {
+    fn env_vars(&self) -> &HashMap<String, String> {
+        &self.env_vars
+    }
+
     fn settings(&self) -> &UserSettings {
         &self.settings
     }

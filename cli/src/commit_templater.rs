@@ -132,6 +132,7 @@ pub struct CommitTemplateLanguage<'repo> {
     repo: &'repo dyn Repo,
     path_converter: &'repo RepoPathUiConverter,
     workspace_name: WorkspaceNameBuf,
+    env_vars: &'repo HashMap<String, String>,
     // RevsetParseContext doesn't borrow a repo, but we'll need 'repo lifetime
     // anyway to capture it to evaluate dynamically-constructed user expression
     // such as `revset("ancestors(" ++ commit_id ++ ")")`.
@@ -157,6 +158,7 @@ impl<'repo> CommitTemplateLanguage<'repo> {
         repo: &'repo dyn Repo,
         path_converter: &'repo RepoPathUiConverter,
         workspace_name: &WorkspaceName,
+        env_vars: &'repo HashMap<String, String>,
         revset_parse_context: RevsetParseContext<'repo>,
         id_prefix_context: &'repo IdPrefixContext,
         immutable_expression: Arc<UserRevsetExpression>,
@@ -181,6 +183,7 @@ impl<'repo> CommitTemplateLanguage<'repo> {
             repo,
             path_converter,
             workspace_name: workspace_name.to_owned(),
+            env_vars,
             revset_parse_context,
             id_prefix_context,
             immutable_expression,
@@ -209,6 +212,10 @@ impl<'repo> CommitTemplateLanguage<'repo> {
 }
 
 impl<'repo> TemplateLanguage<'repo> for CommitTemplateLanguage<'repo> {
+    fn env_vars(&self) -> &HashMap<String, String> {
+        self.env_vars
+    }
+
     fn settings(&self) -> &UserSettings {
         self.repo.base_repo().settings()
     }
@@ -2575,6 +2582,7 @@ mod tests {
         revset_aliases_map: RevsetAliasesMap,
         template_aliases_map: TemplateAliasesMap,
         immutable_expression: Arc<UserRevsetExpression>,
+        env_vars: HashMap<String, String>,
         extra_functions: HashMap<&'static str, BuildFunctionFn>,
     }
 
@@ -2599,6 +2607,7 @@ mod tests {
                 revset_aliases_map: RevsetAliasesMap::new(),
                 template_aliases_map: TemplateAliasesMap::new(),
                 immutable_expression: RevsetExpression::none(),
+                env_vars: HashMap::new(),
                 extra_functions: HashMap::new(),
             }
         }
@@ -2632,6 +2641,7 @@ mod tests {
                 self.test_workspace.repo.as_ref(),
                 &self.path_converter,
                 self.test_workspace.workspace.workspace_name(),
+                &self.env_vars,
                 revset_parse_context,
                 &self.id_prefix_context,
                 self.immutable_expression.clone(),
