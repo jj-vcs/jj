@@ -1054,8 +1054,8 @@ fn test_resolve_conflicts_with_executable() -> TestResult {
     work_dir.run_jj(["file", "chmod", "x", "file2"]).success();
     create_commit_with_files(&work_dir, "conflict", &["a", "b"], &[]);
     insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
-    file1    2-sided conflict including an executable
-    file2    2-sided conflict including an executable
+    file1    2-sided conflict
+    file2    2-sided conflict
     [EOF]
     ");
     insta::assert_snapshot!(work_dir.read_file("file1"), @r#"
@@ -1093,7 +1093,7 @@ fn test_resolve_conflicts_with_executable() -> TestResult {
     Parent commit (@-)      : yqosqzyt 36361412 b | b
     Added 0 files, modified 1 files, removed 0 files
     Warning: There are unresolved conflicts at these paths:
-    file2    2-sided conflict including an executable
+    file2    2-sided conflict
     New conflicts appeared in 1 commits:
       znkkpsqq 59e1d672 conflict | (conflict) conflict
     Hint: To resolve the conflicts, start by creating a commit on top of
@@ -1122,7 +1122,7 @@ fn test_resolve_conflicts_with_executable() -> TestResult {
     [EOF]
     "#);
     insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
-    file2    2-sided conflict including an executable
+    file2    2-sided conflict
     [EOF]
     ");
 
@@ -1138,7 +1138,7 @@ fn test_resolve_conflicts_with_executable() -> TestResult {
     Parent commit (@-)      : yqosqzyt 36361412 b | b
     Added 0 files, modified 1 files, removed 0 files
     Warning: There are unresolved conflicts at these paths:
-    file1    2-sided conflict including an executable
+    file1    2-sided conflict
     New conflicts appeared in 1 commits:
       znkkpsqq d3f09ac5 conflict | (conflict) conflict
     Hint: To resolve the conflicts, start by creating a commit on top of
@@ -1167,7 +1167,7 @@ fn test_resolve_conflicts_with_executable() -> TestResult {
     [EOF]
     "#);
     insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
-    file1    2-sided conflict including an executable
+    file1    2-sided conflict
     [EOF]
     ");
 
@@ -1258,6 +1258,64 @@ fn test_resolve_conflicts_with_executable() -> TestResult {
 }
 
 #[test]
+fn test_resolve_content_and_executable_bit_conflict() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    create_commit_with_files(&work_dir, "a", &[], &[("file", "a\n")]);
+    create_commit_with_files(&work_dir, "b", &[], &[("file", "b\n")]);
+    work_dir.run_jj(["file", "chmod", "x", "file"]).success();
+    work_dir.run_jj(["new", "a", "b"]).success();
+
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    file    2-sided conflict including the executable bit
+    [EOF]
+    ");
+}
+
+#[test]
+fn test_resolve_list_executable_bit_in_three_parent_merge() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    create_commit_with_files(
+        &work_dir,
+        "regular",
+        &[],
+        &[("sample", "base\n"), ("another", "base\n")],
+    );
+    create_commit_with_files(&work_dir, "executable", &["regular"], &[]);
+    work_dir.run_jj(["file", "chmod", "x", "sample"]).success();
+    create_commit_with_files(
+        &work_dir,
+        "edit",
+        &["executable"],
+        &[("sample", "edited\n"), ("another", "edit\n")],
+    );
+    create_commit_with_files(&work_dir, "delete", &["executable"], &[]);
+    work_dir.remove_file("sample");
+    // The conflict in "another" keeps a pair of tree terms whose values for
+    // "sample" cancel out. The executable-bit resolver still needs those terms.
+    create_commit_with_files(
+        &work_dir,
+        "independent",
+        &["regular"],
+        &[("another", "independent\n")],
+    );
+    work_dir
+        .run_jj(["new", "edit", "delete", "independent"])
+        .success();
+
+    insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
+    another    2-sided conflict
+    sample     2-sided conflict including 1 deletion and the executable bit
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_resolve_change_delete_executable() -> TestResult {
     let mut test_env = TestEnvironment::default();
     let editor_script = test_env.set_up_fake_editor();
@@ -1306,11 +1364,11 @@ fn test_resolve_change_delete_executable() -> TestResult {
 
     // Test the setup
     insta::assert_snapshot!(work_dir.run_jj(["resolve", "--list"]), @"
-    file1    2-sided conflict including 1 deletion and an executable
-    file2    2-sided conflict including 1 deletion and an executable
-    file3    2-sided conflict including an executable
+    file1    2-sided conflict including 1 deletion and the executable bit
+    file2    2-sided conflict including 1 deletion and the executable bit
+    file3    2-sided conflict in the executable bit
     file4    2-sided conflict including 1 deletion
-    file5    2-sided conflict including 1 deletion and an executable
+    file5    2-sided conflict including 1 deletion
     [EOF]
     ");
     insta::assert_snapshot!(file_list("all()"), @"
@@ -1428,9 +1486,9 @@ fn test_resolve_change_delete_executable() -> TestResult {
     Parent commit (@-)      : vruxwmqv 888b6cc3 b | b
     Added 0 files, modified 1 files, removed 0 files
     Warning: There are unresolved conflicts at these paths:
-    file3    2-sided conflict including an executable
+    file3    2-sided conflict in the executable bit
     file4    2-sided conflict including 1 deletion
-    file5    2-sided conflict including 1 deletion and an executable
+    file5    2-sided conflict including 1 deletion
     [EOF]
     ");
 
@@ -1459,7 +1517,7 @@ fn test_resolve_change_delete_executable() -> TestResult {
     Parent commit (@-)      : vruxwmqv 888b6cc3 b | b
     Added 0 files, modified 1 files, removed 0 files
     Warning: There are unresolved conflicts at these paths:
-    file5    2-sided conflict including 1 deletion and an executable
+    file5    2-sided conflict including 1 deletion
     [EOF]
     ");
 
