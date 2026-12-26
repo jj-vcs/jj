@@ -1109,26 +1109,20 @@ fn test_log_contained_in() {
     "#);
 
     let output = work_dir.run_jj(["log", "-r::", "-T", &template_for_revset("'maine'")]);
-    insta::assert_snapshot!(output, @r#"
-    ------- stderr -------
-    Error: Failed to parse template: Failed to evaluate revset
-    Caused by:
-    1:  --> 5:28
-      |
-    5 |       if(self.contained_in('maine'), "[contained_in]"),
-      |                            ^-----^
-      |
-      = Failed to evaluate revset
-    2: Revision `maine` doesn't exist
-    Hint: Did you mean `main`?
+    insta::assert_snapshot!(output, @"
+    @  D <Error: Revision `maine` doesn't exist>
+    │ ○  C <Error: Revision `maine` doesn't exist>
+    │ ○  B main <Error: Revision `maine` doesn't exist>
+    │ ○  A <Error: Revision `maine` doesn't exist>
+    ├─╯
+    ◆  <Error: Revision `maine` doesn't exist>
     [EOF]
-    [exit status: 1]
-    "#);
+    ");
 
     let output = work_dir.run_jj([
         "log",
         // Configure a bad alias to ensure aliases are expanded in diagnostics.
-        "--config=template-aliases.bad_revset='\"maine\"'",
+        "--config=template-aliases.bad_revset='maine()'",
         "-r::",
         "-T",
         &template_for_revset("bad_revset"),
@@ -1145,12 +1139,11 @@ fn test_log_contained_in() {
       = In alias `bad_revset`
     2:  --> 1:1
       |
-    1 | "maine"
-      | ^-----^
+    1 | maine()
+      | ^---^
       |
-      = Failed to evaluate revset
-    3: Revision `maine` doesn't exist
-    Hint: Did you mean `main`?
+      = Function `maine` doesn't exist
+    Hint: Did you mean `indent`?
     [EOF]
     [exit status: 1]
     "#);
@@ -2089,10 +2082,10 @@ fn test_log_revset() {
     let output = work_dir.run_jj([
         "log",
         // Configure a bad alias to ensure aliases are expanded in diagnostics.
-        "--config=template-aliases.bad_revset='\"maine\"'",
+        "--config=template-aliases.bad_revset='maine()'",
         "-T=revset(bad_revset)",
     ]);
-    insta::assert_snapshot!(output, @r#"
+    insta::assert_snapshot!(output, @"
     ------- stderr -------
     Error: Failed to parse template: In alias `bad_revset`
     Caused by:
@@ -2104,14 +2097,14 @@ fn test_log_revset() {
       = In alias `bad_revset`
     2:  --> 1:1
       |
-    1 | "maine"
-      | ^-----^
+    1 | maine()
+      | ^---^
       |
-      = Failed to evaluate revset
-    3: Revision `maine` doesn't exist
+      = Function `maine` doesn't exist
+    Hint: Did you mean `indent`?
     [EOF]
     [exit status: 1]
-    "#);
+    ");
 }
 
 #[test]
