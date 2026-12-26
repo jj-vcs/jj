@@ -210,7 +210,7 @@ pub(crate) async fn cmd_evolog(
             graph.add_node(
                 entry.commit.id(),
                 &edges,
-                &|formatter| node_template.format(&commit, formatter),
+                |formatter| node_template.format(&commit, formatter),
                 &String::from_utf8_lossy(&buffer),
             )?;
         }

@@ -44,19 +44,7 @@ const LINE_LABELS: [&str; 12] = [
     "line10", "line11",
 ];
 
-pub trait GraphLog<K: Clone + Eq + Hash> {
-    fn add_node(
-        &mut self,
-        id: &K,
-        edges: &[GraphEdge<K>],
-        render_node_symbol: &dyn Fn(&mut dyn Formatter) -> io::Result<()>,
-        text: &str,
-    ) -> io::Result<()>;
-
-    fn width(&self, id: &K, edges: &[GraphEdge<K>]) -> usize;
-}
-
-pub struct SaplingGraphLog<'writer, K> {
+pub struct GraphLog<'writer, K> {
     shaper: GraphRowShaper<K>,
     prefix_lines: Box<dyn PrefixLineRenderer<K>>,
     text: PrefixLinesToText,
@@ -74,15 +62,15 @@ fn convert_graph_edge_into_ancestor<K: Clone>(e: &GraphEdge<K>) -> Ancestor<K> {
     }
 }
 
-impl<K> GraphLog<K> for SaplingGraphLog<'_, K>
+impl<K> GraphLog<'_, K>
 where
     K: Clone + Debug + Eq + Hash,
 {
-    fn add_node(
+    pub fn add_node(
         &mut self,
         id: &K,
         edges: &[GraphEdge<K>],
-        render_node_symbol: &dyn Fn(&mut dyn Formatter) -> io::Result<()>,
+        render_node_symbol: impl FnOnce(&mut dyn Formatter) -> io::Result<()>,
         text: &str,
     ) -> io::Result<()> {
         let row_shape = self.shaper.next_row_shape(
@@ -132,7 +120,7 @@ where
         result
     }
 
-    fn width(&self, id: &K, edges: &[GraphEdge<K>]) -> usize {
+    pub fn width(&self, id: &K, edges: &[GraphEdge<K>]) -> usize {
         let parents = edges.iter().map(convert_graph_edge_into_ancestor).collect();
         let columns = self.shaper.width(Some(id), Some(&parents));
         (self.columns_to_chars)(columns).try_into().unwrap()
@@ -176,11 +164,11 @@ impl GraphStyle {
     }
 }
 
-pub fn get_graphlog<'a, K: Clone + Debug + Eq + Hash + 'a>(
-    ui: &'a Ui,
+pub fn get_graphlog<'writer, K: Clone + Debug + Eq + Hash>(
+    ui: &'writer Ui,
     style: GraphStyle,
-    formatter: &'a mut dyn Formatter,
-) -> Box<dyn GraphLog<K> + 'a> {
+    formatter: &'writer mut dyn Formatter,
+) -> GraphLog<'writer, K> {
     let prefix_lines: Box<dyn PrefixLineRenderer<K>> = match style {
         GraphStyle::Ascii => Box::new(Ascii::new()),
         GraphStyle::AsciiLarge => Box::new(AsciiLarge),
@@ -204,12 +192,12 @@ pub fn get_graphlog<'a, K: Clone + Debug + Eq + Hash + 'a>(
     let options = shaper.options_mut();
     options.min_row_height = 0;
     options.graph_row_shape_style.crossing_priority = CrossingPriority::Vertical;
-    Box::new(SaplingGraphLog {
+    GraphLog {
         shaper,
         prefix_lines,
         text: PrefixLinesToText::new(),
         columns_to_chars,
         formatter,
         ui,
-    })
+    }
 }
