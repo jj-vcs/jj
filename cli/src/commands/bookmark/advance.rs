@@ -192,7 +192,8 @@ pub async fn cmd_bookmark_advance(
             "Advanced {} bookmarks to ",
             matched_bookmarks.len()
         )?;
-        tx.write_commit_summary(formatter.as_mut(), &target_commit)?;
+        tx.write_commit_summary(formatter.as_mut(), &target_commit)
+            .await?;
         writeln!(formatter)?;
     }
     if matched_bookmarks.len() > 1 && args.names.is_none() {

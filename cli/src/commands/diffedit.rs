@@ -111,7 +111,9 @@ pub(crate) async fn cmd_diffedit(
         ];
         diff_description = format!(
             "The diff initially shows the commit's changes relative to:\n{}",
-            workspace_command.format_commit_summary(&base_commits[0])
+            workspace_command
+                .format_commit_summary(&base_commits[0])
+                .await
         );
     } else {
         target_commit = workspace_command
@@ -126,7 +128,7 @@ pub(crate) async fn cmd_diffedit(
 
     let diff_editor = workspace_command.diff_editor(ui, args.tool.as_deref())?;
     let mut tx = workspace_command.start_transaction();
-    let format_instructions = || {
+    let format_instructions = async || {
         format!(
             "\
 You are editing changes in: {}
@@ -135,7 +137,7 @@ You are editing changes in: {}
 
 Adjust the right side until it shows the contents you want. If you
 don't make any changes, then the operation will be aborted.",
-            tx.format_commit_summary(&target_commit),
+            tx.format_commit_summary(&target_commit).await,
         )
     };
     let base_tree = merge_commit_trees(tx.repo(), base_commits.as_slice()).await?;

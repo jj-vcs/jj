@@ -80,7 +80,7 @@ pub async fn cmd_op_revert(
     if let Some(mut formatter) = ui.status_formatter() {
         write!(formatter, "Reverted operation: ")?;
         let template = tx.base_workspace_helper().operation_summary_template();
-        template.format(&target_op, formatter.as_mut())?;
+        template.format(&target_op, formatter.as_mut()).await?;
         writeln!(formatter)?;
     }
     tx.finish(ui, tx_description(&target_op)).await?;

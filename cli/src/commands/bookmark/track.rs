@@ -177,13 +177,13 @@ pub async fn cmd_bookmark_track(
                 local_target.clone(),
                 bookmark_target.remote_refs.iter().map(|x| x.1),
             );
-            template.format(&commit_ref, formatter.as_mut())?;
+            template.format(&commit_ref, formatter.as_mut()).await?;
 
             for (remote_name, remote_ref) in bookmark_target.remote_refs {
                 if remote_per_bookmark[name].contains(&remote_name) {
                     let commit_ref =
                         CommitRef::remote(name, remote_name, remote_ref.clone(), local_target);
-                    template.format(&commit_ref, formatter.as_mut())?;
+                    template.format(&commit_ref, formatter.as_mut()).await?;
                 }
             }
         }

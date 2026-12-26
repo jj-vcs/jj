@@ -146,12 +146,12 @@ pub(crate) async fn cmd_status(
 
         let template = workspace_command.commit_summary_template();
         write!(formatter, "Working copy  (@) : ")?;
-        template.format(&status.commit, formatter)?;
+        template.format(&status.commit, formatter).await?;
         writeln!(formatter)?;
         for parent in &status.parents {
             //                "Working copy  (@) : "
             write!(formatter, "Parent commit (@-): ")?;
-            template.format(parent, formatter)?;
+            template.format(parent, formatter).await?;
             writeln!(formatter)?;
         }
 

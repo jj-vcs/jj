@@ -3319,6 +3319,7 @@ mod tests {
     use jj_lib::backend::MillisSinceEpoch;
     use jj_lib::config::ConfigValue;
     use jj_lib::config::StackedConfig;
+    use pollster::FutureExt as _;
 
     use super::*;
     use crate::formatter;
@@ -3503,7 +3504,10 @@ mod tests {
             let mut output = Vec::new();
             let mut formatter =
                 ColorFormatter::new(&mut output, self.color_rules.clone().into(), debug);
-            template.format(&Context, &mut formatter).unwrap();
+            template
+                .format(&Context, &mut formatter)
+                .block_on()
+                .unwrap();
             drop(formatter);
             output.into()
         }
@@ -3511,7 +3515,7 @@ mod tests {
         #[track_caller]
         fn render_plain(&self, template: &str) -> BString {
             let template = self.parse(template).unwrap();
-            template.format_plain_text(&Context).into()
+            template.format_plain_text(&Context).block_on().into()
         }
     }
 

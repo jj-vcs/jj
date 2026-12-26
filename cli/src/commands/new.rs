@@ -228,9 +228,8 @@ pub(crate) async fn cmd_new(
         } else {
             let template = tx.parse_commit_template(ui, &template_text)?;
             let temp_commit = commit_builder.write_hidden().await?;
-            text_util::complete_newline(
-                template.format_plain_text(&temp_commit).into_string_lossy(),
-            )
+            let text = template.format_plain_text(&temp_commit).await;
+            text_util::complete_newline(text.into_string_lossy())
         }
     };
     if !description.is_empty() || args.editor {
@@ -247,7 +246,7 @@ pub(crate) async fn cmd_new(
         let text_editor = tx.base_workspace_helper().text_editor()?;
 
         let temp_commit = commit_builder.write_hidden().await?;
-        let template = description_template(ui, &tx, "", &temp_commit)?;
+        let template = description_template(ui, &tx, "", &temp_commit).await?;
         let description = edit_description(&text_editor, &template)?;
         commit_builder.set_description(description);
     }
@@ -283,7 +282,8 @@ pub(crate) async fn cmd_new(
     if args.no_edit {
         if let Some(mut formatter) = ui.status_formatter() {
             write!(formatter, "Created new commit ")?;
-            tx.write_commit_summary(formatter.as_mut(), &new_commit)?;
+            tx.write_commit_summary(formatter.as_mut(), &new_commit)
+                .await?;
             writeln!(formatter)?;
         }
     } else {

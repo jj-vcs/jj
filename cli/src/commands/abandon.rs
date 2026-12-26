@@ -156,7 +156,8 @@ pub(crate) async fn cmd_abandon(
             formatter.as_mut(),
             &tx.base_workspace_helper().commit_summary_template(),
             &abandoned_commits,
-        )?;
+        )
+        .await?;
         if !deleted_bookmarks.is_empty() {
             writeln!(
                 formatter,

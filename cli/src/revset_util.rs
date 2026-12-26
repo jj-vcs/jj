@@ -216,7 +216,7 @@ pub enum RevsetEvaluationSizeError {
 }
 
 impl RevsetEvaluationSizeError {
-    pub fn to_command_error(
+    pub async fn to_command_error(
         self,
         revision_str: &str,
         commit_summary_template: &TemplateRenderer<'_, Commit>,
@@ -225,12 +225,15 @@ impl RevsetEvaluationSizeError {
             Self::Empty => user_error(format!(
                 "Revset `{revision_str}` didn't resolve to any revisions"
             )),
-            Self::Multiple(commits, has_more) => format_multiple_revisions_error(
-                revision_str,
-                &commits,
-                has_more,
-                commit_summary_template,
-            ),
+            Self::Multiple(commits, has_more) => {
+                format_multiple_revisions_error(
+                    revision_str,
+                    &commits,
+                    has_more,
+                    commit_summary_template,
+                )
+                .await
+            }
             Self::Other(error) => error.into(),
         }
     }
@@ -262,7 +265,7 @@ pub(super) async fn evaluate_revset_to_single_commit(
     }
 }
 
-fn format_multiple_revisions_error(
+async fn format_multiple_revisions_error(
     revision_str: &str,
     commits: &[Commit],
     elided: bool,
@@ -272,10 +275,10 @@ fn format_multiple_revisions_error(
     let mut cmd_err = user_error(format!(
         "Revset `{revision_str}` resolved to more than one revision"
     ));
-    let write_commits_summary = |formatter: &mut dyn Formatter| {
+    let write_commits_summary = async |formatter: &mut dyn Formatter| {
         for commit in commits {
             write!(formatter, "  ")?;
-            template.format(commit, formatter)?;
+            template.format(commit, formatter).await?;
             writeln!(formatter)?;
         }
         if elided {
@@ -283,13 +286,15 @@ fn format_multiple_revisions_error(
         }
         Ok(())
     };
-    cmd_err.add_formatted_hint_with(|formatter| {
-        writeln!(
-            formatter,
-            "The revset `{revision_str}` resolved to these revisions:"
-        )?;
-        write_commits_summary(formatter)
-    });
+    cmd_err
+        .add_formatted_hint_with(async |formatter| {
+            writeln!(
+                formatter,
+                "The revset `{revision_str}` resolved to these revisions:"
+            )?;
+            write_commits_summary(formatter).await
+        })
+        .await;
     cmd_err
 }
 

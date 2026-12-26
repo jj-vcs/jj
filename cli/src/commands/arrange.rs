@@ -31,6 +31,7 @@ use crossterm::terminal::enable_raw_mode;
 use futures::StreamExt as _;
 use futures::TryStreamExt as _;
 use futures::future::try_join_all;
+use futures::stream;
 use indexmap::IndexSet;
 use itertools::Itertools as _;
 use jj_lib::backend::BackendResult;
@@ -155,17 +156,18 @@ pub(crate) async fn cmd_arrange(
         // `templates.arrange` with color, which may contain hyperlinks. Once
         // this issue is closed, we can set maybe_color to ui.color().
         let maybe_color = false;
-        state
-            .commits
-            .iter()
-            .map(|(id, state)| {
-                let mut recorder = FormatRecorder::new(maybe_color);
-                template
-                    .format(&state.commit, &mut recorder)
-                    .expect("buffered write should never fail");
-                (id.clone(), recorder)
-            })
+        let summaries = state.commits.iter().map(async |(id, state)| {
+            let mut recorder = FormatRecorder::new(maybe_color);
+            template
+                .format(&state.commit, &mut recorder)
+                .await
+                .expect("buffered write should never fail");
+            (id.clone(), recorder)
+        });
+        stream::iter(summaries)
+            .buffered(workspace_command.repo().store().concurrency())
             .collect()
+            .await
     };
 
     // Set up the terminal and ensure it is restored on early return.

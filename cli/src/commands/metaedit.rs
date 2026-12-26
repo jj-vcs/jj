@@ -247,7 +247,8 @@ pub(crate) async fn cmd_metaedit(
     if !modified.is_empty() {
         writeln!(ui.status(), "Modified {} commits:", modified.len())?;
         if let Some(mut formatter) = ui.status_formatter() {
-            print_updated_commits(formatter.as_mut(), &tx.commit_summary_template(), &modified)?;
+            print_updated_commits(formatter.as_mut(), &tx.commit_summary_template(), &modified)
+                .await?;
         }
     }
     if num_reparented > 0 {

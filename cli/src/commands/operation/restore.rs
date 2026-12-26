@@ -61,7 +61,7 @@ pub async fn cmd_op_restore(
     if let Some(mut formatter) = ui.status_formatter() {
         write!(formatter, "Restored to operation: ")?;
         let template = tx.base_workspace_helper().operation_summary_template();
-        template.format(&target_op, formatter.as_mut())?;
+        template.format(&target_op, formatter.as_mut()).await?;
         writeln!(formatter)?;
     }
     tx.finish(ui, format!("restore to operation {}", target_op.id().hex()))

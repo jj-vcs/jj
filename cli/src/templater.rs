@@ -1027,7 +1027,7 @@ impl<'a, C> TemplateRenderer<'a, C> {
         self
     }
 
-    pub fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
+    pub async fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
         let template = CapturedResult(self.property.extract(context));
         let mut wrapper = TemplateFormatter::new(formatter, format_property_error_inline);
         format_labeled(&mut wrapper, &template, &self.labels)
@@ -1037,9 +1037,10 @@ impl<'a, C> TemplateRenderer<'a, C> {
     ///
     /// The output is usually UTF-8, but it can contain arbitrary bytes such as
     /// file content.
-    pub fn format_plain_text(&self, context: &C) -> Vec<u8> {
+    pub async fn format_plain_text(&self, context: &C) -> Vec<u8> {
         let mut output = Vec::new();
         self.format(context, &mut PlainTextFormatter::new(&mut output))
+            .await
             .expect("write() to vec backed formatter should never fail");
         output
     }

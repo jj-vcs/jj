@@ -2665,7 +2665,7 @@ mod tests {
             C: Clone + TemplateValue,
         {
             let template = self.parse(text).unwrap();
-            template.format_plain_text(context).into()
+            template.format_plain_text(context).block_on().into()
         }
     }
 

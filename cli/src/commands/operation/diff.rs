@@ -179,12 +179,12 @@ pub async fn cmd_op_diff(
     let mut formatter = ui.stdout_formatter();
     for op in &from_ops {
         write!(formatter, "From operation: ")?;
-        op_summary_template.format(op, &mut *formatter)?;
+        op_summary_template.format(op, &mut *formatter).await?;
         writeln!(formatter)?;
     }
     //                "From operation: "
     write!(formatter, "  To operation: ")?;
-    op_summary_template.format(&to_op, &mut *formatter)?;
+    op_summary_template.format(&to_op, &mut *formatter).await?;
     writeln!(formatter)?;
 
     show_op_diff(
@@ -350,6 +350,7 @@ pub async fn show_op_diff(
                             commit_summary_template,
                             modified_change,
                         )
+                        .await
                     })
                     .await?;
                 if let Some(diff_renderer) = diff_renderer {
@@ -385,6 +386,7 @@ pub async fn show_op_diff(
                             commit_summary_template,
                             modified_change,
                         )
+                        .await
                     })
                     .await?;
                 if let Some(diff_renderer) = diff_renderer {
@@ -639,21 +641,21 @@ async fn write_elided_commit_counts(
 }
 
 /// Writes a summary for the given `ModifiedChange`.
-fn write_modified_change_summary(
+async fn write_modified_change_summary(
     formatter: &mut dyn Formatter,
-    commit_summary_template: &TemplateRenderer<Commit>,
+    commit_summary_template: &TemplateRenderer<'_, Commit>,
     modified_change: &ModifiedChange,
 ) -> Result<(), std::io::Error> {
     for commit in modified_change.added_commits() {
         write!(formatter.labeled("diff").labeled("added"), "+")?;
         write!(formatter, " ")?;
-        commit_summary_template.format(commit, formatter)?;
+        commit_summary_template.format(commit, formatter).await?;
         writeln!(formatter)?;
     }
     for commit in modified_change.removed_commits() {
         write!(formatter.labeled("diff").labeled("removed"), "-")?;
         write!(formatter, " ")?;
-        commit_summary_template.format(commit, formatter)?;
+        commit_summary_template.format(commit, formatter).await?;
         writeln!(formatter)?;
     }
     Ok(())
@@ -691,21 +693,21 @@ async fn write_ref_target_summary(
             write_prefix(formatter, added, prefix)?;
             write!(formatter, "(added) ")?;
             let commit = repo.store().get_commit_async(commit_id).await?;
-            commit_summary_template.format(&commit, formatter)?;
+            commit_summary_template.format(&commit, formatter).await?;
             writeln!(formatter)?;
         }
         for commit_id in ref_target.present_removes() {
             write_prefix(formatter, added, prefix)?;
             write!(formatter, "(removed) ")?;
             let commit = repo.store().get_commit_async(commit_id).await?;
-            commit_summary_template.format(&commit, formatter)?;
+            commit_summary_template.format(&commit, formatter).await?;
             writeln!(formatter)?;
         }
     } else {
         write_prefix(formatter, added, prefix)?;
         let commit_id = ref_target.as_normal().unwrap();
         let commit = repo.store().get_commit_async(commit_id).await?;
-        commit_summary_template.format(&commit, formatter)?;
+        commit_summary_template.format(&commit, formatter).await?;
         writeln!(formatter)?;
     }
     Ok(())

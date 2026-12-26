@@ -146,12 +146,14 @@ impl CommandError {
     }
 
     /// Constructs formatted hint and appends it to the error.
-    pub fn add_formatted_hint_with(
+    pub async fn add_formatted_hint_with(
         &mut self,
-        write: impl FnOnce(&mut dyn Formatter) -> io::Result<()>,
+        write: impl AsyncFnOnce(&mut dyn Formatter) -> io::Result<()>,
     ) {
         let mut formatter = FormatRecorder::new(true);
-        write(&mut formatter).expect("write() to FormatRecorder should never fail");
+        write(&mut formatter)
+            .await
+            .expect("write() to FormatRecorder should never fail");
         self.add_formatted_hint(formatter);
     }
 

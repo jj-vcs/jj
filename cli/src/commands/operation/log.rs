@@ -264,14 +264,14 @@ async fn do_op_log(
             let within_graph = with_content_format.sub_width(graph.width(op.id(), &edges));
             within_graph
                 .write(&mut text_recorder, async |formatter| {
-                    template.format(&op, formatter)
+                    template.format(&op, formatter).await
                 })
                 .await?;
             if let Some(show) = &maybe_show_op_diff {
                 show(ui, &mut text_recorder, &op, &within_graph).await?;
             }
             let mut node_recorder = FormatRecorder::new(graph.maybe_color());
-            op_node_template.format(&op, &mut node_recorder)?;
+            op_node_template.format(&op, &mut node_recorder).await?;
             graph.add_node(op.id(), &edges, &node_recorder, &text_recorder)?;
         }
     } else {
@@ -282,7 +282,9 @@ async fn do_op_log(
         };
         while let Some(op) = stream.try_next().await? {
             with_content_format
-                .write(formatter, async |formatter| template.format(&op, formatter))
+                .write(formatter, async |formatter| {
+                    template.format(&op, formatter).await
+                })
                 .await?;
             if let Some(show) = &maybe_show_op_diff {
                 show(ui, formatter, &op, &with_content_format).await?;

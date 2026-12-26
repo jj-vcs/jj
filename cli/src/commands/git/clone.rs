@@ -488,7 +488,7 @@ async fn fetch_new_remote(
         let remote_symbol = name.to_remote_symbol(remote_name);
         tx.repo_mut().track_remote_bookmark(remote_symbol).await?;
     }
-    print_git_import_stats(ui, &tx, &import_stats)?;
+    print_git_import_stats(ui, &tx, &import_stats).await?;
     tx.finish(ui, "fetch from git remote into empty repo")
         .await?;
     Ok((working_branch.map(ToOwned::to_owned), working_is_default))

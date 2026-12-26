@@ -2446,7 +2446,7 @@ pub async fn show_templated(
 ) -> Result<(), DiffRenderError> {
     while let Some(entry) = tree_diff.next().await {
         let entry = commit_templater::TreeDiffEntry::from_backend_entry_with_copies(entry)?;
-        template.format(&entry, formatter)?;
+        template.format(&entry, formatter).await?;
     }
     Ok(())
 }

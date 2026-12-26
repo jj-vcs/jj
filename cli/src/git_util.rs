@@ -199,19 +199,19 @@ pub fn load_git_import_options(
     })
 }
 
-pub fn print_git_import_stats(
+pub async fn print_git_import_stats(
     ui: &Ui,
     tx: &WorkspaceCommandTransaction<'_>,
     stats: &GitImportStats,
 ) -> Result<(), CommandError> {
     if let Some(mut formatter) = ui.status_formatter() {
-        print_imported_changes(formatter.as_mut(), tx, stats)?;
+        print_imported_changes(formatter.as_mut(), tx, stats).await?;
     }
     print_failed_git_import(ui, stats)?;
     Ok(())
 }
 
-fn print_imported_changes(
+async fn print_imported_changes(
     formatter: &mut dyn Formatter,
     tx: &WorkspaceCommandTransaction<'_>,
     stats: &GitImportStats,
@@ -239,7 +239,7 @@ fn print_imported_changes(
             stats.abandoned_commits.len()
         )?;
         let template = tx.commit_summary_template();
-        print_updated_commits(formatter, &template, &stats.abandoned_commits)?;
+        print_updated_commits(formatter, &template, &stats.abandoned_commits).await?;
     }
     if !stats.rewritten_commit_ids.is_empty() {
         writeln!(

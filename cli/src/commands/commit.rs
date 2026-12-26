@@ -101,7 +101,7 @@ pub(crate) async fn cmd_commit(
     let text_editor = workspace_command.text_editor()?;
     let mut tx = workspace_command.start_transaction();
     let base_tree = commit.parent_tree(tx.repo().index()).await?;
-    let format_instructions = || {
+    let format_instructions = async || {
         format!(
             "\
 You are splitting the working-copy commit: {}
@@ -110,7 +110,7 @@ The diff initially shows all changes. Adjust the right side until it shows the
 contents you want for the first commit. The remainder will be included in the
 new working-copy commit.
 ",
-            tx.format_commit_summary(&commit)
+            tx.format_commit_summary(&commit).await
         )
     };
     let tree = diff_selector
@@ -155,7 +155,7 @@ new working-copy commit.
         commit_builder.set_description(description);
         let temp_commit = commit_builder.write_hidden().await?;
         let intro = "";
-        let description = description_template(ui, &tx, intro, &temp_commit)?;
+        let description = description_template(ui, &tx, intro, &temp_commit).await?;
         let description = edit_description(&text_editor, &description)?;
         if description.is_empty() {
             writedoc!(

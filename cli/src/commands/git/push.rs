@@ -25,6 +25,7 @@ use clap_complete::ArgValueCompleter;
 use futures::StreamExt as _;
 use futures::TryStreamExt as _;
 use futures::future::try_join_all;
+use futures::stream;
 use indexmap::IndexSet;
 use itertools::Itertools as _;
 use jj_lib::backend::CommitId;
@@ -462,7 +463,7 @@ pub async fn cmd_git_push(
                 CommitsValidator::new(ui, tx.base_workspace_helper(), remote, args).await?;
             // Error out if explicitly-specified targets can't be pushed.
             if let Err(reason) = commits_validator.validate_updates(&ref_updates).await? {
-                return Err(reason.to_command_error(tx.base_workspace_helper()));
+                return Err(reason.to_command_error(tx.base_workspace_helper()).await);
             }
 
             let target_revisions = if let Some(text) = &default_revset_text {
@@ -484,7 +485,9 @@ pub async fn cmd_git_push(
                     Ok(Some(update)) => match commits_validator.validate_update(&update).await? {
                         Ok(()) => ref_updates.bookmarks.push((name.to_owned(), update)),
                         Err(reason) => {
-                            reason.print_bookmark(ui, tx.base_workspace_helper(), name)?;
+                            reason
+                                .print_bookmark(ui, tx.base_workspace_helper(), name)
+                                .await?;
                         }
                     },
                     Ok(None) => {}
@@ -500,7 +503,11 @@ pub async fn cmd_git_push(
                 match classify_tag_update(remote_symbol, targets, params) {
                     Ok(Some(update)) => match commits_validator.validate_update(&update).await? {
                         Ok(()) => ref_updates.tags.push((name.to_owned(), update)),
-                        Err(reason) => reason.print_tag(ui, tx.base_workspace_helper(), name)?,
+                        Err(reason) => {
+                            reason
+                                .print_tag(ui, tx.base_workspace_helper(), name)
+                                .await?;
+                        }
                     },
                     Ok(None) => {}
                     Err(reason) => reason.print(ui)?,
@@ -695,7 +702,7 @@ async fn classify_tags_and_bookmark_updates(
         match classify_bookmark_update(remote_symbol, targets, params) {
             Ok(Some(update)) => match commits_validator.validate_update(&update).await? {
                 Ok(()) => ref_updates.bookmarks.push((name.to_owned(), update)),
-                Err(reason) => reason.print_bookmark(ui, workspace_helper, name)?,
+                Err(reason) => reason.print_bookmark(ui, workspace_helper, name).await?,
             },
             Ok(None) => {}
             Err(reason) => reason.print(ui)?,
@@ -709,7 +716,7 @@ async fn classify_tags_and_bookmark_updates(
         match classify_tag_update(remote_symbol, targets, params) {
             Ok(Some(update)) => match commits_validator.validate_update(&update).await? {
                 Ok(()) => ref_updates.tags.push((name.to_owned(), update)),
-                Err(reason) => reason.print_tag(ui, workspace_helper, name)?,
+                Err(reason) => reason.print_tag(ui, workspace_helper, name).await?,
             },
             Ok(None) => {}
             Err(reason) => reason.print(ui)?,
@@ -726,25 +733,26 @@ struct RejectedCommitReason {
 }
 
 impl RejectedCommitReason {
-    fn print_bookmark(
+    async fn print_bookmark(
         &self,
         ui: &Ui,
         workspace_helper: &WorkspaceCommandHelper,
         name: &RefName,
     ) -> io::Result<()> {
         self.print_inner(ui, workspace_helper, "bookmark", name)
+            .await
     }
 
-    fn print_tag(
+    async fn print_tag(
         &self,
         ui: &Ui,
         workspace_helper: &WorkspaceCommandHelper,
         name: &RefName,
     ) -> io::Result<()> {
-        self.print_inner(ui, workspace_helper, "tag", name)
+        self.print_inner(ui, workspace_helper, "tag", name).await
     }
 
-    fn print_inner(
+    async fn print_inner(
         &self,
         ui: &Ui,
         workspace_helper: &WorkspaceCommandHelper,
@@ -760,7 +768,9 @@ impl RejectedCommitReason {
         )?;
         if let Some(mut formatter) = ui.status_formatter() {
             write!(formatter, "  ")?;
-            workspace_helper.write_commit_summary(formatter.as_mut(), &self.commit)?;
+            workspace_helper
+                .write_commit_summary(formatter.as_mut(), &self.commit)
+                .await?;
             writeln!(formatter)?;
         }
         for hint in &self.hints {
@@ -769,17 +779,21 @@ impl RejectedCommitReason {
         Ok(())
     }
 
-    fn to_command_error(&self, workspace_helper: &WorkspaceCommandHelper) -> CommandError {
+    async fn to_command_error(&self, workspace_helper: &WorkspaceCommandHelper) -> CommandError {
         let mut error = user_error(format!(
             "Won't push commit {id} since it {message}",
             id = short_commit_hash(self.commit.id()),
             message = self.message,
         ));
-        error.add_formatted_hint_with(|formatter| {
-            write!(formatter, "Rejected commit: ")?;
-            workspace_helper.write_commit_summary(formatter, &self.commit)?;
-            Ok(())
-        });
+        error
+            .add_formatted_hint_with(async |formatter| {
+                write!(formatter, "Rejected commit: ")?;
+                workspace_helper
+                    .write_commit_summary(formatter, &self.commit)
+                    .await?;
+                Ok(())
+            })
+            .await;
         error.extend_hints(self.hints.clone());
         error
     }
@@ -977,7 +991,8 @@ async fn sign_commits_before_push<'a>(
             formatter.as_mut(),
             &workspace_helper.commit_summary_template(),
             &skipped,
-        )?;
+        )
+        .await?;
     }
 
     let commit_ids: IndexSet<CommitId> = workspace_helper
@@ -1348,19 +1363,20 @@ async fn create_change_bookmarks(
     let bookmark_names: Vec<_> = {
         let template_text = tx.settings().get_string("templates.git_push_bookmark")?;
         let template = tx.parse_commit_template(ui, &template_text)?;
-        all_commits
-            .iter()
-            .map(|commit| {
-                let output = template.format_plain_text(commit);
-                let name = String::from_utf8(output).map_err(|err| {
-                    user_error_with_message("Invalid character in bookmark name", err.utf8_error())
-                })?;
-                if name.is_empty() {
-                    return Err(user_error("Empty bookmark name generated"));
-                }
-                Ok(RefNameBuf::from(name))
-            })
-            .try_collect()?
+        let names = all_commits.iter().map(async |commit| {
+            let output = template.format_plain_text(commit).await;
+            let name = String::from_utf8(output).map_err(|err| {
+                user_error_with_message("Invalid character in bookmark name", err.utf8_error())
+            })?;
+            if name.is_empty() {
+                return Err(user_error("Empty bookmark name generated"));
+            }
+            Ok(RefNameBuf::from(name))
+        });
+        stream::iter(names)
+            .buffered(tx.repo().store().concurrency())
+            .try_collect()
+            .await?
     };
 
     for (commit, name) in iter::zip(&all_commits, &bookmark_names) {

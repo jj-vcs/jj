@@ -1729,7 +1729,7 @@ impl WorkspaceCommandHelper {
             Ok(commit) => Ok(commit),
             Err(err) => {
                 let template = self.commit_summary_template();
-                Err(err.to_command_error(revision_arg.as_ref(), &template))
+                Err(err.to_command_error(revision_arg.as_ref(), &template).await)
             }
         }
     }
@@ -1889,8 +1889,9 @@ impl WorkspaceCommandHelper {
     ///
     /// Use `write_commit_summary()` to get colorized output. Use
     /// `commit_summary_template()` if you have many commits to process.
-    pub fn format_commit_summary(&self, commit: &Commit) -> String {
-        let output = self.commit_summary_template().format_plain_text(commit);
+    pub async fn format_commit_summary(&self, commit: &Commit) -> String {
+        let template = self.commit_summary_template();
+        let output = template.format_plain_text(commit).await;
         output.into_string_lossy()
     }
 
@@ -1898,12 +1899,13 @@ impl WorkspaceCommandHelper {
     ///
     /// Use `commit_summary_template()` if you have many commits to process.
     #[instrument(skip_all)]
-    pub fn write_commit_summary(
+    pub async fn write_commit_summary(
         &self,
         formatter: &mut dyn Formatter,
         commit: &Commit,
     ) -> std::io::Result<()> {
-        self.commit_summary_template().format(commit, formatter)
+        let template = self.commit_summary_template();
+        template.format(commit, formatter).await
     }
 
     pub async fn check_rewritable<'a>(
@@ -1939,11 +1941,13 @@ impl WorkspaceCommandHelper {
         } else {
             let mut error = user_error(format!("Commit {commit_id:.12} is immutable"));
             let commit = repo.store().get_commit_async(&commit_id).await?;
-            error.add_formatted_hint_with(|formatter| {
-                write!(formatter, "Could not modify commit: ")?;
-                self.write_commit_summary(formatter, &commit)?;
-                Ok(())
-            });
+            error
+                .add_formatted_hint_with(async |formatter| {
+                    write!(formatter, "Could not modify commit: ")?;
+                    self.write_commit_summary(formatter, &commit).await?;
+                    Ok(())
+                })
+                .await;
             error.add_hint("Immutable commits are used to protect shared history.");
             error.add_hint(indoc::indoc! {"
                 For more information, see:
@@ -2106,12 +2110,12 @@ impl WorkspaceReporter<'_> {
         {
             let template = self.commit_summary_template(ui, repo, id_prefix_context)?;
             write!(formatter, "Working copy  (@) now at: ")?;
-            template.format(new_commit, formatter.as_mut())?;
+            template.format(new_commit, formatter.as_mut()).await?;
             writeln!(formatter)?;
             for parent in new_commit.parents().block_on()? {
                 //                "Working copy  (@) now at: "
                 write!(formatter, "Parent commit (@-)      : ")?;
-                template.format(&parent, formatter.as_mut())?;
+                template.format(&parent, formatter.as_mut()).await?;
                 writeln!(formatter)?;
             }
         }
@@ -2227,7 +2231,8 @@ impl WorkspaceReporter<'_> {
                 fmt.as_mut(),
                 &self.commit_summary_template(ui, new_repo, id_prefix_context)?,
                 new_conflicts_by_change_id.values().flatten().copied(),
-            )?;
+            )
+            .await?;
         }
 
         // Hint that the user might want to `jj new` to the first conflict commit to
@@ -2315,7 +2320,7 @@ impl WorkspaceReporter<'_> {
             let mut fmt = fmt.labeled("hint");
             for commit in &root_conflict_commits {
                 write!(fmt, "  jj new ")?;
-                format_short_change_id.format(commit, *fmt)?;
+                format_short_change_id.format(commit, *fmt).await?;
                 writeln!(fmt)?;
             }
         }
@@ -2392,17 +2397,19 @@ impl WorkspaceCommandTransaction<'_> {
         self.id_prefix_context = Arc::new(self.helper.env.new_id_prefix_context());
     }
 
-    pub fn format_commit_summary(&self, commit: &Commit) -> String {
-        let output = self.commit_summary_template().format_plain_text(commit);
+    pub async fn format_commit_summary(&self, commit: &Commit) -> String {
+        let template = self.commit_summary_template();
+        let output = template.format_plain_text(commit).await;
         output.into_string_lossy()
     }
 
-    pub fn write_commit_summary(
+    pub async fn write_commit_summary(
         &self,
         formatter: &mut dyn Formatter,
         commit: &Commit,
     ) -> std::io::Result<()> {
-        self.commit_summary_template().format(commit, formatter)
+        let template = self.commit_summary_template();
+        template.format(commit, formatter).await
     }
 
     /// Template for one-line summary of a commit within transaction.
@@ -2559,15 +2566,15 @@ fn command_args_to_transaction_attribute(command_args: &[String]) -> Vec<(String
 
 /// Prints a list of commits by the given summary template. The list may be
 /// elided. Use this to show created, rewritten, or abandoned commits.
-pub fn print_updated_commits<'a>(
+pub async fn print_updated_commits<'a>(
     formatter: &mut dyn Formatter,
-    template: &TemplateRenderer<Commit>,
+    template: &TemplateRenderer<'_, Commit>,
     commits: impl IntoIterator<Item = &'a Commit>,
 ) -> io::Result<()> {
     let mut commits = commits.into_iter().fuse();
     for commit in commits.by_ref().take(10) {
         write!(formatter, "  ")?;
-        template.format(commit, formatter)?;
+        template.format(commit, formatter).await?;
         writeln!(formatter)?;
     }
     if commits.next().is_some() {
@@ -3071,7 +3078,7 @@ impl DiffSelector {
         trees: Diff<&MergedTree>,
         tree_labels: Diff<String>,
         matcher: &dyn Matcher,
-        format_instructions: impl FnOnce() -> String,
+        format_instructions: impl AsyncFnOnce() -> String,
     ) -> Result<MergedTree, CommandError> {
         let selected_tree = restore_tree(
             trees.after,

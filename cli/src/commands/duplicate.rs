@@ -186,7 +186,7 @@ pub(crate) async fn cmd_duplicate(
             .iter()
             .map(async |commit_id| -> BackendResult<_> {
                 let commit = tx.repo().store().get_commit_async(commit_id).await?;
-                let output = parsed.format_plain_text(&commit);
+                let output = parsed.format_plain_text(&commit).await;
                 let output = text_util::complete_newline(output.into_string_lossy());
                 Ok((commit_id.clone(), output))
             });
@@ -216,7 +216,8 @@ pub(crate) async fn cmd_duplicate(
     if let Some(mut formatter) = ui.status_formatter() {
         for (old_id, new_commit) in &duplicated_commits {
             write!(formatter, "Duplicated {} as ", short_commit_hash(old_id))?;
-            tx.write_commit_summary(formatter.as_mut(), new_commit)?;
+            tx.write_commit_summary(formatter.as_mut(), new_commit)
+                .await?;
             writeln!(formatter)?;
         }
         if num_rebased > 0 {

@@ -190,7 +190,7 @@ pub(crate) async fn cmd_evolog(
                 with_content_format.sub_width(graph.width(entry.commit.id(), &edges));
             within_graph
                 .write(&mut text_recorder, async |formatter| {
-                    template.format(&entry, formatter)
+                    template.format(&entry, formatter).await
                 })
                 .await?;
             if let Some(renderer) = &diff_renderer {
@@ -208,7 +208,7 @@ pub(crate) async fn cmd_evolog(
             }
             let commit = Some(entry.commit.clone());
             let mut node_recorder = FormatRecorder::new(graph.maybe_color());
-            node_template.format(&commit, &mut node_recorder)?;
+            node_template.format(&commit, &mut node_recorder).await?;
             graph.add_node(entry.commit.id(), &edges, &node_recorder, &text_recorder)?;
         }
     } else {
@@ -223,7 +223,7 @@ pub(crate) async fn cmd_evolog(
         while let Some(entry) = evolution_entries.try_next().await? {
             with_content_format
                 .write(formatter, async |formatter| {
-                    template.format(&entry, formatter)
+                    template.format(&entry, formatter).await
                 })
                 .await?;
             if let Some(renderer) = &diff_renderer {

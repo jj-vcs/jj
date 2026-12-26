@@ -203,10 +203,10 @@ pub fn edit_description(editor: &TextEditor, description: &str) -> Result<String
 }
 
 /// Edits the descriptions of the given commits in a single editor session.
-pub fn edit_multiple_descriptions(
+pub async fn edit_multiple_descriptions(
     ui: &Ui,
     editor: &TextEditor,
-    tx: &WorkspaceCommandTransaction,
+    tx: &WorkspaceCommandTransaction<'_>,
     commits: &[(&CommitId, &str, Commit)],
 ) -> Result<ParsedBulkEditMessage<CommitId>, CommandError> {
     let mut commits_map = IndexMap::new();
@@ -225,7 +225,7 @@ pub fn edit_multiple_descriptions(
         bulk_message.push_str(&commit_hash);
         bulk_message.push_str(" -------\n");
         commits_map.insert(commit_hash, *commit_id);
-        let template = description_template(ui, tx, intro, temp_commit)?;
+        let template = description_template(ui, tx, intro, temp_commit).await?;
         bulk_message.push_str(&template);
         append_blank_line(&mut bulk_message);
     }
@@ -407,6 +407,7 @@ pub async fn combine_messages_for_editing(
         let commit = commit_builder.write_hidden().await?;
         let trailer_lines = template
             .format_plain_text(&commit)
+            .await
             .into_string()
             .map_err(|_| user_error("Trailers should be valid utf-8"))?;
         let new_trailers = parse_trailers(&trailer_lines)?;
@@ -455,13 +456,14 @@ pub fn parse_trailers_template<'a>(
 /// the description
 ///
 /// Existing trailers are not added again.
-pub fn add_trailers_with_template(
+pub async fn add_trailers_with_template(
     template: &TemplateRenderer<'_, Commit>,
     commit: &Commit,
 ) -> Result<String, CommandError> {
     let trailers = parse_description_trailers(commit.description());
     let trailer_lines = template
         .format_plain_text(commit)
+        .await
         .into_string()
         .map_err(|_| user_error("Trailers should be valid utf-8"))?;
     let new_trailers = parse_trailers(&trailer_lines)?;
@@ -493,16 +495,16 @@ pub async fn add_trailers(
 ) -> Result<String, CommandError> {
     if let Some(renderer) = parse_trailers_template(ui, tx)? {
         let commit = commit_builder.write_hidden().await?;
-        add_trailers_with_template(&renderer, &commit)
+        add_trailers_with_template(&renderer, &commit).await
     } else {
         Ok(commit_builder.description().to_owned())
     }
 }
 
 /// Renders commit description template, which will be edited by user.
-pub fn description_template(
+pub async fn description_template(
     ui: &Ui,
-    tx: &WorkspaceCommandTransaction,
+    tx: &WorkspaceCommandTransaction<'_>,
     intro: &str,
     commit: &Commit,
 ) -> Result<String, CommandError> {
@@ -517,6 +519,7 @@ pub fn description_template(
     }
     template
         .format(commit, &mut PlainTextFormatter::new(&mut output))
+        .await
         .expect("write() to vec backed formatter should never fail");
     // Template output is usually UTF-8, but it can contain file content.
     Ok(output.into_string_lossy())

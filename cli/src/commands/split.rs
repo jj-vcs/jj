@@ -390,7 +390,8 @@ pub(crate) async fn cmd_split(
             (first_commit.id(), first_intro, first_commit.clone()),
             (second_commit.id(), second_intro, second_commit.clone()),
         ];
-        let descriptions = edit_multiple_descriptions(ui, &text_editor, &tx, &temp_commits)?
+        let descriptions = edit_multiple_descriptions(ui, &text_editor, &tx, &temp_commits)
+            .await?
             .validate_commit_descriptions()?;
         first_commit_builder.set_description(&descriptions[first_commit.id()]);
         second_commit_builder.set_description(&descriptions[second_commit.id()]);
@@ -422,9 +423,11 @@ pub(crate) async fn cmd_split(
             writeln!(formatter, "Rebased {num_rebased} descendant commits.")?;
         }
         write!(formatter, "Selected changes : ")?;
-        tx.write_commit_summary(formatter.as_mut(), &first_commit)?;
+        tx.write_commit_summary(formatter.as_mut(), &first_commit)
+            .await?;
         write!(formatter, "\nRemaining changes: ")?;
-        tx.write_commit_summary(formatter.as_mut(), &second_commit)?;
+        tx.write_commit_summary(formatter.as_mut(), &second_commit)
+            .await?;
         writeln!(formatter)?;
     }
     tx.finish(ui, format!("split commit {}", target.commit.id().hex()))
@@ -562,7 +565,7 @@ async fn select_diff(
     matcher: &dyn Matcher,
     diff_selector: &DiffSelector,
 ) -> Result<CommitWithSelection, CommandError> {
-    let format_instructions = || {
+    let format_instructions = async || {
         format!(
             "\
 You are splitting a commit into two: {}
@@ -573,7 +576,7 @@ Adjust the right side until it shows the contents you want to split into the
 new commit.
 The changes that are not selected will replace the original commit.
 ",
-            tx.format_commit_summary(target_commit)
+            tx.format_commit_summary(target_commit).await
         )
     };
     let parent_tree = target_commit.parent_tree(tx.repo().index()).await?;

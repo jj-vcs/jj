@@ -144,7 +144,7 @@ pub async fn cmd_op_show(
 
     ui.request_pager();
     let mut formatter = ui.stdout_formatter();
-    template.format(&op, formatter.as_mut())?;
+    template.format(&op, formatter.as_mut()).await?;
 
     if !args.no_op_diff {
         // TODO: Merged repo may have newly rebased commits, which wouldn't exist in

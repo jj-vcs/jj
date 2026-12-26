@@ -106,7 +106,8 @@ pub async fn cmd_unsign(
             formatter.as_mut(),
             &tx.commit_summary_template(),
             &unsigned_commits,
-        )?;
+        )
+        .await?;
     }
 
     let num_not_authored_by_me = unsigned_commits

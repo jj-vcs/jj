@@ -103,7 +103,7 @@ pub(crate) async fn cmd_show(
     let formatter = formatter.as_mut();
 
     while let Some(commit) = commit_stream.try_next().await? {
-        template.format(&commit, formatter)?;
+        template.format(&commit, formatter).await?;
 
         if !args.no_patch {
             diff_renderer

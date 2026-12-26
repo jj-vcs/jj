@@ -935,10 +935,12 @@ pub async fn cmd_run(
                             let commit = store.get_commit_async(&res.old_id).await?;
                             let mut error: CommandError =
                                 RunError::CommandFailure(spec.to_string(), status).into();
-                            error.add_formatted_hint_with(|formatter| {
-                                write!(formatter, "Failed revision: ")?;
-                                tx.write_commit_summary(formatter, &commit)
-                            });
+                            error
+                                .add_formatted_hint_with(async |formatter| {
+                                    write!(formatter, "Failed revision: ")?;
+                                    tx.write_commit_summary(formatter, &commit).await
+                                })
+                                .await;
                             if !args.keep_changes {
                                 return Err(error);
                             }
