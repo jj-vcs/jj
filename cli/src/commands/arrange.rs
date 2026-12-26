@@ -67,8 +67,8 @@ use crate::command_error::CommandError;
 use crate::command_error::internal_error;
 use crate::command_error::user_error;
 use crate::complete;
+use crate::formatter::FormatRecorder;
 use crate::formatter::FormatterExt as _;
-use crate::templater::TemplateRenderer;
 use crate::ui::Ui;
 
 /// Interactively arrange the commit graph.
@@ -141,19 +141,32 @@ pub(crate) async fn cmd_arrange(
     let mut state = State::new(commits, external_children).await?;
     state.update_commit_order();
 
-    // TODO(https://github.com/ratatui/ansi-to-tui/issues/82): Hyperlinks do not
-    // work in ratatui (the hyperlink and the rest of its line are completely
-    // stripped). To prevent this from hitting any users, we will specifically
-    // disable hyperlinks in `jj arrange`, which renders `templates.arrange`
-    // with color, which may contain hyperlinks. Once this issue is closed, we
-    // can remove this method.
-    workspace_command.add_hyperlink_template_overrides_for_arrange();
-    let template_string = workspace_command
-        .settings()
-        .get_string("templates.arrange")?;
-    let template = workspace_command
-        .parse_commit_template(ui, &template_string)?
-        .labeled(["commit"]);
+    let commit_summaries: HashMap<_, _> = {
+        let template_string = workspace_command
+            .settings()
+            .get_string("templates.arrange")?;
+        let template = workspace_command
+            .parse_commit_template(ui, &template_string)?
+            .labeled(["commit"]);
+        // TODO(https://github.com/ratatui/ansi-to-tui/issues/82): Hyperlinks do
+        // not work in ratatui (the hyperlink and the rest of its line are
+        // completely stripped). To prevent this from hitting any users, we will
+        // specifically disable hyperlinks in `jj arrange`, which renders
+        // `templates.arrange` with color, which may contain hyperlinks. Once
+        // this issue is closed, we can set maybe_color to ui.color().
+        let maybe_color = false;
+        state
+            .commits
+            .iter()
+            .map(|(id, state)| {
+                let mut recorder = FormatRecorder::new(maybe_color);
+                template
+                    .format(&state.commit, &mut recorder)
+                    .expect("buffered write should never fail");
+                (id.clone(), recorder)
+            })
+            .collect()
+    };
 
     // Set up the terminal and ensure it is restored on early return.
     io::stdout().execute(EnterAlternateScreen)?;
@@ -161,7 +174,7 @@ pub(crate) async fn cmd_arrange(
         enable_raw_mode()?;
         let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
         terminal.clear()?;
-        run_tui(ui, &mut terminal, template, state)
+        run_tui(ui, &mut terminal, &commit_summaries, state)
     };
     let result = run();
     disable_raw_mode().ok();
@@ -482,7 +495,7 @@ impl RewritePlan {
 fn run_tui<B: ratatui::backend::Backend>(
     ui: &mut Ui,
     terminal: &mut Terminal<B>,
-    template: TemplateRenderer<Commit>,
+    commit_summaries: &HashMap<CommitId, FormatRecorder>,
     mut state: State,
 ) -> Result<Option<State>, CommandError> {
     let help_items = [
@@ -508,12 +521,13 @@ fn run_tui<B: ratatui::backend::Backend>(
     let render_commit = |commit: &Commit, is_context_node: bool| {
         let mut text_lines = vec![];
         let mut formatter = ui.new_formatter(&mut text_lines).into_labeled("arrange");
+        let summary = &commit_summaries[commit.id()];
         if is_context_node {
-            template
-                .format(commit, formatter.labeled("context").as_mut())
+            summary
+                .replay(formatter.labeled("context").as_mut())
                 .unwrap();
         } else {
-            template.format(commit, formatter.as_mut()).unwrap();
+            summary.replay(formatter.as_mut()).unwrap();
         }
         drop(formatter);
         text_lines
