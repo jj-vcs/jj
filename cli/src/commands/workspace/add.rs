@@ -185,6 +185,11 @@ pub async fn cmd_workspace_add(
         ));
     }
 
+    // This command operates within the existing workspace without reloading
+    // settings for the new one, since it's probably rare for
+    // `--when.workspaces` to be relevant during workspace creation.
+    // Workspace-specific settings from the current workspace will still apply.
+
     #[cfg(feature = "git")]
     {
         let should_colocate = if args.colocate {
@@ -205,8 +210,6 @@ pub async fn cmd_workspace_add(
 
     let working_copy_factory = command.get_working_copy_factory()?;
     let repo_path = old_workspace_command.repo_path();
-    // If we add per-workspace configuration, we'll need to reload settings for
-    // the new workspace.
     let (new_workspace, repo) = Workspace::init_workspace_with_existing_repo(
         &destination_path,
         repo_path,
