@@ -16,6 +16,7 @@ use std::assert_matches;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::future;
 use std::io;
 use std::iter;
 use std::marker::PhantomData;
@@ -23,9 +24,13 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use async_trait::async_trait;
 use bstr::BString;
 use bstr::ByteSlice as _;
 use either::Either;
+use futures::StreamExt as _;
+use futures::TryStreamExt as _;
+use futures::stream;
 use itertools::Itertools as _;
 use jj_lib::backend::Signature;
 use jj_lib::backend::Timestamp;
@@ -1061,10 +1066,11 @@ impl EvalContext {
 #[derive(Clone, Copy, Debug)]
 struct SelfVar;
 
+#[async_trait(?Send)]
 impl TemplateProperty<EvalContext> for SelfVar {
     type Output = TemplateValueRepr;
 
-    fn extract(&self, context: &EvalContext) -> Result<Self::Output, TemplatePropertyError> {
+    async fn extract(&self, context: &EvalContext) -> Result<Self::Output, TemplatePropertyError> {
         Ok(context.self_value.clone())
     }
 
@@ -1076,10 +1082,11 @@ impl TemplateProperty<EvalContext> for SelfVar {
 #[derive(Clone, Copy, Debug)]
 struct LocalVar(usize);
 
+#[async_trait(?Send)]
 impl TemplateProperty<EvalContext> for LocalVar {
     type Output = TemplateValueRepr;
 
-    fn extract(&self, context: &EvalContext) -> Result<Self::Output, TemplatePropertyError> {
+    async fn extract(&self, context: &EvalContext) -> Result<Self::Output, TemplatePropertyError> {
         let value = context.local_values.get(self.0).expect("valid index");
         Ok(value.clone())
     }
@@ -1092,6 +1099,7 @@ impl TemplateProperty<EvalContext> for LocalVar {
 /// Wraps a typed context value in `EvalContext`.
 struct WrapContext<P>(P);
 
+#[async_trait(?Send)]
 impl<C, P> TemplateProperty<C> for WrapContext<P>
 where
     C: Clone + TemplateValue,
@@ -1099,9 +1107,9 @@ where
 {
     type Output = P::Output;
 
-    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+    async fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
         let context = EvalContext::new(context.clone().into_repr());
-        self.0.extract(&context)
+        self.0.extract(&context).await
     }
 
     fn extract_static(&self) -> Option<Self::Output> {
@@ -2351,17 +2359,18 @@ fn build_list_filter_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     let new_list = TemplateValueList::empty(item_ty_spec.clone());
     let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
     let property = cast_list_property(self_property)
-        .with_context(move |context, list| {
-            let items = list
-                .into_repr_iter()
-                .filter_map(|item| {
+        .with_context(async move |context, list| {
+            let items = stream::iter(list.into_repr_iter())
+                .filter_map(async |item| {
                     // Evaluate predicate with the current item
                     item_predicate
                         .extract(&context.with_locals([item.clone()]))
+                        .await
                         .map(|pred| pred.then_some(item))
                         .transpose()
                 })
-                .try_collect()?;
+                .try_collect()
+                .await?;
             Ok(new_list.with_items(items).into_repr())
         })
         .into_dyn();
@@ -2393,11 +2402,11 @@ fn build_list_map_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
     let ty_spec = TemplateValueTypeSpec::Type(new_list.value_type());
     let mapped = mapped_value.property;
     let property = cast_list_property(self_property)
-        .with_context(move |context, list| {
-            let items = list
-                .into_repr_iter()
-                .map(|v| mapped.extract(&context.with_locals([v])))
-                .try_collect()?;
+        .with_context(async move |context, list| {
+            let items = stream::iter(list.into_repr_iter())
+                .then(async |v| mapped.extract(&context.with_locals([v])).await)
+                .try_collect()
+                .await?;
             Ok(new_list.with_items(items).into_repr())
         })
         .into_dyn();
@@ -2428,11 +2437,13 @@ fn build_list_any_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             )
         })?;
 
-    let out_property = cast_list_property(self_property).with_context(move |context, list| {
-        list.into_repr_iter()
-            .map(|item| item_predicate.extract(&context.with_locals([item])))
-            .process_results(|mut predicates| predicates.any(|p| p))
-    });
+    let out_property =
+        cast_list_property(self_property).with_context(async move |context, list| {
+            stream::iter(list.into_repr_iter())
+                .then(async |item| item_predicate.extract(&context.with_locals([item])).await)
+                .try_any(future::ready)
+                .await
+        });
     Ok(ValueProperty::new(out_property))
 }
 
@@ -2460,11 +2471,13 @@ fn build_list_all_operation<'a, L: TemplateLanguage<'a> + ?Sized>(
             )
         })?;
 
-    let out_property = cast_list_property(self_property).with_context(move |context, list| {
-        list.into_repr_iter()
-            .map(|item| item_predicate.extract(&context.with_locals([item])))
-            .process_results(|mut predicates| predicates.all(|p| p))
-    });
+    let out_property =
+        cast_list_property(self_property).with_context(async move |context, list| {
+            stream::iter(list.into_repr_iter())
+                .then(async |item| item_predicate.extract(&context.with_locals([item])).await)
+                .try_all(future::ready)
+                .await
+        });
     Ok(ValueProperty::new(out_property))
 }
 
@@ -2619,17 +2632,18 @@ where
             },
         )?;
 
-        let out_property = content.with_context(move |context, content| {
+        let out_property = content.with_context(async move |context, content| {
             let content = RecordedTemplate::record(&content)?;
             replace_template(
                 &content,
                 regex.clone(),
                 // The replacement must be extracted with the current captures bound
-                |captures| {
+                async |captures| {
                     let context = context.with_locals([captures.into_repr()]);
-                    replacement.extract(&context)
+                    replacement.extract(&context).await
                 },
             )
+            .await
         });
         Ok(ValueProperty::new(out_property.into_value_template()))
     });
@@ -2744,8 +2758,8 @@ where
             })
         })?;
         let property = CollectList(value_props)
-            .with_context(move |context, values| {
-                body_property.extract(&context.with_locals(values))
+            .with_context(async move |context, values| {
+                body_property.extract(&context.with_locals(values)).await
             })
             .into_dyn();
         Ok(ValueProperty { ty_spec, property })
@@ -2938,10 +2952,10 @@ where
     })
 }
 
-fn replace_template(
+async fn replace_template(
     content: &RecordedTemplate,
     regex: regex::bytes::Regex,
-    make_replacement: impl Fn(RegexCaptures) -> Result<BoxedTemplate, TemplatePropertyError>,
+    make_replacement: impl AsyncFn(RegexCaptures) -> Result<BoxedTemplate, TemplatePropertyError>,
 ) -> Result<RecordedTemplate, TemplatePropertyError> {
     // Build named capture group map once from the regex.
     let names_map: HashMap<String, usize> = regex
@@ -2950,35 +2964,37 @@ fn replace_template(
         .filter_map(|(i, name)| name.map(|n| (n.to_string(), i)))
         .collect();
 
-    content.reformat(|formatter, recorded| {
-        let data = recorded.data();
+    content
+        .reformat(async |formatter, recorded| {
+            let data = recorded.data();
 
-        let mut replacements = vec![];
-        let mut content_ranges = vec![];
+            let mut replacements = vec![];
+            let mut content_ranges = vec![];
 
-        for captures in regex.captures_iter(data) {
-            let full_match = captures.get(0).expect("capture group 0 is always present");
-            content_ranges.push(full_match.range());
+            for captures in regex.captures_iter(data) {
+                let full_match = captures.get(0).expect("capture group 0 is always present");
+                content_ranges.push(full_match.range());
 
-            let capture_ranges = captures
-                .iter()
-                .map(|m| m.map(|m| m.range()).unwrap_or_default())
-                .collect_vec();
+                let capture_ranges = captures
+                    .iter()
+                    .map(|m| m.map(|m| m.range()).unwrap_or_default())
+                    .collect_vec();
 
-            let captures = RegexCaptures::new(data.to_vec(), capture_ranges, names_map.clone());
-            let replacement = make_replacement(captures)?;
-            replacements.push(replacement);
-        }
+                let captures = RegexCaptures::new(data.to_vec(), capture_ranges, names_map.clone());
+                let replacement = make_replacement(captures).await?;
+                replacements.push(replacement);
+            }
 
-        let rewrap = formatter.rewrap_fn();
-        write_replaced(
-            formatter.as_mut(),
-            recorded,
-            &content_ranges,
-            |formatter, index| replacements[index].format(&mut rewrap(formatter)),
-        )?;
-        Ok(())
-    })
+            let rewrap = formatter.rewrap_fn();
+            write_replaced(
+                formatter.as_mut(),
+                recorded,
+                &content_ranges,
+                |formatter, index| replacements[index].format(&mut rewrap(formatter)),
+            )?;
+            Ok(())
+        })
+        .await
 }
 
 fn build_concat<'a, L: TemplateLanguage<'a> + ?Sized>(
