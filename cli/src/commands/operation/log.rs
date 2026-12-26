@@ -273,7 +273,7 @@ async fn do_op_log(
             graph.add_node(
                 op.id(),
                 &edges,
-                &|formatter| op_node_template.format(&op, formatter),
+                |formatter| op_node_template.format(&op, formatter),
                 &String::from_utf8_lossy(&buffer),
             )?;
         }

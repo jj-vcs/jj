@@ -366,7 +366,7 @@ pub async fn show_op_diff(
                 graph.add_node(
                     &commit_id,
                     &edges,
-                    &|formatter| {
+                    |formatter| {
                         write!(
                             formatter
                                 .labeled("op_diff")

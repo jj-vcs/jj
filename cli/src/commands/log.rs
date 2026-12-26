@@ -331,7 +331,7 @@ pub(crate) async fn cmd_log(
                 graph.add_node(
                     &key,
                     &graphlog_edges,
-                    &|formatter| node_template.format(&commit, formatter),
+                    |formatter| node_template.format(&commit, formatter),
                     &String::from_utf8_lossy(&buffer),
                 )?;
 
@@ -350,7 +350,7 @@ pub(crate) async fn cmd_log(
                     graph.add_node(
                         &elided_key,
                         &edges,
-                        &|formatter| node_template.format(&None, formatter),
+                        |formatter| node_template.format(&None, formatter),
                         &String::from_utf8_lossy(&buffer),
                     )?;
                 }
