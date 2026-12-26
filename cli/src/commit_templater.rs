@@ -400,6 +400,7 @@ impl CommitKeywordCache {
                 language.id_prefix_context,
                 expression,
             )
+            .block_on() // TODO
             .map_err(|err| {
                 TemplateParseError::expression("Failed to evaluate revset", span).with_source(err)
             })?;
@@ -435,19 +436,17 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
             let repo = language.repo;
             let revset_parse_context = language.revset_parse_context.clone();
             let id_prefix_context = language.id_prefix_context;
-            let out_property = revset_property.and_then(move |query| {
+            let out_property = revset_property.and_then_async(async move |query| {
                 let (expression, _) = parse_revset_expression(&revset_parse_context, &query)?;
                 let revset = evaluate_revset_expression(
                     repo,
                     &revset_parse_context,
                     id_prefix_context,
                     &expression,
-                )?;
-                let commits: Vec<Commit> = revset
-                    .stream()
-                    .commits(repo.store())
-                    .try_collect()
-                    .block_on()?;
+                )
+                .await?;
+                let commits: Vec<Commit> =
+                    revset.stream().commits(repo.store()).try_collect().await?;
                 Ok(commits)
             });
             Ok(ValueProperty::new(out_property))
@@ -724,8 +723,8 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                 let repo = language.repo;
                 let revset_parse_context = language.revset_parse_context.clone();
                 let id_prefix_context = language.id_prefix_context;
-                let out_property =
-                    (self_property, revset_property).and_then(move |(commit, query)| {
+                let out_property = (self_property, revset_property).and_then_async(
+                    async move |(commit, query)| {
                         let (expression, _) =
                             parse_revset_expression(&revset_parse_context, &query)?;
                         let revset = evaluate_revset_expression(
@@ -733,9 +732,11 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                             &revset_parse_context,
                             id_prefix_context,
                             &expression,
-                        )?;
-                        Ok(revset.containing_fn()(commit.id()).block_on()?)
-                    });
+                        )
+                        .await?;
+                        Ok(revset.containing_fn()(commit.id()).await?)
+                    },
+                );
                 Ok(ValueProperty::new(out_property))
             }
         },
@@ -870,9 +871,9 @@ fn parse_revset_expression(
     Ok((expression, diagnostics))
 }
 
-fn evaluate_revset_expression(
+async fn evaluate_revset_expression(
     repo: &dyn Repo,
-    revset_parse_context: &RevsetParseContext,
+    revset_parse_context: &RevsetParseContext<'_>,
     id_prefix_context: &IdPrefixContext,
     expression: &Arc<UserRevsetExpression>,
 ) -> Result<Box<dyn Revset>, UserRevsetEvaluationError> {
@@ -883,7 +884,7 @@ fn evaluate_revset_expression(
     );
     let revset = expression
         .resolve_user_expression(repo, &symbol_resolver)
-        .block_on()?
+        .await?
         .evaluate()?;
     Ok(revset)
 }
@@ -907,6 +908,7 @@ fn parse_evaluate_static_revset(
         language.id_prefix_context,
         &expression,
     )
+    .block_on() // TODO
     .map_err(|err| {
         TemplateParseError::expression("Failed to evaluate revset", span).with_source(err)
     })
