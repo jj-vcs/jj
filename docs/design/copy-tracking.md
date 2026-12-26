@@ -51,7 +51,7 @@ be "flattened". For example, if `X-` renamed `foo` to `bar` and `X` renamed
 `bar` to `baz`, then the restored commit should rename `foo` to `baz`.
 
 This also applies to reparenting in general, such as for
-["verbatim rebase"](https://github.com/martinvonz/jj/issues/1027).
+["verbatim rebase"](https://github.com/jj-vcs/jj/issues/1027).
 
 #### Diff after restore
 

@@ -50,7 +50,7 @@ Here is a list of some differences between jj and Sapling.
 
 * **Undo:** jj's undo is powered by [the operation log](operation-log.md), which
   records how the repo has changed over time. Sapling has a similar feature
-  with its [MetaLog](https://sapling-scm.com/docs/internals/metalog).
+  with its [MetaLog](https://sapling-scm.com/docs/dev/internals/metalog/).
   They seem to provide similar functionality, but jj also exposes the log to the
   user via `jj op log`, so you can tell how far back you want to go back.
   Sapling has `sl debugmetalog`, but that seems to show the history of a single
