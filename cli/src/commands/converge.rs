@@ -633,7 +633,7 @@ fn materialize_conflicted_description(
         hunk_level: FileMergeHunkLevel::Line,
         same_change: SameChange::Accept,
     };
-    MaterializedMergeResult::new(&description_merge, conflict_labels, &merge_options)
+    MaterializedMergeResult::from_text(&description_merge, conflict_labels, &merge_options)
         .materialize_to_bytes(ConflictMarkerStyle::Diff)
         .to_string()
 }
