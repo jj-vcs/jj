@@ -67,7 +67,6 @@ use crate::templater::BoxedSerialize;
 use crate::templater::BoxedTemplate;
 use crate::templater::BoxedTemplateProperty;
 use crate::templater::CaptureResults;
-use crate::templater::CapturedResult;
 use crate::templater::CoalesceCandidates;
 use crate::templater::CollectList;
 use crate::templater::ConcatTemplate;
@@ -86,7 +85,6 @@ use crate::templater::SeparateTemplate;
 use crate::templater::SerializeMapProperty;
 use crate::templater::SizeHint;
 use crate::templater::Template;
-use crate::templater::TemplateFormatter;
 use crate::templater::TemplateProperty;
 use crate::templater::TemplatePropertyError;
 use crate::templater::TemplatePropertyExt as _;
@@ -2602,18 +2600,16 @@ where
         )?;
 
         let out_property = content.with_context(move |context, content| {
-            let template = new_replace_template(
-                content,
+            let content = RecordedTemplate::record(&content)?;
+            replace_template(
+                &content,
                 regex.clone(),
                 // The replacement must be extracted with the current captures bound
-                |formatter, captures| {
+                |captures| {
                     let context = context.with_locals([captures.into_repr()]);
-                    CapturedResult(replacement.extract(&context)).format(formatter)
+                    replacement.extract(&context)
                 },
-            );
-            // Drop lifetime 'a of the replacement property. Formatting
-            // error is propagated here.
-            Ok(RecordedTemplate::record(&template)?)
+            )
         });
         Ok(ValueProperty::new(out_property.into_value_template()))
     });
@@ -2922,14 +2918,11 @@ where
     })
 }
 
-fn new_replace_template<W>(
-    content: impl Template,
+fn replace_template(
+    content: &RecordedTemplate,
     regex: regex::bytes::Regex,
-    write_replacement_content: W,
-) -> impl Template
-where
-    W: Fn(&mut TemplateFormatter, RegexCaptures) -> io::Result<()>,
-{
+    make_replacement: impl Fn(RegexCaptures) -> Result<BoxedTemplate, TemplatePropertyError>,
+) -> Result<RecordedTemplate, TemplatePropertyError> {
     // Build named capture group map once from the regex.
     let names_map: HashMap<String, usize> = regex
         .capture_names()
@@ -2937,10 +2930,10 @@ where
         .filter_map(|(i, name)| name.map(|n| (n.to_string(), i)))
         .collect();
 
-    ReformatTemplate::new(content, move |formatter, recorded| {
+    content.reformat(|formatter, recorded| {
         let data = recorded.data();
 
-        let mut recorded_replacements = vec![];
+        let mut replacements = vec![];
         let mut content_ranges = vec![];
 
         for captures in regex.captures_iter(data) {
@@ -2953,18 +2946,18 @@ where
                 .collect_vec();
 
             let captures = RegexCaptures::new(data.to_vec(), capture_ranges, names_map.clone());
-            let mut recorder = FormatRecorder::new(formatter.maybe_color());
-            let rewrap = formatter.rewrap_fn();
-            write_replacement_content(&mut rewrap(&mut recorder), captures)?;
-            recorded_replacements.push(recorder);
+            let replacement = make_replacement(captures)?;
+            replacements.push(replacement);
         }
 
+        let rewrap = formatter.rewrap_fn();
         write_replaced(
             formatter.as_mut(),
             recorded,
             &content_ranges,
-            |formatter, index| recorded_replacements[index].replay(formatter),
-        )
+            |formatter, index| replacements[index].format(&mut rewrap(formatter)),
+        )?;
+        Ok(())
     })
 }
 

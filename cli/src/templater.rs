@@ -444,6 +444,26 @@ impl RecordedTemplate {
             true => self.color_content.data().is_empty(),
         }
     }
+
+    /// Transforms contents with the given rendering function.
+    pub fn reformat<F>(&self, mut f: F) -> Result<Self, TemplatePropertyError>
+    where
+        F: FnMut(&mut TemplateFormatter, &FormatRecorder) -> Result<(), TemplatePropertyError>,
+    {
+        let mut plain_content = FormatRecorder::new(false);
+        let mut color_content = FormatRecorder::new(true);
+        for (recorder, source) in [
+            (&mut plain_content, &self.plain_content),
+            (&mut color_content, &self.color_content),
+        ] {
+            let mut wrapper = TemplateFormatter::new(recorder, propagate_property_error);
+            f(&mut wrapper, source)?;
+        }
+        Ok(Self {
+            plain_content,
+            color_content,
+        })
+    }
 }
 
 impl Template for RecordedTemplate {
