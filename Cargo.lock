@@ -2997,6 +2997,8 @@ dependencies = [
  "gix-ignore",
  "jj-config",
  "jj-core",
+ "libc",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

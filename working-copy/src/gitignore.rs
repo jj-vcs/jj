@@ -16,6 +16,7 @@
 
 use std::fs;
 use std::io;
+use std::io::Read as _;
 use std::iter;
 use std::path::Path;
 use std::path::PathBuf;
@@ -101,15 +102,54 @@ impl GitIgnoreFile {
         prefix: &RepoPath,
         file: PathBuf,
     ) -> Result<Arc<Self>, GitIgnoreError> {
-        if file.is_file() {
-            let buf = fs::read(&file).map_err(|err| GitIgnoreError::ReadFile {
+        // Open directly instead of calling `file.is_file()` first to avoid a
+        // redundant path-lookup `stat` and TOCTOU window. On Unix, pass
+        // `O_NONBLOCK` so opening a FIFO cannot block indefinitely, then check
+        // `File::metadata()` (fd-based `fstat`) to preserve regular-file
+        // semantics for directories, FIFOs, sockets, and device nodes.
+        let mut options = fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.custom_flags(libc::O_NONBLOCK);
+        }
+        let mut opened = match options.open(&file) {
+            Ok(opened) => opened,
+            Err(err) => match err.kind() {
+                io::ErrorKind::NotFound | io::ErrorKind::IsADirectory => return Ok(self.clone()),
+                _ => match fs::metadata(&file) {
+                    Ok(meta) if !meta.is_file() => return Ok(self.clone()),
+                    Err(meta_err) if meta_err.kind() == io::ErrorKind::NotFound => {
+                        return Ok(self.clone());
+                    }
+                    _ => {
+                        return Err(GitIgnoreError::ReadFile {
+                            path: file,
+                            source: err,
+                        });
+                    }
+                },
+            },
+        };
+        let metadata = opened.metadata().map_err(|err| GitIgnoreError::ReadFile {
+            path: file.clone(),
+            source: err,
+        })?;
+        if !metadata.is_file() {
+            return Ok(self.clone());
+        }
+        let cap = usize::try_from(metadata.len())
+            .unwrap_or(0)
+            .saturating_add(1);
+        let mut buf = Vec::with_capacity(cap);
+        opened
+            .read_to_end(&mut buf)
+            .map_err(|err| GitIgnoreError::ReadFile {
                 path: file.clone(),
                 source: err,
             })?;
-            self.chain(prefix, &file, &buf)
-        } else {
-            Ok(self.clone())
-        }
+        self.chain(prefix, &file, &buf)
     }
 
     /// Returns whether the specified file path should be ignored.
@@ -155,6 +195,7 @@ impl GitIgnoreFile {
 
 #[cfg(test)]
 mod tests {
+    use tempfile::TempDir;
 
     use super::*;
 
@@ -525,5 +566,108 @@ mod tests {
         // Non-UTF-8 paths should be parsed without an error.
         let ignore = GitIgnoreFile::empty().chain(RepoPath::root(), ignore_path(), &[224]);
         assert!(ignore.is_ok());
+    }
+
+    #[test]
+    fn test_gitignore_chain_with_file_basic_and_non_regular() {
+        let temp_dir = TempDir::new().unwrap();
+        let root_ignore = temp_dir.path().join(".gitignore");
+        fs::write(&root_ignore, b"foo\n").unwrap();
+
+        let base = GitIgnoreFile::empty()
+            .chain_with_file(RepoPath::root(), root_ignore)
+            .unwrap();
+        assert!(base.matches_file(repo_path("foo")));
+
+        // Missing file and missing parent directory return self unchanged.
+        let missing = base
+            .chain_with_file(RepoPath::root(), temp_dir.path().join("nonexistent"))
+            .unwrap();
+        assert!(Arc::ptr_eq(&missing, &base));
+        let missing_parent = base
+            .chain_with_file(RepoPath::root(), temp_dir.path().join("no_dir/.gitignore"))
+            .unwrap();
+        assert!(Arc::ptr_eq(&missing_parent, &base));
+
+        // Directory is ignored without error.
+        let dir_ignore = temp_dir.path().join("dir_gitignore");
+        fs::create_dir(&dir_ignore).unwrap();
+        let chained = base.chain_with_file(RepoPath::root(), dir_ignore).unwrap();
+        assert!(Arc::ptr_eq(&chained, &base));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_gitignore_chain_with_file_unix_special_files_and_permissions() {
+        use std::assert_matches;
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::fs::symlink;
+        use std::os::unix::net::UnixListener;
+
+        let temp_dir = TempDir::new().unwrap();
+        let base = GitIgnoreFile::empty()
+            .chain(RepoPath::root(), ignore_path(), b"foo\n")
+            .unwrap();
+
+        // Symlink to regular file is followed; dangling symlink is skipped.
+        let target_file = temp_dir.path().join("target_ignore");
+        fs::write(&target_file, b"bar\n").unwrap();
+        let file_link = temp_dir.path().join("file_link");
+        symlink(&target_file, &file_link).unwrap();
+        assert!(
+            base.chain_with_file(RepoPath::root(), file_link)
+                .unwrap()
+                .matches_file(repo_path("bar"))
+        );
+
+        let dangling = temp_dir.path().join("dangling");
+        symlink(temp_dir.path().join("missing"), &dangling).unwrap();
+        assert!(Arc::ptr_eq(
+            &base.chain_with_file(RepoPath::root(), dangling).unwrap(),
+            &base
+        ));
+
+        // FIFO must not block when opened without a writer.
+        let fifo = temp_dir.path().join("fifo_gitignore");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(Arc::ptr_eq(
+            &base.chain_with_file(RepoPath::root(), fifo).unwrap(),
+            &base
+        ));
+
+        // Unix domain socket must be skipped without returning ReadFile.
+        let sock = temp_dir.path().join("sock_gitignore");
+        let _listener = UnixListener::bind(&sock).unwrap();
+        assert!(Arc::ptr_eq(
+            &base.chain_with_file(RepoPath::root(), sock).unwrap(),
+            &base
+        ));
+
+        // Unreadable regular file still returns ReadFile(PermissionDenied),
+        // while an unreadable directory is skipped.
+        let unreadable_file = temp_dir.path().join("unreadable_file");
+        fs::write(&unreadable_file, b"bar\n").unwrap();
+        fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o000)).unwrap();
+        let can_enforce_perms = fs::read(&unreadable_file).is_err();
+        let file_res = base.chain_with_file(RepoPath::root(), unreadable_file.clone());
+        fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o600)).unwrap();
+        if can_enforce_perms {
+            assert_matches!(
+                file_res,
+                Err(GitIgnoreError::ReadFile { path, source })
+                    if path == unreadable_file && source.kind() == io::ErrorKind::PermissionDenied
+            );
+        }
+
+        let unreadable_dir = temp_dir.path().join("unreadable_dir");
+        fs::create_dir(&unreadable_dir).unwrap();
+        fs::set_permissions(&unreadable_dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let dir_res = base.chain_with_file(RepoPath::root(), unreadable_dir.clone());
+        fs::set_permissions(&unreadable_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(Arc::ptr_eq(&dir_res.unwrap(), &base));
     }
 }
