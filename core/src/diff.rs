@@ -430,15 +430,56 @@ fn collect_unchanged_words<C: CompareBytes, S: BuildHasher>(
     right: &LocalDiffSource,
     comp: &WordComparator<C, S>,
 ) {
+    // Limit LCS recursion depth to avoid stack overflow and O(k^2) time/memory
+    // on pathological inputs.
+    const MAX_DEPTH: usize = 64;
+    collect_unchanged_words_with_depth(found_positions, left, right, comp, MAX_DEPTH);
+}
+
+fn collect_unchanged_words_with_depth<C: CompareBytes, S: BuildHasher>(
+    found_positions: &mut Vec<(WordPosition, WordPosition)>,
+    left: &LocalDiffSource,
+    right: &LocalDiffSource,
+    comp: &WordComparator<C, S>,
+    max_depth: usize,
+) {
     if left.ranges.is_empty() || right.ranges.is_empty() {
         return;
     }
 
     // Prioritize LCS-based algorithm than leading/trailing matches
-    let old_len = found_positions.len();
-    collect_unchanged_words_lcs(found_positions, left, right, comp);
-    if found_positions.len() != old_len {
-        return;
+    if let Some(next_depth) = max_depth.checked_sub(1) {
+        let lcs = find_unchanged_words_lcs(left, right, comp);
+        if !lcs.is_empty() {
+            // Produce output word positions, recursing into the modified areas
+            // between the elements in the LCS.
+            let mut previous_left_position = LocalWordPosition(0);
+            let mut previous_right_position = LocalWordPosition(0);
+            for (left_position, right_position) in lcs {
+                collect_unchanged_words_with_depth(
+                    found_positions,
+                    &left.narrowed(previous_left_position..left_position),
+                    &right.narrowed(previous_right_position..right_position),
+                    comp,
+                    next_depth,
+                );
+                found_positions.push((
+                    left.map_to_global(left_position),
+                    right.map_to_global(right_position),
+                ));
+                previous_left_position = LocalWordPosition(left_position.0 + 1);
+                previous_right_position = LocalWordPosition(right_position.0 + 1);
+            }
+            // Also recurse into range at end (after common ranges).
+            collect_unchanged_words_with_depth(
+                found_positions,
+                &left.narrowed(previous_left_position..LocalWordPosition(left.ranges.len())),
+                &right.narrowed(previous_right_position..LocalWordPosition(right.ranges.len())),
+                comp,
+                next_depth,
+            );
+            return;
+        }
     }
 
     // Trim leading common ranges (i.e. grow previous unchanged region)
@@ -469,18 +510,17 @@ fn collect_unchanged_words<C: CompareBytes, S: BuildHasher>(
     ));
 }
 
-fn collect_unchanged_words_lcs<C: CompareBytes, S: BuildHasher>(
-    found_positions: &mut Vec<(WordPosition, WordPosition)>,
+fn find_unchanged_words_lcs<C: CompareBytes, S: BuildHasher>(
     left: &LocalDiffSource,
     right: &LocalDiffSource,
     comp: &WordComparator<C, S>,
-) {
+) -> Vec<(LocalWordPosition, LocalWordPosition)> {
     let max_occurrences = 100;
     let left_histogram = Histogram::calculate(left, comp, max_occurrences);
     let left_count_to_entries = left_histogram.build_count_to_entries();
     if left_count_to_entries.is_empty() {
         // If there are very many occurrences of all words, then we just give up.
-        return;
+        return vec![];
     }
     let right_histogram = Histogram::calculate(right, comp, max_occurrences);
     // Look for words with few occurrences in `left` (could equally well have picked
@@ -499,7 +539,7 @@ fn collect_unchanged_words_lcs<C: CompareBytes, S: BuildHasher>(
             both_positions.peek().is_some().then_some(both_positions)
         })
     else {
-        return;
+        return vec![];
     };
 
     // [(index into ranges, serial to identify {word, occurrence #})]
@@ -522,35 +562,12 @@ fn collect_unchanged_words_lcs<C: CompareBytes, S: BuildHasher>(
             .collect()
     };
 
-    let lcs = find_lcs(&left_index_by_right_index);
-
-    // Produce output word positions, recursing into the modified areas between
-    // the elements in the LCS.
-    let mut previous_left_position = LocalWordPosition(0);
-    let mut previous_right_position = LocalWordPosition(0);
-    for (left_index, right_index) in lcs {
-        let (left_position, _) = left_positions[left_index];
-        let (right_position, _) = right_positions[right_index];
-        collect_unchanged_words(
-            found_positions,
-            &left.narrowed(previous_left_position..left_position),
-            &right.narrowed(previous_right_position..right_position),
-            comp,
-        );
-        found_positions.push((
-            left.map_to_global(left_position),
-            right.map_to_global(right_position),
-        ));
-        previous_left_position = LocalWordPosition(left_position.0 + 1);
-        previous_right_position = LocalWordPosition(right_position.0 + 1);
-    }
-    // Also recurse into range at end (after common ranges).
-    collect_unchanged_words(
-        found_positions,
-        &left.narrowed(previous_left_position..LocalWordPosition(left.ranges.len())),
-        &right.narrowed(previous_right_position..LocalWordPosition(right.ranges.len())),
-        comp,
-    );
+    find_lcs(&left_index_by_right_index)
+        .into_iter()
+        .map(|(left_index, right_index)| {
+            (left_positions[left_index].0, right_positions[right_index].0)
+        })
+        .collect()
 }
 
 /// Intersects two sorted sequences of `(base, other)` word positions by
@@ -1829,5 +1846,59 @@ int main(int argc, char **argv)
                DiffHunk::matching([");\n\t}\n\treturn 0;\n}\n\nint main(int argc, char **argv)\n{\n\tint fd;\n\tunsigned char sha1[20];\n\n\tif (argc != 2)\n\t\tusage(\"read-tree <key>\");\n\tif (get_sha1_hex(argv[1], sha1) < 0)\n\t\tusage(\"read-tree <key>\");\n\tsha1_file_directory = getenv(DB_ENVIRONMENT);\n\tif (!sha1_file_directory)\n\t\tsha1_file_directory = DEFAULT_DB_ENVIRONMENT;\n\tif (unpack(sha1) < 0)\n\t\tusage(\"unpack failed\");\n\treturn 0;\n}\n"].repeat(2)),
             ]
         );
+    }
+
+    #[test]
+    fn test_diff_deep_nesting_does_not_overflow_stack() {
+        use std::fmt::Write as _;
+
+        // Construct an input where each LCS pass matches only one line and
+        // exposes the next line as unique in the trailing sub-range:
+        //   left:  [1, 0, 2, 1, 3, 2, ..., k-1, k-2, k-1]
+        //   right: [0, 1, 2, ..., k-1]
+        // Without a recursion depth limit, this requires O(k) call-stack depth
+        // and O(k^2) time/memory, overflowing a 2 MiB thread stack.
+        const K: usize = 2_000;
+        let mut left = String::new();
+        for i in 0..K {
+            if i + 1 < K {
+                writeln!(left, "line_{}", i + 1).unwrap();
+            }
+            writeln!(left, "line_{i}").unwrap();
+        }
+        let mut right = String::new();
+        for i in 0..K {
+            writeln!(right, "line_{i}").unwrap();
+        }
+
+        let handle = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                let diff = ContentDiff::by_line([&left, &right]);
+                let mut reconstructed_left = Vec::new();
+                let mut reconstructed_right = Vec::new();
+                let mut matching_hunks = 0;
+                let mut last_hunk = None;
+                for hunk in diff.hunks() {
+                    if hunk.kind == DiffHunkKind::Matching {
+                        matching_hunks += 1;
+                    }
+                    reconstructed_left.extend_from_slice(hunk.contents[0]);
+                    reconstructed_right.extend_from_slice(hunk.contents[1]);
+                    last_hunk = Some((hunk.kind, hunk.contents[0].to_vec()));
+                }
+                assert_eq!(reconstructed_left, left.as_bytes());
+                assert_eq!(reconstructed_right, right.as_bytes());
+                assert!(matching_hunks >= 64);
+                assert_eq!(
+                    last_hunk,
+                    Some((
+                        DiffHunkKind::Matching,
+                        format!("line_{}\nline_{}\n", K - 2, K - 1).into_bytes(),
+                    ))
+                );
+            })
+            .unwrap();
+        handle.join().unwrap();
     }
 }
