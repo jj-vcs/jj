@@ -420,7 +420,7 @@ fn test_next_fails_on_bookmarking_children_cancel_prompt() {
     ambiguous next commit, choose one to target:
     1: zsuskuln 6fc6af46 (empty) third
     2: rlvkpnrz 9439bf06 (empty) second
-    enter the index or change ID of the commit you want to target: Error: Prompt canceled by EOF
+    Enter the index or change ID of the commit you want to target: Error: Prompt canceled by EOF
     [EOF]
     [exit status: 1]
     ");
@@ -446,8 +446,79 @@ fn test_next_choose_bookmarking_child() {
     1: royxmykx 3522c887 (empty) fourth
     2: zsuskuln 6fc6af46 (empty) third
     3: rlvkpnrz 9439bf06 (empty) second
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: yostqsxw 683938a4 (empty) (no description set)
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: yostqsxw 683938a4 (empty) (no description set)
     Parent commit (@-)      : zsuskuln 6fc6af46 (empty) third
+    [EOF]
+    ");
+}
+
+#[test]
+#[cfg(unix)]
+fn test_next_choose_child_with_prompt_tool() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config(
+        r#"
+        ui.prompt-tool = ["sh", "-c", '''
+            printf 'prompt=%s\ndefault=%s\n' "$1" "$2" >&2
+            xargs -0 printf 'choice=%s\n' >&2
+            printf '1\n'
+        ''', "prompt-tool", "$prompt", "$default"]
+        "#,
+    );
+
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.run_jj(["commit", "-m", "first"]).success();
+    work_dir.run_jj(["commit", "-m", "second"]).success();
+    work_dir.run_jj(["new", "@--"]).success();
+    work_dir.run_jj(["commit", "-m", "third"]).success();
+    work_dir.run_jj(["new", "@--"]).success();
+
+    let setup_opid = work_dir.current_operation_id();
+    let output = work_dir.run_jj_with(|cmd| {
+        force_interactive(cmd).args(["next", "--config", "ui.prompt-tool=['sh','-c','printf 2']"])
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    ambiguous next commit, choose one to target:
+    Error: unrecognized response
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(work_dir.current_operation_id(), setup_opid);
+
+    let output = work_dir.run_jj_with(|cmd| {
+        force_interactive(cmd).args(["next", "--config", "ui.prompt-tool='true'"])
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    ambiguous next commit, choose one to target:
+    Error: Aborting... nothing changed.
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(work_dir.current_operation_id(), setup_opid);
+
+    let output = work_dir.run_jj_with(|cmd| {
+        force_interactive(cmd).args([
+            "next",
+            "--color=always",
+            "--config",
+            "templates.commit_summary='description ++ commit_id.short(8)'",
+        ])
+    });
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    ambiguous next commit, choose one to target:
+    prompt=Enter the index or change ID of the commit you want to target
+    default=
+    choice=third
+    \x1b[38;5;4m6fc6af46\x1b[39m
+    choice=second
+    \x1b[38;5;4m9439bf06\x1b[39m
+    Working copy  (@) now at: \x1b[38;5;4m5a6791c8\x1b[39m
+    Parent commit (@-)      : second
+    \x1b[38;5;4m9439bf06\x1b[39m
     [EOF]
     ");
 }
@@ -473,7 +544,7 @@ fn test_next_choose_child_by_id() {
     1: royxmykx 3522c887 (empty) fourth
     2: zsuskuln 6fc6af46 (empty) third
     3: rlvkpnrz 9439bf06 (empty) second
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: yostqsxw 683938a4 (empty) (no description set)
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: yostqsxw 683938a4 (empty) (no description set)
     Parent commit (@-)      : zsuskuln 6fc6af46 (empty) third
     [EOF]
     ");
@@ -488,8 +559,8 @@ fn test_next_choose_child_by_id() {
     1: royxmykx 3522c887 (empty) fourth
     2: zsuskuln 6fc6af46 (empty) third
     3: rlvkpnrz 9439bf06 (empty) second
-    enter the index or change ID of the commit you want to target: unrecognized response
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: kpqxywon 77657137 (empty) (no description set)
+    Enter the index or change ID of the commit you want to target: unrecognized response
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: kpqxywon 77657137 (empty) (no description set)
     Parent commit (@-)      : zsuskuln 6fc6af46 (empty) third
     [EOF]
     ");
@@ -507,10 +578,10 @@ fn test_next_choose_child_by_id() {
     1: royxmykx 3522c887 (empty) fourth
     2: zsuskuln 6fc6af46 (empty) third
     3: rlvkpnrz 9439bf06 (empty) second
-    enter the index or change ID of the commit you want to target: unrecognized response
-    enter the index or change ID of the commit you want to target: ambiguous response: matches more than one choice
-    enter the index or change ID of the commit you want to target: unrecognized response
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: wqnwkozp 7652e4cb (empty) (no description set)
+    Enter the index or change ID of the commit you want to target: unrecognized response
+    Enter the index or change ID of the commit you want to target: ambiguous response: matches more than one choice
+    Enter the index or change ID of the commit you want to target: unrecognized response
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: wqnwkozp 7652e4cb (empty) (no description set)
     Parent commit (@-)      : rlvkpnrz 9439bf06 (empty) second
     [EOF]
     ");
@@ -537,7 +608,7 @@ fn test_prev_choose_parent_by_id() {
     ambiguous prev commit, choose one to target:
     1: kkmpptxz 8d7680a6 (empty) second
     2: qpvuntsm 68a50538 (empty) first
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: qpvuntsm 68a50538 (empty) first
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: qpvuntsm 68a50538 (empty) first
     Parent commit (@-)      : zzzzzzzz 00000000 (empty) (no description set)
     [EOF]
     ");
@@ -554,7 +625,7 @@ fn test_prev_choose_parent_by_id() {
     ambiguous prev commit, choose one to target:
     1: kkmpptxz 8d7680a6 (empty) second
     2: qpvuntsm 68a50538 (empty) first
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: qpvuntsm 68a50538 (empty) first
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: qpvuntsm 68a50538 (empty) first
     Parent commit (@-)      : zzzzzzzz 00000000 (empty) (no description set)
     [EOF]
     ");
@@ -571,8 +642,8 @@ fn test_prev_choose_parent_by_id() {
     ambiguous prev commit, choose one to target:
     1: kkmpptxz 8d7680a6 (empty) second
     2: qpvuntsm 68a50538 (empty) first
-    enter the index or change ID of the commit you want to target: unrecognized response
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: kkmpptxz 8d7680a6 (empty) second
+    Enter the index or change ID of the commit you want to target: unrecognized response
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: kkmpptxz 8d7680a6 (empty) second
     Parent commit (@-)      : zzzzzzzz 00000000 (empty) (no description set)
     [EOF]
     ");
@@ -620,7 +691,7 @@ fn test_prev_on_merge_commit() {
     ambiguous prev commit, choose one to target:
     1: zsuskuln 22a08bc0 right | (empty) second
     2: qpvuntsm 68a50538 left | (empty) first
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: qpvuntsm 68a50538 left | (empty) first
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: qpvuntsm 68a50538 left | (empty) first
     Parent commit (@-)      : zzzzzzzz 00000000 (empty) (no description set)
     [EOF]
     ");
@@ -664,7 +735,7 @@ fn test_prev_on_merge_commit_with_parent_merge() {
     1: kkmpptxz ab947132 (empty) y
     2: qpvuntsm 007e88d2 (empty) x
     3: zzzzzzzz 00000000 (empty) (no description set)
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: vruxwmqv ff8922ba (empty) (no description set)
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: vruxwmqv ff8922ba (empty) (no description set)
     Parent commit (@-)      : qpvuntsm 007e88d2 (empty) x
     [EOF]
     ");
@@ -680,7 +751,7 @@ fn test_prev_on_merge_commit_with_parent_merge() {
     ambiguous prev commit, choose one to target:
     1: mzvwutvl 0e8fc48c (empty) 1
     2: zsuskuln e7382ca4 (empty) z
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: zsuskuln e7382ca4 (empty) z
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: zsuskuln e7382ca4 (empty) z
     Parent commit (@-)      : qpvuntsm 007e88d2 (empty) x
     Parent commit (@-)      : kkmpptxz ab947132 (empty) y
     [EOF]
@@ -729,7 +800,7 @@ fn test_prev_prompts_on_multiple_parents() {
     1: mzvwutvl 5ec63817 (empty) third
     2: kkmpptxz e8959fbd (empty) second
     3: qpvuntsm 68a50538 (empty) first
-    enter the index or change ID of the commit you want to target: Working copy  (@) now at: kpqxywon 5448803a (empty) (no description set)
+    Enter the index or change ID of the commit you want to target: Working copy  (@) now at: kpqxywon 5448803a (empty) (no description set)
     Parent commit (@-)      : qpvuntsm 68a50538 (empty) first
     [EOF]
     ");

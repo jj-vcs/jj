@@ -3041,21 +3041,9 @@ pub fn parse_index_or_match_choice<T>(
     }
 }
 
-/// Parses the response to a prompt asking to choose one of the `candidates`
-/// by its 1-based index or by a prefix of its change ID.
-///
-/// See [`parse_index_or_match_choice()`] for details.
-pub fn parse_index_or_change_id_choice<T>(
-    input: &str,
-    candidates: &[T],
-    mut change_id: impl FnMut(&T) -> &ChangeId,
-) -> Result<usize, &'static str> {
-    let prefix = HexPrefix::try_from_reverse_hex(input);
-    parse_index_or_match_choice(input, candidates, |candidate, _| {
-        prefix
-            .as_ref()
-            .is_some_and(|prefix| prefix.matches(change_id(candidate)))
-    })
+/// Returns whether the prompt response is a prefix of the change ID.
+pub(crate) fn matches_change_id(change_id: &ChangeId, input: &str) -> bool {
+    HexPrefix::try_from_reverse_hex(input).is_some_and(|prefix| prefix.matches(change_id))
 }
 
 pub fn short_operation_hash(operation_id: &OperationId) -> String {
@@ -3919,10 +3907,10 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_index_or_change_id_choice() {
+    fn test_parse_index_or_match_choice_with_change_id() {
         let change_id = |hex: &str| ChangeId::try_from_reverse_hex(hex).unwrap();
         let parse = |input: &str, candidates: &[ChangeId]| {
-            parse_index_or_change_id_choice(input, candidates, |id| id)
+            parse_index_or_match_choice(input, candidates, matches_change_id)
         };
 
         let candidates = [

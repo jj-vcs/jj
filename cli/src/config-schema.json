@@ -125,6 +125,18 @@
                         }
                     ]
                 },
+                "prompt-tool": {
+                    "description": "Tool to use for interactive choice prompts",
+                    "default": ":builtin",
+                    "oneOf": [
+                        {
+                            "$ref": "#/properties/ui/definitions/command"
+                        },
+                        {
+                            "$ref": "#/properties/ui/definitions/command-env"
+                        }
+                    ]
+                },
                 "streampager": {
                     "type": "object",
                     "description": "':builtin' (streampager-based) pager configuration",
