@@ -16,8 +16,9 @@ use std::io::Write as _;
 
 use bstr::ByteVec as _;
 use clap_complete::ArgValueCompleter;
+use futures::StreamExt as _;
 use futures::TryStreamExt as _;
-use itertools::Itertools as _;
+use futures::stream;
 use jj_lib::backend::BackendResult;
 use jj_lib::backend::CommitId;
 use jj_lib::repo::Repo as _;
@@ -181,15 +182,18 @@ pub(crate) async fn cmd_duplicate(
             .get_string("templates.duplicate_description")?;
         let parsed = tx.parse_commit_template(ui, &template)?;
 
-        to_duplicate
+        let descs = to_duplicate
             .iter()
-            .map(|commit_id| -> BackendResult<_> {
-                let commit = tx.repo().store().get_commit(commit_id)?;
+            .map(async |commit_id| -> BackendResult<_> {
+                let commit = tx.repo().store().get_commit_async(commit_id).await?;
                 let output = parsed.format_plain_text(&commit);
                 let output = text_util::complete_newline(output.into_string_lossy());
                 Ok((commit_id.clone(), output))
-            })
-            .try_collect()?
+            });
+        stream::iter(descs)
+            .buffered(tx.repo().store().concurrency())
+            .try_collect()
+            .await?
     };
 
     let num_to_duplicate = to_duplicate.len();
