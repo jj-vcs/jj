@@ -1004,16 +1004,14 @@ where
 
 /// Renders a compiled template using a supplied context.
 pub struct TemplateRenderer<'a, C> {
-    extract_fn: Box<dyn Fn(C) -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
+    property: BoxedTemplateProperty<'a, C, BoxedTemplate>,
     labels: Vec<String>,
 }
 
-impl<'a, C: Clone> TemplateRenderer<'a, C> {
-    pub fn new(
-        extract_fn: Box<dyn Fn(C) -> Result<BoxedTemplate, TemplatePropertyError> + 'a>,
-    ) -> Self {
+impl<'a, C> TemplateRenderer<'a, C> {
+    pub fn new(property: BoxedTemplateProperty<'a, C, BoxedTemplate>) -> Self {
         Self {
-            extract_fn,
+            property,
             labels: Vec::new(),
         }
     }
@@ -1030,7 +1028,7 @@ impl<'a, C: Clone> TemplateRenderer<'a, C> {
     }
 
     pub fn format(&self, context: &C, formatter: &mut dyn Formatter) -> io::Result<()> {
-        let template = CapturedResult((self.extract_fn)(context.clone()));
+        let template = CapturedResult(self.property.extract(context));
         let mut wrapper = TemplateFormatter::new(formatter, format_property_error_inline);
         format_labeled(&mut wrapper, &template, &self.labels)
     }

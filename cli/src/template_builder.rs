@@ -1089,6 +1089,26 @@ impl TemplateProperty<EvalContext> for LocalVar {
     }
 }
 
+/// Wraps a typed context value in `EvalContext`.
+struct WrapContext<P>(P);
+
+impl<C, P> TemplateProperty<C> for WrapContext<P>
+where
+    C: Clone + TemplateValue,
+    P: TemplateProperty<EvalContext>,
+{
+    type Output = P::Output;
+
+    fn extract(&self, context: &C) -> Result<Self::Output, TemplatePropertyError> {
+        let context = EvalContext::new(context.clone().into_repr());
+        self.0.extract(&context)
+    }
+
+    fn extract_static(&self) -> Option<Self::Output> {
+        None
+    }
+}
+
 fn build_keyword<'a, L: TemplateLanguage<'a> + ?Sized>(
     language: &L,
     diagnostics: &mut TemplateDiagnostics,
@@ -3079,8 +3099,7 @@ where
 {
     let build_ctx = BuildContext::new(C::value_type());
     let property = expect_template_expression(language, diagnostics, &build_ctx, node)?;
-    let extract_fn = move |context: C| property.extract(&EvalContext::new(context.into_repr()));
-    Ok(TemplateRenderer::new(Box::new(extract_fn)))
+    Ok(TemplateRenderer::new(WrapContext(property).into_dyn()))
 }
 
 /// Parses text, expands aliases, then builds template evaluation tree.
