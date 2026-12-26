@@ -22,7 +22,6 @@ use jj_lib::copies::CopiesTreeDiffEntry;
 use jj_lib::copies::CopyRecords;
 use jj_lib::diff::ContentDiff;
 use jj_lib::diff::DiffHunkKind;
-use jj_lib::files::MergeOptions;
 use jj_lib::files::MergeResult;
 use jj_lib::matchers::FilesMatcher;
 use jj_lib::matchers::Matcher;
@@ -709,8 +708,7 @@ fn make_merge_sections(
 }
 
 fn make_merge_file(
-    merge_tool_file: &MergeToolFile,
-    options: &MergeOptions,
+    merge_tool_file: MergeToolFile,
 ) -> Result<scm_record::File<'static>, BuiltinToolError> {
     let file = &merge_tool_file.file;
     let file_mode = if file.executable.expect("should have been resolved") {
@@ -735,8 +733,7 @@ fn make_merge_file(
             new_description: Some(describe_binary_conflict(&file.contents, &file.ids)),
         }]
     } else {
-        let merge_result = conflicts::merge_file_hunks(&file.contents, options);
-        make_merge_sections(merge_result)?
+        make_merge_sections(MergeResult::Conflict(merge_tool_file.merge_result.hunks))?
     };
     Ok(scm_record::File {
         old_path: None,
@@ -794,33 +791,30 @@ fn describe_binary_conflict(
 
 pub async fn edit_merge_builtin(
     tree: &MergedTree,
-    merge_tool_files: &[MergeToolFile],
+    merge_tool_files: Vec<MergeToolFile>,
 ) -> Result<MergedTree, BuiltinToolError> {
     let store = tree.store();
     let mut input = scm_record::helpers::CrosstermInput;
+    let paths = merge_tool_files
+        .iter()
+        .map(|file| file.repo_path.clone())
+        .collect_vec();
+    let files = merge_tool_files
+        .into_iter()
+        .map(make_merge_file)
+        .try_collect()?;
     let recorder = scm_record::Recorder::new(
         scm_record::RecordState {
             is_read_only: false,
-            files: merge_tool_files
-                .iter()
-                .map(|f| make_merge_file(f, store.merge_options()))
-                .try_collect()?,
+            files,
             commits: Default::default(),
         },
         &mut input,
     );
     let state = recorder.run()?;
-    apply_merge_builtin(
-        store,
-        tree,
-        merge_tool_files
-            .iter()
-            .map(|file| file.repo_path.clone())
-            .collect_vec(),
-        state.files,
-    )
-    .await
-    .map_err(BuiltinToolError::BackendError)
+    apply_merge_builtin(store, tree, paths, state.files)
+        .await
+        .map_err(BuiltinToolError::BackendError)
 }
 
 async fn apply_merge_builtin(
@@ -1299,7 +1293,7 @@ mod tests {
         let tree = tree_builder.write_merged_tree();
 
         let merge_tool_file = MergeToolFile::from_tree_and_path(&tree, file_path).block_on()?;
-        let merge_file = make_merge_file(&merge_tool_file, store.merge_options())?;
+        let merge_file = make_merge_file(merge_tool_file)?;
         let tree = apply_merge_builtin(store, &tree, vec![file_path.to_owned()], vec![merge_file])
             .block_on()?;
 
@@ -1333,7 +1327,12 @@ mod tests {
         builder.parent2().file(path, b"right\xff\n");
         let tree = builder.write_merged_tree();
         let input = MergeToolFile::from_tree_and_path(&tree, path).block_on()?;
-        let file = make_merge_file(&input, store.merge_options())?;
+        let [Some(left), Some(base), Some(right)] = input.file.ids.as_slice() else {
+            panic!("Expected a three-way conflict");
+        };
+        let (left, base, right) = (left.clone(), base.clone(), right.clone());
+
+        let file = make_merge_file(input)?;
 
         let [
             scm_record::Section::Binary {
@@ -1346,9 +1345,6 @@ mod tests {
             panic!("Expected a single unchecked binary section");
         };
         assert!(old.ends_with("(5 bytes)"));
-        let [Some(left), Some(base), Some(right)] = input.file.ids.as_slice() else {
-            panic!("Expected a three-way conflict");
-        };
         assert_eq!(
             new,
             &format!("side {left} (5 bytes), base {base} (5 bytes), side {right} (7 bytes)")
@@ -1370,11 +1366,13 @@ mod tests {
         builder.parent1().file(text, "left\n");
         builder.parent2().file(text, "right\n");
         let tree = builder.write_merged_tree();
-        let binary_input = MergeToolFile::from_tree_and_path(&tree, binary).block_on()?;
-        let text_input = MergeToolFile::from_tree_and_path(&tree, text).block_on()?;
         for checked in [false, true] {
-            let mut binary_file = make_merge_file(&binary_input, store.merge_options())?;
-            let mut text_file = make_merge_file(&text_input, store.merge_options())?;
+            let binary_input = MergeToolFile::from_tree_and_path(&tree, binary).block_on()?;
+            let text_input = MergeToolFile::from_tree_and_path(&tree, text).block_on()?;
+            let binary_conflict = binary_input.conflict.clone();
+            let text_conflict = text_input.conflict.clone();
+            let mut binary_file = make_merge_file(binary_input)?;
+            let mut text_file = make_merge_file(text_input)?;
             let scm_record::Section::Binary { is_checked, .. } = &mut binary_file.sections[0]
             else {
                 panic!("Expected a binary section");
@@ -1393,10 +1391,10 @@ mod tests {
                 vec![binary_file, text_file],
             )
             .block_on()?;
-            assert_eq!(result.path_value(binary).block_on()?, binary_input.conflict);
+            assert_eq!(result.path_value(binary).block_on()?, binary_conflict);
             assert_eq!(
                 result.path_value(text).block_on()?,
-                Merge::resolved(text_input.conflict.first().clone())
+                Merge::resolved(text_conflict.first().clone())
             );
         }
         Ok(())
