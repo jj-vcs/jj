@@ -461,10 +461,9 @@ pub async fn cmd_git_push(
             let mut commits_validator =
                 CommitsValidator::new(ui, tx.base_workspace_helper(), remote, args).await?;
             // Error out if explicitly-specified targets can't be pushed.
-            commits_validator
-                .validate_updates(&ref_updates)
-                .await?
-                .map_err(|reason| reason.to_command_error(tx.base_workspace_helper()))?;
+            if let Err(reason) = commits_validator.validate_updates(&ref_updates).await? {
+                return Err(reason.to_command_error(tx.base_workspace_helper()));
+            }
 
             let target_revisions = if let Some(text) = &default_revset_text {
                 find_default_target_revisions(ui, tx.base_workspace_helper(), text, remote).await?

@@ -197,10 +197,12 @@ pub async fn cmd_bookmark_list(
 
     ui.request_pager();
     let mut formatter = ui.stdout_formatter();
-    bookmark_list_items
+    for commit_ref in bookmark_list_items
         .iter()
         .flat_map(|item| itertools::chain([&item.primary], &item.tracked))
-        .try_for_each(|commit_ref| template.format(commit_ref, formatter.as_mut()))?;
+    {
+        template.format(commit_ref, formatter.as_mut())?;
+    }
     drop(formatter);
 
     warn_unmatched_local_or_remote_bookmarks(ui, view, &name_expr)?;

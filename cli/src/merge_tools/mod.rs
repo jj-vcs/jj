@@ -334,7 +334,10 @@ impl DiffEditor {
                 )
             }
             DiffEditTool::External(editor) => {
-                let instructions = self.use_instructions.then(format_instructions);
+                let instructions = match self.use_instructions {
+                    true => Some(format_instructions()),
+                    false => None,
+                };
                 edit_diff_external(
                     editor,
                     trees,
