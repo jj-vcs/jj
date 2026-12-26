@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::io::Write as _;
 use std::slice;
 use std::sync::Arc;
 
@@ -60,6 +61,7 @@ use crate::complete;
 use crate::diff_util::DiffFormatArgs;
 use crate::diff_util::DiffRenderer;
 use crate::diff_util::diff_formats_for_log;
+use crate::formatter::FormatRecorder;
 use crate::formatter::Formatter;
 use crate::formatter::FormatterExt as _;
 use crate::graphlog::GraphStyle;
@@ -339,10 +341,10 @@ pub async fn show_op_diff(
                 // Omit "missing" edge to keep the graph concise.
                 edges.retain(|edge| !edge.is_missing());
 
-                let mut buffer = vec![];
+                let mut text_recorder = FormatRecorder::new(graph.maybe_color());
                 let within_graph = with_content_format.sub_width(graph.width(&commit_id, &edges));
                 within_graph
-                    .write(ui.new_formatter(&mut buffer).as_mut(), async |formatter| {
+                    .write(&mut text_recorder, async |formatter| {
                         write_modified_change_summary(
                             formatter,
                             commit_summary_template,
@@ -351,10 +353,9 @@ pub async fn show_op_diff(
                     })
                     .await?;
                 if let Some(diff_renderer) = diff_renderer {
-                    let mut formatter = ui.new_formatter(&mut buffer);
                     show_change_diff(
                         ui,
-                        formatter.as_mut(),
+                        &mut text_recorder,
                         diff_renderer,
                         modified_change,
                         within_graph.width(),
@@ -363,20 +364,15 @@ pub async fn show_op_diff(
                 }
 
                 // TODO: customize node symbol?
-                graph.add_node(
-                    &commit_id,
-                    &edges,
-                    |formatter| {
-                        write!(
-                            formatter
-                                .labeled("op_diff")
-                                .labeled("commit")
-                                .labeled("node"),
-                            "○"
-                        )
-                    },
-                    &String::from_utf8_lossy(&buffer),
+                let mut node_recorder = FormatRecorder::new(graph.maybe_color());
+                write!(
+                    node_recorder
+                        .labeled("op_diff")
+                        .labeled("commit")
+                        .labeled("node"),
+                    "○"
                 )?;
+                graph.add_node(&commit_id, &edges, &node_recorder, &text_recorder)?;
             }
         } else {
             let mut commit_ids = revset.stream();

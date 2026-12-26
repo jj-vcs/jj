@@ -41,6 +41,7 @@ use crate::cli_util::check_json_word_wrap_mangling;
 use crate::command_error::CommandError;
 use crate::complete;
 use crate::diff_util::DiffFormatArgs;
+use crate::formatter::FormatRecorder;
 use crate::formatter::FormatterExt as _;
 use crate::graphlog::GraphStyle;
 use crate::graphlog::get_graphlog;
@@ -304,22 +305,21 @@ pub(crate) async fn cmd_log(
                 if let Some(missing_edge_id) = missing_edge_id {
                     graphlog_edges.push(GraphEdge::missing((missing_edge_id, false)));
                 }
-                let mut buffer = vec![];
+                let mut text_recorder = FormatRecorder::new(graph.maybe_color());
                 let key = (commit.id().clone(), false);
                 update_unmatched_explicit_paths(&commit).await?;
                 let within_graph =
                     with_content_format.sub_width(graph.width(&key, &graphlog_edges));
                 within_graph
-                    .write(ui.new_formatter(&mut buffer).as_mut(), async |formatter| {
+                    .write(&mut text_recorder, async |formatter| {
                         template.format(&commit, formatter)
                     })
                     .await?;
                 if let Some(renderer) = &diff_renderer {
-                    let mut formatter = ui.new_formatter(&mut buffer);
                     renderer
                         .show_patch(
                             ui,
-                            formatter.as_mut(),
+                            &mut text_recorder,
                             &commit,
                             matcher.as_ref(),
                             within_graph.width(),
@@ -328,31 +328,25 @@ pub(crate) async fn cmd_log(
                 }
 
                 let commit = Some(commit);
-                graph.add_node(
-                    &key,
-                    &graphlog_edges,
-                    |formatter| node_template.format(&commit, formatter),
-                    &String::from_utf8_lossy(&buffer),
-                )?;
+                let mut node_recorder = FormatRecorder::new(graph.maybe_color());
+                node_template.format(&commit, &mut node_recorder)?;
+                graph.add_node(&key, &graphlog_edges, &node_recorder, &text_recorder)?;
 
                 for elided_target in elided_targets {
                     let elided_key = (elided_target, true);
                     let real_key = (elided_key.0.clone(), false);
                     let edges = [GraphEdge::direct(real_key)];
-                    let mut buffer = vec![];
+                    let mut text_recorder = FormatRecorder::new(graph.maybe_color());
                     let within_graph =
                         with_content_format.sub_width(graph.width(&elided_key, &edges));
                     within_graph
-                        .write(ui.new_formatter(&mut buffer).as_mut(), async |formatter| {
+                        .write(&mut text_recorder, async |formatter| {
                             writeln!(formatter.labeled("elided"), "(elided revisions)")
                         })
                         .await?;
-                    graph.add_node(
-                        &elided_key,
-                        &edges,
-                        |formatter| node_template.format(&None, formatter),
-                        &String::from_utf8_lossy(&buffer),
-                    )?;
+                    let mut node_recorder = FormatRecorder::new(graph.maybe_color());
+                    node_template.format(&None, &mut node_recorder)?;
+                    graph.add_node(&elided_key, &edges, &node_recorder, &text_recorder)?;
                 }
             }
         } else {
