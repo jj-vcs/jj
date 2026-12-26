@@ -1563,12 +1563,20 @@ fn register_repo_path_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 }
 
 trait ShortestIdPrefixLen {
-    fn shortest_prefix_len(&self, repo: &dyn Repo, index: &IdPrefixIndex) -> IndexResult<usize>;
+    async fn shortest_prefix_len(
+        &self,
+        repo: &dyn Repo,
+        index: &IdPrefixIndex<'_>,
+    ) -> IndexResult<usize>;
 }
 
 impl ShortestIdPrefixLen for ChangeId {
-    fn shortest_prefix_len(&self, repo: &dyn Repo, index: &IdPrefixIndex) -> IndexResult<usize> {
-        index.shortest_change_prefix_len(repo, self).block_on()
+    async fn shortest_prefix_len(
+        &self,
+        repo: &dyn Repo,
+        index: &IdPrefixIndex<'_>,
+    ) -> IndexResult<usize> {
+        index.shortest_change_prefix_len(repo, self).await
     }
 }
 
@@ -1595,8 +1603,12 @@ fn register_change_id_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 }
 
 impl ShortestIdPrefixLen for CommitId {
-    fn shortest_prefix_len(&self, repo: &dyn Repo, index: &IdPrefixIndex) -> IndexResult<usize> {
-        index.shortest_commit_prefix_len(repo, self).block_on()
+    async fn shortest_prefix_len(
+        &self,
+        repo: &dyn Repo,
+        index: &IdPrefixIndex<'_>,
+    ) -> IndexResult<usize> {
+        index.shortest_commit_prefix_len(repo, self).await
     }
 }
 
@@ -1652,30 +1664,18 @@ where
                 })
                 .transpose()?;
             let repo = language.repo;
-            let index = match language.id_prefix_context.populate(repo).block_on() {
-                Ok(index) => index,
-                Err(err) => {
-                    // Not an error because we can still produce somewhat
-                    // reasonable output.
-                    diagnostics.add_warning(
-                        TemplateParseError::expression(
-                            "Failed to load short-prefixes index",
-                            function.name_span,
-                        )
-                        .with_source(err),
-                    );
-                    IdPrefixIndex::empty()
-                }
-            };
+            let id_prefix_context = language.id_prefix_context;
             // The length of the id printed will be the maximum of the minimum
             // `len` and the length of the shortest unique prefix.
-            let out_property = (self_property, len_property).and_then(move |(id, len)| {
-                let prefix_len = id.shortest_prefix_len(repo, &index)?;
-                let mut hex = id.to_string();
-                hex.truncate(max(prefix_len, len.unwrap_or(0)));
-                let rest = hex.split_off(prefix_len);
-                Ok(ShortestIdPrefix { prefix: hex, rest })
-            });
+            let out_property =
+                (self_property, len_property).and_then_async(async move |(id, len)| {
+                    let index = id_prefix_context.populate(repo).await?;
+                    let prefix_len = id.shortest_prefix_len(repo, &index).await?;
+                    let mut hex = id.to_string();
+                    hex.truncate(max(prefix_len, len.unwrap_or(0)));
+                    let rest = hex.split_off(prefix_len);
+                    Ok(ShortestIdPrefix { prefix: hex, rest })
+                });
             Ok(ValueProperty::new(out_property))
         },
     );

@@ -592,23 +592,12 @@ fn test_log_bad_short_prefixes() {
     [exit status: 1]
     ");
 
-    // Warn on resolution of short prefixes
+    // Inlined error for resolution of short prefixes
     test_env.add_config("revsets.short-prefixes = 'missing'");
     let output = work_dir.run_jj(["log", "-Tcommit_id.shortest()"]);
     insta::assert_snapshot!(output, @"
-    @  e
-    ◆  0
-    [EOF]
-    ------- stderr -------
-    Warning: In template expression
-     --> 1:11
-      |
-    1 | commit_id.shortest()
-      |           ^------^
-      |
-      = Failed to load short-prefixes index
-    Failed to resolve short-prefixes disambiguation revset
-    Revision `missing` doesn't exist
+    @  <Error: Failed to resolve short-prefixes disambiguation revset: Revision `missing` doesn't exist>
+    ◆  <Error: Failed to resolve short-prefixes disambiguation revset: Revision `missing` doesn't exist>
     [EOF]
     ");
 
