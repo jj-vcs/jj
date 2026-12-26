@@ -615,6 +615,18 @@ impl Rewrite {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ResolvedRewrite {
+    new_commit_ids: Vec<CommitId>,
+    non_abandoned_ids: Vec<CommitId>,
+}
+
+impl ResolvedRewrite {
+    fn is_abandoned(&self) -> bool {
+        self.non_abandoned_ids.is_empty()
+    }
+}
+
 /// A repo that is being modified in a [`Transaction`].
 pub struct MutableRepo {
     base_repo: Arc<ReadonlyRepo>,
@@ -843,7 +855,7 @@ impl MutableRepo {
     fn resolve_rewrite_mapping_with(
         &self,
         mut predicate: impl FnMut(&Rewrite) -> bool,
-    ) -> BackendResult<HashMap<CommitId, Vec<CommitId>>> {
+    ) -> BackendResult<HashMap<CommitId, ResolvedRewrite>> {
         let sorted_ids = dag_walk::topo_order_forward(
             self.parent_mapping.keys(),
             |&id| id,
@@ -857,21 +869,51 @@ impl MutableRepo {
                 )
             },
         )?;
-        let mut new_mapping: HashMap<CommitId, Vec<CommitId>> = HashMap::new();
+        let mut new_mapping: HashMap<CommitId, ResolvedRewrite> = HashMap::new();
         for old_id in sorted_ids {
             let Some(rewrite) = self.parent_mapping.get(old_id).filter(|&v| predicate(v)) else {
                 continue;
             };
-            let lookup = |id| new_mapping.get(id).map_or(slice::from_ref(id), |ids| ids);
-            let new_ids = match rewrite.new_parent_ids() {
-                [id] => lookup(id).to_vec(), // unique() not needed
-                ids => ids.iter().flat_map(lookup).unique().cloned().collect(),
+            let lookup_new_ids = |id| {
+                new_mapping.get(id).map_or(slice::from_ref(id), |resolved| {
+                    resolved.new_commit_ids.as_slice()
+                })
+            };
+            let new_commit_ids = match rewrite.new_parent_ids() {
+                [id] => lookup_new_ids(id).to_vec(), // unique() not needed
+                ids => ids
+                    .iter()
+                    .flat_map(lookup_new_ids)
+                    .unique()
+                    .cloned()
+                    .collect(),
+            };
+            let lookup_non_abandoned_ids = |id| {
+                new_mapping.get(id).map_or(slice::from_ref(id), |resolved| {
+                    resolved.non_abandoned_ids.as_slice()
+                })
+            };
+            let non_abandoned_ids = match rewrite {
+                Rewrite::Rewritten(id) => lookup_non_abandoned_ids(id).to_vec(),
+                Rewrite::Divergent(ids) => ids
+                    .iter()
+                    .flat_map(lookup_non_abandoned_ids)
+                    .unique()
+                    .cloned()
+                    .collect(),
+                Rewrite::Abandoned(_) => Vec::new(),
             };
             debug_assert_eq!(
-                new_ids,
+                new_commit_ids,
                 self.rewritten_ids_with(slice::from_ref(old_id), &mut predicate)
             );
-            new_mapping.insert(old_id.clone(), new_ids);
+            new_mapping.insert(
+                old_id.clone(),
+                ResolvedRewrite {
+                    new_commit_ids,
+                    non_abandoned_ids,
+                },
+            );
         }
         Ok(new_mapping)
     }
@@ -901,7 +943,7 @@ impl MutableRepo {
 
     async fn update_local_bookmarks(
         &mut self,
-        rewrite_mapping: &HashMap<CommitId, Vec<CommitId>>,
+        rewrite_mapping: &HashMap<CommitId, ResolvedRewrite>,
         options: &RewriteRefsOptions,
     ) -> IndexResult<()> {
         let changed_branches = self
@@ -914,17 +956,13 @@ impl MutableRepo {
                 })
             })
             .collect_vec();
-        for (bookmark_name, (old_commit_id, new_commit_ids)) in changed_branches {
-            let should_delete = options.delete_abandoned_bookmarks
-                && matches!(
-                    self.parent_mapping.get(old_commit_id),
-                    Some(Rewrite::Abandoned(_))
-                );
+        for (bookmark_name, (old_commit_id, resolved)) in changed_branches {
+            let should_delete = options.delete_abandoned_bookmarks && resolved.is_abandoned();
             let old_target = RefTarget::normal(old_commit_id.clone());
             let new_target = if should_delete {
                 RefTarget::absent()
             } else {
-                let ids = itertools::intersperse(new_commit_ids, old_commit_id)
+                let ids = itertools::intersperse(&resolved.new_commit_ids, old_commit_id)
                     .map(|id| Some(id.clone()));
                 MergeBuilder::from_iter(ids).build()
             };
@@ -937,7 +975,7 @@ impl MutableRepo {
 
     async fn update_wc_commits(
         &mut self,
-        rewrite_mapping: &HashMap<CommitId, Vec<CommitId>>,
+        rewrite_mapping: &HashMap<CommitId, ResolvedRewrite>,
     ) -> BackendResult<()> {
         let changed_wc_commits = self
             .view()
@@ -949,24 +987,21 @@ impl MutableRepo {
             })
             .collect_vec();
         let mut recreated_wc_commits: HashMap<&CommitId, Commit> = HashMap::new();
-        for (name, (old_commit_id, new_commit_ids)) in changed_wc_commits {
-            let abandoned_old_commit = matches!(
-                self.parent_mapping.get(old_commit_id),
-                Some(Rewrite::Abandoned(_))
-            );
-            let new_wc_commit = if !abandoned_old_commit {
+        for (name, (old_commit_id, resolved)) in changed_wc_commits {
+            let new_wc_commit = if let Some(new_commit_id) = resolved.non_abandoned_ids.first() {
                 // We arbitrarily pick a new working-copy commit among the candidates.
-                self.store().get_commit_async(&new_commit_ids[0]).await?
+                self.store().get_commit_async(new_commit_id).await?
             } else if let Some(commit) = recreated_wc_commits.get(old_commit_id) {
                 commit.clone()
             } else {
-                let new_commit_futures = new_commit_ids
+                let new_commit_futures = resolved
+                    .new_commit_ids
                     .iter()
                     .map(async |id| self.store().get_commit_async(id).await);
                 let new_commits = try_join_all(new_commit_futures).await?;
                 let merged_parents_tree = merge_commit_trees(self, &new_commits).await?;
                 let commit = self
-                    .new_commit(new_commit_ids.clone(), merged_parents_tree)
+                    .new_commit(resolved.new_commit_ids.clone(), merged_parents_tree)
                     .write()
                     .await?;
                 recreated_wc_commits.insert(old_commit_id, commit.clone());
