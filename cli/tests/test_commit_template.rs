@@ -973,20 +973,15 @@ fn test_log_immutable() {
 
     test_env.add_config("revset-aliases.'immutable_heads()' = 'unknown_symbol'");
     let output = work_dir.run_jj(["log", "-r::", "-T", template]);
-    insta::assert_snapshot!(output, @r#"
-    ------- stderr -------
-    Error: Failed to parse template: Failed to evaluate revset
-    Caused by:
-    1:  --> 5:10
-      |
-    5 |       if(immutable, "[immutable]"),
-      |          ^-------^
-      |
-      = Failed to evaluate revset
-    2: Revision `unknown_symbol` doesn't exist
+    insta::assert_snapshot!(output, @"
+    <Error: Revision `unknown_symbol` doesn't exist>  D <Error: Revision `unknown_symbol` doesn't exist>
+    │ <Error: Revision `unknown_symbol` doesn't exist>  C <Error: Revision `unknown_symbol` doesn't exist>
+    │ <Error: Revision `unknown_symbol` doesn't exist>  B main <Error: Revision `unknown_symbol` doesn't exist>
+    │ <Error: Revision `unknown_symbol` doesn't exist>  A <Error: Revision `unknown_symbol` doesn't exist>
+    ├─╯
+    <Error: Revision `unknown_symbol` doesn't exist>  <Error: Revision `unknown_symbol` doesn't exist>
     [EOF]
-    [exit status: 1]
-    "#);
+    ");
 }
 
 #[test]

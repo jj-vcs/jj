@@ -87,7 +87,6 @@ use jj_lib::template_parser;
 use jj_lib::template_parser::ExpressionNode;
 use jj_lib::template_parser::TemplateDiagnostics;
 use jj_lib::template_parser::TemplateParseError;
-use jj_lib::template_parser::TemplateParseResult;
 use jj_lib::trailer;
 use jj_lib::trailer::Trailer;
 use jj_lib::ui_path::RepoPathUiConverter;
@@ -366,7 +365,7 @@ pub struct CommitKeywordCache {
     bookmarks_index: OnceCell<Rc<CommitRefsIndex>>,
     tags_index: OnceCell<Rc<CommitRefsIndex>>,
     git_refs_index: OnceCell<Rc<CommitRefsIndex>>,
-    is_immutable_fn: OnceCell<Rc<RevsetContainingFn<'static>>>,
+    is_immutable_fn: Rc<tokio::sync::OnceCell<Box<RevsetContainingFn<'static>>>>,
 }
 
 impl CommitKeywordCache {
@@ -385,28 +384,33 @@ impl CommitKeywordCache {
             .get_or_init(|| Rc::new(build_commit_refs_index(repo.view().git_refs())))
     }
 
-    pub fn is_immutable_fn(
+    pub fn is_immutable_fn<'repo>(
         &self,
-        language: &CommitTemplateLanguage,
-        span: pest::Span<'_>,
-    ) -> TemplateParseResult<&Rc<RevsetContainingFn<'static>>> {
+        language: &CommitTemplateLanguage<'repo>,
+    ) -> impl AsyncFn(&CommitId) -> Result<bool, UserRevsetEvaluationError> + 'repo {
+        let cache = self.is_immutable_fn.clone();
+        let repo = language.repo;
+        let extensions = language.revset_parse_context.extensions;
+        let id_prefix_context = language.id_prefix_context;
+        let expression = language.immutable_expression.clone();
         // Alternatively, a negated (i.e. visible mutable) set could be computed.
         // It's usually smaller than the immutable set. The revset engine can also
         // optimize "::<recent_heads>" query to use bitset-based implementation.
-        self.is_immutable_fn.get_or_try_init(|| {
-            let expression = &language.immutable_expression;
-            let revset = evaluate_revset_expression(
-                language.repo,
-                language.revset_parse_context.extensions,
-                language.id_prefix_context,
-                expression,
-            )
-            .block_on() // TODO
-            .map_err(|err| {
-                TemplateParseError::expression("Failed to evaluate revset", span).with_source(err)
-            })?;
-            Ok(revset.containing_fn().into())
-        })
+        async move |commit_id: &CommitId| {
+            let is_immutable = cache
+                .get_or_try_init(async || -> Result<_, UserRevsetEvaluationError> {
+                    let revset = evaluate_revset_expression(
+                        repo,
+                        extensions,
+                        id_prefix_context,
+                        &expression,
+                    )
+                    .await?;
+                    Ok(revset.containing_fn())
+                })
+                .await?;
+            Ok(is_immutable(commit_id).await?)
+        }
     }
 }
 
@@ -689,10 +693,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         "immutable",
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
-            let is_immutable = language
-                .keyword_cache
-                .is_immutable_fn(language, function.name_span)?
-                .clone();
+            let is_immutable = language.keyword_cache.is_immutable_fn(language);
             let out_property = self_property
                 .and_then_async(async move |commit| Ok(is_immutable(commit.id()).await?));
             Ok(ValueProperty::new(out_property))
@@ -2556,6 +2557,7 @@ mod tests {
     use jj_lib::revset::RevsetWorkspaceContext;
     use jj_lib::template_parser::FunctionCallNode;
     use jj_lib::template_parser::TemplateAliasesMap;
+    use jj_lib::template_parser::TemplateParseResult;
     use testutils::TestRepoBackend;
     use testutils::TestWorkspace;
     use testutils::repo_path_buf;
