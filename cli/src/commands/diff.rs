@@ -198,7 +198,10 @@ pub(crate) async fn cmd_diff(
                     .await?,
             );
         }
-        check_diff_revset_has_no_gaps(&workspace_command, target_expression).await?;
+        // skips has_no_gaps check if using --hunks since each commit is seperate
+        if !uses_hunk_ids {
+            check_diff_revset_has_no_gaps(&workspace_command, target_expression).await?;
+        }
         let heads: Vec<_> = workspace_command
             .attach_revset_evaluator(target_expression.heads())
             .evaluate_to_commits()
