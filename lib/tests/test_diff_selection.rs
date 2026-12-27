@@ -305,7 +305,7 @@ fn test_hunk_selection_parses_line_ranges() -> TestResult {
     };
     assert_eq!(
         selection,
-        format!("{id}:+3,-4,-2-3,").parse::<HunkSelection>()?
+        format!("{id}:+3,-4,-2-3").parse::<HunkSelection>()?
     );
     assert_ne!(selection, format!("{id}:-2-4,-3").parse::<HunkSelection>()?);
 
@@ -316,6 +316,26 @@ fn test_hunk_selection_parses_line_ranges() -> TestResult {
     "00000000000000000000000000000000:",
     "expected line numbers after `:`";
     "missing line numbers"
+)]
+#[test_case(
+    "00000000000000000000000000000000:+1,",
+    "line selection contains an empty comma-separated item";
+    "trailing comma"
+)]
+#[test_case(
+    "00000000000000000000000000000000:,+1",
+    "line selection contains an empty comma-separated item";
+    "leading comma"
+)]
+#[test_case(
+    "00000000000000000000000000000000:,,++1,,",
+    "line selection contains an empty comma-separated item";
+    "empty comma items"
+)]
+#[test_case(
+    "00000000000000000000000000000000:+1,,+2",
+    "line selection contains an empty comma-separated item";
+    "middle empty item"
 )]
 #[test_case(
     "00000000000000000000000000000000:2",
@@ -336,6 +356,21 @@ fn test_hunk_selection_parses_line_ranges() -> TestResult {
     "00000000000000000000000000000000:-x",
     "line selection `-x` must be a line number or an ascending range such as `2-4`";
     "non-numeric line number"
+)]
+#[test_case(
+    "00000000000000000000000000000000:-+1",
+    "line selection `-+1` must be a line number or an ascending range such as `2-4`";
+    "leading plus in removed number"
+)]
+#[test_case(
+    "00000000000000000000000000000000:++1",
+    "line selection `++1` must be a line number or an ascending range such as `2-4`";
+    "leading plus in added number"
+)]
+#[test_case(
+    "00000000000000000000000000000000:+1-+2",
+    "line selection `+1-+2` must be a line number or an ascending range such as `2-4`";
+    "leading plus in range end"
 )]
 #[test_case(
     "abcd:-1",

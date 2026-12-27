@@ -238,6 +238,9 @@ pub enum HunkSelectionParseError {
     /// Nothing followed the `:`.
     #[error("expected line numbers after `:`")]
     EmptyLines,
+    /// A comma did not separate two line items.
+    #[error("line selection contains an empty comma-separated item")]
+    EmptyLineItem,
     /// A line item did not say which side it selects from.
     #[error("line selection `{0}` must start with `-` (removed) or `+` (added)")]
     MissingSide(String),
@@ -257,10 +260,13 @@ impl FromStr for HunkSelection {
             });
         };
         let id = id.parse()?;
+        if spec.is_empty() {
+            return Err(HunkSelectionParseError::EmptyLines);
+        }
         let mut lines = Diff::new(Vec::new(), Vec::new());
         for item in spec.split(',') {
             if item.is_empty() {
-                continue;
+                return Err(HunkSelectionParseError::EmptyLineItem);
             }
             let (side, range) = if let Some(range) = item.strip_prefix('-') {
                 (&mut lines.before, range)
@@ -274,15 +280,17 @@ impl FromStr for HunkSelection {
                 None => (range, range),
             };
             let invalid = || HunkSelectionParseError::InvalidLines(item.to_owned());
+            if !start.bytes().all(|byte| byte.is_ascii_digit())
+                || !end.bytes().all(|byte| byte.is_ascii_digit())
+            {
+                return Err(invalid());
+            }
             let start = LineNumber(start.parse().map_err(|_| invalid())?);
             let end = LineNumber(end.parse().map_err(|_| invalid())?);
             if start > end {
                 return Err(invalid());
             }
             side.push(LineRange { start, end });
-        }
-        if lines.before.is_empty() && lines.after.is_empty() {
-            return Err(HunkSelectionParseError::EmptyLines);
         }
         Ok(Self {
             id,
