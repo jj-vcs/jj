@@ -15,6 +15,7 @@
 //! User settings loaded from the configuration.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -241,6 +242,11 @@ impl UserSettings {
     /// Returns the username to record in operations (`operation.username`).
     pub fn operation_username(&self) -> &str {
         &self.data.operation_username
+    }
+
+    /// Returns the home directory used for expanding `~/` in paths, if known.
+    pub fn home_dir(&self) -> Option<&Path> {
+        self.data.home_dir.as_deref()
     }
 
     /// Returns a signature for the configured user, timestamped with

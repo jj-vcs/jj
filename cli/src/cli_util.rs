@@ -950,10 +950,10 @@ impl WorkspaceCommandEnvironment {
     #[instrument(skip_all)]
     pub fn base_ignores(&self, store: &Store) -> Result<Arc<GitIgnoreFile>, GitIgnoreError> {
         let get_excludes_file_path = |config: &gix::config::File| -> Option<PathBuf> {
+            let home_dir = self.base.settings().home_dir();
             // TODO: maybe use path() and interpolate(), which can process non-utf-8
             // path on Unix.
             if let Some(value) = config.string("core.excludesFile") {
-                let home_dir = self.command.config_env().home_dir();
                 let path = str::from_utf8(&value)
                     .ok()
                     .map(|value| jj_lib::file_util::expand_home_path(value, home_dir))?;
@@ -966,7 +966,7 @@ impl WorkspaceCommandEnvironment {
                 {
                     PathBuf::from(x)
                 } else {
-                    etcetera::home_dir().ok()?.join(".config")
+                    home_dir?.join(".config")
                 };
                 Some(xdg_config_home.join("git").join("ignore"))
             }
