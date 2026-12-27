@@ -387,7 +387,7 @@ revision as "good").</p>
 <li>
 <p><code dir="auto">&#x3C;COMMAND></code> — Command to run to determine the status of a revision</p>
 <p>A new working-copy commit will be created for each revision being checked before running this command (i.e., <code dir="auto">jj new $JJ_BISECT_TARGET</code>). The exit status of the command will be used to mark revisions as "good" or "bad": status 0 means "good", 125 means to skip the revision, 127 (command not found) will abort the bisection, and any other non-zero exit status means the revision is "bad".</p>
-<p>In order for bisection to be meaningful, <code dir="auto">COMMAND</code> must succeed for every revision in <code dir="auto">heads(RANGE)</code>, and it must fail for every revision in <code dir="auto">parents(connected(RANGE)) ~ connected(RANGE)</code>; if you are using <code dir="auto">--find-good</code>, these checks are reversed. See <a href="https://docs.jj-vcs.dev/latest/revsets/"><code dir="auto">jj help -k revsets</code></a> for more information about revsets.</p>
+<p>In order for bisection to be meaningful, <code dir="auto">COMMAND</code> must fail for every revision in <code dir="auto">heads(RANGE)</code>, and it must succeed for every revision in <code dir="auto">parents(connected(RANGE)) ~ connected(RANGE)</code>; if you are using <code dir="auto">--find-good</code>, these checks are reversed. See <a href="https://docs.jj-vcs.dev/latest/revsets/"><code dir="auto">jj help -k revsets</code></a> for more information about revsets.</p>
 <p>The target's commit ID is available to the command in the <code dir="auto">$JJ_BISECT_TARGET</code> environment variable.</p>
 </li>
 <li>
