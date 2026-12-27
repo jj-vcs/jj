@@ -291,6 +291,7 @@ pub(crate) async fn cmd_split(
         new_parent_ids,
         new_child_ids,
     } = args.resolve(ui, &workspace_command).await?;
+    let text_editor = workspace_command.text_editor()?;
     let mut tx = workspace_command.start_transaction();
 
     // Prompt the user to select the changes they want for the first commit.
@@ -367,7 +368,6 @@ pub(crate) async fn cmd_split(
 
     let use_editor = !args.no_editor && (args.message_paragraphs.is_none() || args.editor);
     if use_editor {
-        let text_editor = tx.base_workspace_helper().text_editor()?;
         // Trailers should have been added if the description wasn't empty.
         if first_commit_builder.description().is_empty() {
             let description = add_trailers(ui, &tx, &first_commit_builder).await?;
