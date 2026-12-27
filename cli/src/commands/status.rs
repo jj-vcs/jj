@@ -38,6 +38,7 @@ use crate::cli_util::print_unmatched_explicit_paths;
 use crate::command_error::CommandError;
 use crate::diff_util::DiffFormat;
 use crate::diff_util::get_copy_records;
+use crate::formatter::FormatRecorder;
 use crate::formatter::FormatterExt as _;
 use crate::ui::Ui;
 
@@ -102,20 +103,20 @@ pub(crate) async fn cmd_status(
                 }
                 let diff_renderer = workspace_command.diff_renderer(vec![DiffFormat::Summary]);
                 let width = ui.term_width();
-                let mut diff_output = vec![];
+                let mut diff_output = FormatRecorder::new(formatter.maybe_color());
                 diff_renderer
                     .show_diff(
                         ui,
-                        ui.new_formatter(&mut diff_output).as_mut(),
+                        &mut diff_output,
                         Diff::new(&status.parent_tree, &status.tree),
                         &matcher,
                         &copy_records,
                         width,
                     )
                     .await?;
-                if !diff_output.is_empty() {
+                if !diff_output.data().is_empty() {
                     writeln!(formatter, "Working copy changes:")?;
-                    formatter.raw()?.write_all(&diff_output)?;
+                    diff_output.replay(formatter)?;
                 }
             }
 
