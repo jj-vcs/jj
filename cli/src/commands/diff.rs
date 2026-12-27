@@ -293,6 +293,22 @@ pub(crate) async fn cmd_diff(
         .collect::<Vec<_>>();
     let copy_records =
         CopyRecords::collect(repo.store(), &roots, &heads, copy_record_matcher).await?;
+    let selected_transition = if selections.is_empty() {
+        None
+    } else {
+        Some(
+            copy_records
+                .bind(Diff::new(from_tree.clone(), shown_tree.clone()))
+                .await?,
+        )
+    };
+    let selected_matcher = selected_transition
+        .as_ref()
+        .map(|transition| transition.matcher(&matcher));
+    let render_matcher: &dyn Matcher = match &selected_matcher {
+        Some(selected_matcher) => selected_matcher,
+        None => matcher.as_ref(),
+    };
 
     // -T disables both short/long rendering formats, but it might be okay to
     // enable long format if explicitly specified (assuming -T is for short or
@@ -316,7 +332,7 @@ pub(crate) async fn cmd_diff(
         let transition = copy_records
             .bind(Diff::new(from_tree.clone(), shown_tree.clone()))
             .await?;
-        let tree_diff = transition.diff(&matcher);
+        let tree_diff = transition.diff(render_matcher);
         show_templated(ui.stdout_formatter().as_mut(), tree_diff, template).await?;
     }
     diff_renderer
@@ -324,7 +340,7 @@ pub(crate) async fn cmd_diff(
             ui,
             ui.stdout_formatter().as_mut(),
             Diff::new(&from_tree, &shown_tree),
-            &matcher,
+            render_matcher,
             &copy_records,
             ui.term_width(),
         )
