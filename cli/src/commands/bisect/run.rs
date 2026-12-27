@@ -87,9 +87,9 @@ pub(crate) struct BisectRunArgs {
     /// (command not found) will abort the bisection, and any other non-zero
     /// exit status means the revision is "bad".
     ///
-    /// In order for bisection to be meaningful, `COMMAND` must succeed for
-    /// every revision in `heads(RANGE)`, and it must fail for every revision
-    /// in `parents(connected(RANGE)) ~ connected(RANGE)`; if you are using
+    /// In order for bisection to be meaningful, `COMMAND` must fail for every
+    /// revision in `heads(RANGE)`, and it must succeed for every revision in
+    /// `parents(connected(RANGE)) ~ connected(RANGE)`; if you are using
     /// `--find-good`, these checks are reversed. See
     /// [`jj help -k revsets`][revsets] for more information about revsets.
     ///
