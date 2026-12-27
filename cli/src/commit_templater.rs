@@ -997,9 +997,9 @@ struct TrackingRef {
     /// Local ref target which tracks the other remote ref.
     target: RefTarget,
     /// Number of commits ahead of the tracking `target`.
-    ahead_count: OnceCell<SizeHint>,
+    ahead_count: tokio::sync::OnceCell<SizeHint>,
     /// Number of commits behind of the tracking `target`.
-    behind_count: OnceCell<SizeHint>,
+    behind_count: tokio::sync::OnceCell<SizeHint>,
 }
 
 impl CommitRef {
@@ -1041,9 +1041,9 @@ impl CommitRef {
         let synced = remote_ref.is_tracked() && remote_ref.target == *local_target;
         let tracking_ref = remote_ref.is_tracked().then(|| {
             let count = if synced {
-                OnceCell::from((0, Some(0))) // fast path for synced remotes
+                tokio::sync::OnceCell::from((0, Some(0))) // fast path for synced remotes
             } else {
-                OnceCell::new()
+                tokio::sync::OnceCell::new()
             };
             TrackingRef {
                 target: local_target.clone(),
@@ -1130,36 +1130,44 @@ impl CommitRef {
     }
 
     /// Number of commits ahead of the tracking local ref.
-    fn tracking_ahead_count(&self, repo: &dyn Repo) -> Result<SizeHint, TemplatePropertyError> {
+    async fn tracking_ahead_count(
+        &self,
+        repo: &dyn Repo,
+    ) -> Result<SizeHint, TemplatePropertyError> {
         let Some(tracking) = &self.tracking_ref else {
             return Err(TemplatePropertyError::new("Not a tracked remote ref"));
         };
         tracking
             .ahead_count
-            .get_or_try_init(|| {
+            .get_or_try_init(async || {
                 let self_ids = self.target.present_adds().cloned().collect_vec();
                 let other_ids = tracking.target.present_adds().cloned().collect_vec();
                 Ok(revset::walk_revs(repo, &self_ids, &other_ids)?
                     .count_estimate()
-                    .block_on()?)
+                    .await?)
             })
+            .await
             .copied()
     }
 
     /// Number of commits behind of the tracking local ref.
-    fn tracking_behind_count(&self, repo: &dyn Repo) -> Result<SizeHint, TemplatePropertyError> {
+    async fn tracking_behind_count(
+        &self,
+        repo: &dyn Repo,
+    ) -> Result<SizeHint, TemplatePropertyError> {
         let Some(tracking) = &self.tracking_ref else {
             return Err(TemplatePropertyError::new("Not a tracked remote ref"));
         };
         tracking
             .behind_count
-            .get_or_try_init(|| {
+            .get_or_try_init(async || {
                 let self_ids = self.target.present_adds().cloned().collect_vec();
                 let other_ids = tracking.target.present_adds().cloned().collect_vec();
                 Ok(revset::walk_revs(repo, &other_ids, &self_ids)?
                     .count_estimate()
-                    .block_on()?)
+                    .await?)
             })
+            .await
             .copied()
     }
 }
@@ -1376,8 +1384,8 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property =
-                self_property.and_then(|commit_ref| commit_ref.tracking_ahead_count(repo));
+            let out_property = self_property
+                .and_then_async(async |commit_ref| commit_ref.tracking_ahead_count(repo).await);
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -1386,8 +1394,8 @@ fn register_commit_ref_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
             let repo = language.repo;
-            let out_property =
-                self_property.and_then(|commit_ref| commit_ref.tracking_behind_count(repo));
+            let out_property = self_property
+                .and_then_async(async |commit_ref| commit_ref.tracking_behind_count(repo).await);
             Ok(ValueProperty::new(out_property))
         },
     );
