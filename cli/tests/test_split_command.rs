@@ -956,7 +956,7 @@ fn test_split_interactive() -> TestResult {
     std::fs::write(edit_script, ["dump editor"].join("\0"))?;
 
     let diff_script = ["rm file2", "dump JJ-INSTRUCTIONS instrs"].join("\0");
-    std::fs::write(diff_editor, diff_script)?;
+    std::fs::write(&diff_editor, diff_script)?;
 
     // Split the working commit interactively and select only file1
     let output = work_dir.run_jj(["split"]);
@@ -1016,6 +1016,20 @@ fn test_split_interactive() -> TestResult {
     │  A file1
     ◆  zzzzzzzz root() 00000000
     [EOF]
+    ");
+
+    // Invalid `ui.editor` should fail before running the interactive diff
+    // editor.
+    std::fs::write(&diff_editor, "fail")?;
+    let output = work_dir.run_jj(["split", "--config=ui.editor=42"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Config error: Invalid type or value for ui.editor
+    Caused by: data did not match any variant of untagged enum CommandNameAndArgs
+
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
+    [EOF]
+    [exit status: 1]
     ");
     Ok(())
 }
@@ -1957,8 +1971,10 @@ fn test_split_with_editor_without_message() -> TestResult {
 }
 
 #[test]
-fn test_split_no_editor_uses_default_descriptions() {
-    let test_env = TestEnvironment::default();
+fn test_split_no_editor_uses_default_descriptions() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let edit_script = test_env.set_up_fake_editor();
+    std::fs::write(edit_script, "fail")?;
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
     let work_dir = test_env.work_dir("repo");
 
@@ -1968,9 +1984,7 @@ fn test_split_no_editor_uses_default_descriptions() {
         .run_jj(["describe", "-m", "original description"])
         .success();
 
-    work_dir
-        .run_jj(["split", "--no-editor", "--config", "ui.editor=42", "file1"])
-        .success();
+    work_dir.run_jj(["split", "--no-editor", "file1"]).success();
 
     insta::assert_snapshot!(get_log_output(&work_dir), @r"
     @  kkmpptxzrspx false
@@ -1978,11 +1992,15 @@ fn test_split_no_editor_uses_default_descriptions() {
     ◆  zzzzzzzzzzzz true
     [EOF]
     ");
+
+    Ok(())
 }
 
 #[test]
-fn test_split_no_editor_uses_message() {
-    let test_env = TestEnvironment::default();
+fn test_split_no_editor_uses_message() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let edit_script = test_env.set_up_fake_editor();
+    std::fs::write(edit_script, "fail")?;
     test_env.run_jj_in(".", ["git", "init", "repo"]).success();
     let work_dir = test_env.work_dir("repo");
 
@@ -1995,8 +2013,6 @@ fn test_split_no_editor_uses_message() {
             "--no-editor",
             "--message",
             "selected description",
-            "--config",
-            "ui.editor=42",
             "file1",
         ])
         .success();
@@ -2007,4 +2023,6 @@ fn test_split_no_editor_uses_message() {
     ◆  zzzzzzzzzzzz true
     [EOF]
     ");
+
+    Ok(())
 }
