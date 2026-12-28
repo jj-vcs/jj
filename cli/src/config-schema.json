@@ -154,6 +154,16 @@
                         }
                     }
                 },
+                "progress-indicator": {
+                    "type": "boolean",
+                    "description": "Whether to show progress indicators for long-running operations",
+                    "default": true
+                },
+                "quiet": {
+                    "type": "boolean",
+                    "description": "Whether to silence non-primary command output",
+                    "default": false
+                },
                 "diff-instructions": {
                     "type": "boolean",
                     "description": "Whether to generate the JJ-INSTRUCTIONS file as part of editing a diff",
