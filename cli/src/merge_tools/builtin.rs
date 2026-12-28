@@ -127,7 +127,6 @@ fn buf_to_file_contents(hash: Option<String>, buf: Vec<u8>) -> FileContents {
 
 async fn read_file_contents(
     materialized_value: MaterializedTreeValue,
-    path: &RepoPath,
     materialize_options: &ConflictMaterializeOptions,
 ) -> Result<FileInfo, BuiltinToolError> {
     match materialized_value {
@@ -145,13 +144,13 @@ async fn read_file_contents(
         }),
 
         MaterializedTreeValue::File(mut file) => {
-            let buf = file.read_all(path).await?;
+            let buf = file.reader.read_all().await?;
             let file_mode = if file.executable {
                 mode::EXECUTABLE
             } else {
                 mode::NORMAL
             };
-            let contents = buf_to_file_contents(Some(file.id.hex()), buf);
+            let contents = buf_to_file_contents(Some(file.reader.id().hex()), buf);
             Ok(FileInfo {
                 file_mode,
                 contents,
@@ -289,11 +288,10 @@ async fn make_diff_files(
     let mut changed_files = Vec::new();
     let mut files = Vec::new();
     while let Some(entry) = diff_stream.next().await {
-        let left_path = entry.path.source();
         let right_path = entry.path.target();
         let values = entry.values?;
-        let left_info = read_file_contents(values.before, left_path, &materialize_options).await?;
-        let right_info = read_file_contents(values.after, right_path, &materialize_options).await?;
+        let left_info = read_file_contents(values.before, &materialize_options).await?;
+        let right_info = read_file_contents(values.after, &materialize_options).await?;
         let mut sections = Vec::new();
 
         if left_info.file_mode != right_info.file_mode {
@@ -606,9 +604,8 @@ pub async fn edit_diff_builtin(
     let store = trees.before.store().clone();
     // TODO: handle copy tracking
     let copy_records = CopyRecords::default();
-    let tree_diff = trees
-        .before
-        .diff_with_copies(trees.after, matcher, &copy_records);
+    let transition = copy_records.bind(trees.map(Clone::clone)).await?;
+    let tree_diff = transition.diff(matcher);
     let (changed_files, files) =
         make_diff_files(&store, trees, tree_diff, conflict_marker_style).await?;
     let mut input = scm_record::helpers::CrosstermInput;
@@ -904,7 +901,11 @@ mod tests {
         matcher: &dyn Matcher,
     ) -> (Vec<RepoPathBuf>, Vec<scm_record::File<'static>>) {
         let copy_records = CopyRecords::default();
-        let tree_diff = left_tree.diff_with_copies(right_tree, matcher, &copy_records);
+        let transition = copy_records
+            .bind(Diff::new(left_tree.clone(), right_tree.clone()))
+            .block_on()
+            .unwrap();
+        let tree_diff = transition.diff(matcher);
         make_diff_files(
             store,
             Diff::new(left_tree, right_tree),
