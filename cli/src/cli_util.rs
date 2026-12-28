@@ -950,10 +950,10 @@ impl WorkspaceCommandEnvironment {
     #[instrument(skip_all)]
     pub fn base_ignores(&self, store: &Store) -> Result<Arc<GitIgnoreFile>, GitIgnoreError> {
         let get_excludes_file_path = |config: &gix::config::File| -> Option<PathBuf> {
+            let home_dir = self.base.settings().home_dir();
             // TODO: maybe use path() and interpolate(), which can process non-utf-8
             // path on Unix.
             if let Some(value) = config.string("core.excludesFile") {
-                let home_dir = self.command.config_env().home_dir();
                 let path = str::from_utf8(&value)
                     .ok()
                     .map(|value| jj_lib::file_util::expand_home_path(value, home_dir))?;
@@ -961,18 +961,16 @@ impl WorkspaceCommandEnvironment {
                 // the "git" command would read the file at the work-tree directory.
                 Some(self.workspace_root().join(path))
             } else {
-                xdg_config_home().map(|x| x.join("git").join("ignore"))
+                let xdg_config_home = if let Ok(x) = std::env::var("XDG_CONFIG_HOME")
+                    && !x.is_empty()
+                {
+                    PathBuf::from(x)
+                } else {
+                    home_dir?.join(".config")
+                };
+                Some(xdg_config_home.join("git").join("ignore"))
             }
         };
-
-        fn xdg_config_home() -> Option<PathBuf> {
-            if let Ok(x) = std::env::var("XDG_CONFIG_HOME")
-                && !x.is_empty()
-            {
-                return Some(PathBuf::from(x));
-            }
-            etcetera::home_dir().ok().map(|home| home.join(".config"))
-        }
 
         let mut git_ignores = GitIgnoreFile::empty();
         if let Ok(git_backend) = jj_lib::git::get_git_backend(store) {

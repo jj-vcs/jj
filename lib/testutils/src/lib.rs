@@ -151,6 +151,10 @@ pub fn hermetic_git() {
         // and we can't guarantee that the following call won't have race conditions.
         unsafe { env::set_var(key, value) };
     }
+    // Prevent Git and ignore-file loaders from reading the user's
+    // `$XDG_CONFIG_HOME/git/` files when `GIT_CONFIG_GLOBAL` is overridden.
+    // SAFETY: Same caveat as `env::set_var` above.
+    unsafe { env::remove_var("XDG_CONFIG_HOME") };
 }
 
 pub fn new_temp_dir() -> TempDir {
