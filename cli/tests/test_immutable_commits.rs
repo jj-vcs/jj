@@ -288,7 +288,7 @@ fn test_new_wc_commit_when_wc_immutable_multi_workspace_already_immutable() {
         .success();
     // The current workspace is immutable from the new workspace's perspective,
     // but we should not create a new commit for it.
-    insta::assert_snapshot!(output, @r#"
+    insta::assert_snapshot!(output.normalize_backslash(), @r#"
     ------- stderr -------
     Created workspace in "../workspace1"
     Working copy  (@) now at: pmmvwywv 1cd27236 (empty) (no description set)
