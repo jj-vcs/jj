@@ -101,14 +101,15 @@ impl GitIgnoreFile {
         prefix: &RepoPath,
         file: &Path,
     ) -> Result<Arc<Self>, GitIgnoreError> {
-        if file.is_file() {
-            let buf = fs::read(file).map_err(|err| GitIgnoreError::ReadFile {
+        match fs::read(file) {
+            Ok(data) => self.chain(prefix, file, &data),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(self.clone()),
+            // Paths with a non-directory parent are ignored by Git
+            Err(err) if err.kind() == io::ErrorKind::NotADirectory => Ok(self.clone()),
+            Err(source) => Err(GitIgnoreError::ReadFile {
                 path: file.to_owned(),
-                source: err,
-            })?;
-            self.chain(prefix, file, &buf)
-        } else {
-            Ok(self.clone())
+                source,
+            }),
         }
     }
 
