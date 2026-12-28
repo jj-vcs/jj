@@ -99,14 +99,14 @@ impl GitIgnoreFile {
     pub fn chain_with_file(
         self: &Arc<Self>,
         prefix: &RepoPath,
-        file: PathBuf,
+        file: &Path,
     ) -> Result<Arc<Self>, GitIgnoreError> {
         if file.is_file() {
-            let buf = fs::read(&file).map_err(|err| GitIgnoreError::ReadFile {
-                path: file.clone(),
+            let buf = fs::read(file).map_err(|err| GitIgnoreError::ReadFile {
+                path: file.to_owned(),
                 source: err,
             })?;
-            self.chain(prefix, &file, &buf)
+            self.chain(prefix, file, &buf)
         } else {
             Ok(self.clone())
         }
