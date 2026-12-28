@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::collections::HashMap;
 use std::env;
 use std::error;
 use std::fmt;
@@ -36,6 +37,7 @@ use jj_lib::config::ConfigGetError;
 use jj_lib::config::StackedConfig;
 use tracing::instrument;
 
+use crate::cli_util::parse_index_or_match_choice;
 use crate::command_error::CommandError;
 use crate::config::CommandNameAndArgs;
 use crate::formatter::Formatter;
@@ -46,6 +48,7 @@ use crate::formatter::LabeledScope;
 use crate::formatter::PlainTextFormatter;
 
 const BUILTIN_PAGER_NAME: &str = ":builtin";
+const BUILTIN_PROMPT_TOOL_NAME: &str = ":builtin";
 
 enum UiOutput {
     Terminal {
@@ -215,6 +218,7 @@ impl Write for UiStderr<'_> {
 pub struct Ui {
     quiet: bool,
     pager: PagerConfig,
+    prompt_tool: CommandNameAndArgs,
     progress_indicator: bool,
     formatter_factory: FormatterFactory,
     output: UiOutput,
@@ -345,6 +349,7 @@ impl Ui {
         Self {
             quiet: true,
             pager: PagerConfig::Disabled,
+            prompt_tool: CommandNameAndArgs::from(BUILTIN_PROMPT_TOOL_NAME),
             progress_indicator: false,
             formatter_factory: FormatterFactory::plain_text(),
             output: UiOutput::Null,
@@ -357,6 +362,7 @@ impl Ui {
             quiet: config.get("ui.quiet")?,
             formatter_factory,
             pager: PagerConfig::from_config(config)?,
+            prompt_tool: config.get("ui.prompt-tool")?,
             progress_indicator: config.get("ui.progress-indicator")?,
             output: UiOutput::new_terminal(),
         })
@@ -365,6 +371,7 @@ impl Ui {
     pub fn reset(&mut self, config: &StackedConfig) -> Result<(), CommandError> {
         self.quiet = config.get("ui.quiet")?;
         self.pager = PagerConfig::from_config(config)?;
+        self.prompt_tool = config.get("ui.prompt-tool")?;
         self.progress_indicator = config.get("ui.progress-indicator")?;
         self.formatter_factory = prepare_formatter_factory(config, &io::stdout())?;
         Ok(())
@@ -567,6 +574,75 @@ impl Ui {
                 .unwrap_or(false)
     }
 
+    fn uses_prompt_tool(&self) -> bool {
+        self.prompt_tool.as_str() != Some(BUILTIN_PROMPT_TOOL_NAME) && self.can_prompt()
+    }
+
+    /// Runs the external picker and returns the selected zero-based index.
+    fn prompt_with_tool(
+        &self,
+        prompt: &str,
+        choices: &[&[u8]],
+        default_index: Option<usize>,
+    ) -> io::Result<usize> {
+        if choices.iter().any(|choice| choice.contains(&0)) {
+            return Err(io::Error::other("Prompt choices cannot contain NUL bytes"));
+        }
+
+        let mut input = choices.join(&0);
+        input.push(0);
+
+        // fzf's pos() takes a one-based position, but {n} returns a zero-based index.
+        let default = default_index
+            .map(|index| (index + 1).to_string())
+            .unwrap_or_default();
+        let variables = HashMap::from([("prompt", prompt), ("default", default.as_str())]);
+
+        let mut command = self.prompt_tool.to_command_with_variables(&variables);
+        let name = command.get_program().to_string_lossy().into_owned();
+
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(self.stderr_for_child()?);
+
+        tracing::debug!(?command, "spawning prompt tool");
+
+        let mut child = command.spawn().map_err(|err| {
+            io::Error::other(format!("Failed to start prompt tool '{name}': {err}"))
+        })?;
+
+        let mut stdin = child.stdin.take().unwrap();
+
+        // Read stdout while sending choices so neither pipe can block the other.
+        let (output, write_result) = thread::scope(|scope| {
+            let writer = scope.spawn(move || stdin.write_all(&input));
+            let output = child.wait_with_output();
+            (output, writer.join().unwrap())
+        });
+
+        if let Err(err) = write_result
+            && err.kind() != io::ErrorKind::BrokenPipe
+        {
+            return Err(err);
+        }
+
+        let output = output?;
+
+        if !output.status.success() || output.stdout.is_empty() {
+            return Err(io::Error::other("Aborting... nothing changed."));
+        }
+
+        if let Ok(response) = str::from_utf8(&output.stdout)
+            && let Ok(index) = response.trim().parse::<usize>()
+            && index < choices.len()
+        {
+            return Ok(index);
+        }
+
+        Err(io::Error::other("unrecognized response"))
+    }
+
     pub fn prompt(&self, prompt: &str) -> io::Result<String> {
         if !self.can_prompt() {
             return Err(io::Error::new(
@@ -592,60 +668,74 @@ impl Ui {
         Ok(buf)
     }
 
-    /// Repeat the given prompt until the input is one of the specified choices.
-    /// Returns the index of the choice.
-    pub fn prompt_choice(
+    /// Prompts for a choice and returns the selected zero-based index.
+    ///
+    /// `default_index` is a zero-based index into `choices`.
+    /// The built-in prompt accepts a 1-based index or a response that
+    /// `matches` exactly one choice. Indices take precedence.
+    pub fn prompt_choice<T>(
         &self,
         prompt: &str,
-        choices: &[impl AsRef<str>],
+        choices: &[T],
         default_index: Option<usize>,
+        mut format_choice: impl FnMut(&T, &mut dyn Formatter) -> io::Result<()>,
+        mut matches: impl FnMut(&T, &str) -> bool,
     ) -> io::Result<usize> {
-        self.prompt_choice_with(
-            prompt,
-            default_index.map(|index| {
-                choices
-                    .get(index)
-                    .expect("default_index should be within range")
-                    .as_ref()
-            }),
-            |input| {
-                choices
-                    .iter()
-                    .position(|c| input == c.as_ref())
-                    .ok_or("unrecognized response")
-            },
-        )
+        let mut labels = Vec::with_capacity(choices.len());
+        for choice in choices {
+            let mut label = Vec::new();
+            format_choice(choice, self.new_formatter(&mut label).as_mut())?;
+            labels.push(label);
+        }
+        if self.uses_prompt_tool() {
+            let choices = labels.iter().map(Vec::as_slice).collect_vec();
+            return self.prompt_with_tool(prompt, &choices, default_index);
+        }
+
+        let mut stderr = self.stderr();
+        for (i, label) in labels.iter().enumerate() {
+            write!(stderr, "{}: ", i + 1)?;
+            stderr.write_all(label)?;
+            writeln!(stderr)?;
+        }
+        drop(stderr);
+
+        let default = default_index.map(|index| (index + 1).to_string());
+        self.prompt_with_builtin(prompt, default.as_deref(), |input| {
+            parse_index_or_match_choice(input, choices, &mut matches)
+        })
     }
 
     /// Prompts for a yes-or-no response, with yes = true and no = false.
     pub fn prompt_yes_no(&self, prompt: &str, default: Option<bool>) -> io::Result<bool> {
-        let default_str = match &default {
-            Some(true) => "(Yn)",
-            Some(false) => "(yN)",
-            None => "(yn)",
+        if self.uses_prompt_tool() {
+            let default_index = default.map(|yes| if yes { 0 } else { 1 });
+            return Ok(self.prompt_with_tool(prompt, &[b"yes", b"no"], default_index)? == 0);
+        }
+
+        let (suffix, default) = match default {
+            Some(true) => ("(Yn)", Some("y")),
+            Some(false) => ("(yN)", Some("n")),
+            None => ("(yn)", None),
         };
-        self.prompt_choice_with(
-            &format!("{prompt} {default_str}"),
-            default.map(|v| if v { "y" } else { "n" }),
-            |input| {
-                if input.eq_ignore_ascii_case("y") || input.eq_ignore_ascii_case("yes") {
-                    Ok(true)
-                } else if input.eq_ignore_ascii_case("n") || input.eq_ignore_ascii_case("no") {
-                    Ok(false)
-                } else {
-                    Err("unrecognized response")
-                }
-            },
-        )
+        self.prompt_with_builtin(&format!("{prompt} {suffix}"), default, |input| {
+            if input.eq_ignore_ascii_case("y") || input.eq_ignore_ascii_case("yes") {
+                Ok(true)
+            } else if input.eq_ignore_ascii_case("n") || input.eq_ignore_ascii_case("no") {
+                Ok(false)
+            } else {
+                Err("unrecognized response")
+            }
+        })
     }
 
-    /// Repeats the given prompt until `parse(input)` returns a value.
+    /// Repeats the built-in prompt until `parse(input)` returns a value.
     ///
     /// If the default `text` is given, an empty input will be mapped to it. It
     /// will also be used in non-interactive session. The default `text` must
     /// be parsable. If no default is given, this function will fail in
     /// non-interactive session.
-    pub fn prompt_choice_with<T, E: fmt::Debug + fmt::Display>(
+    fn prompt_with_builtin<T, E: fmt::Debug + fmt::Display>(
         &self,
         prompt: &str,
         default: Option<&str>,

@@ -2178,6 +2178,43 @@ fn test_config_gc_missing_confirmed() -> TestResult {
 }
 
 #[test]
+#[cfg(unix)]
+fn test_config_gc_with_prompt_tool_default() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let config_dir = create_repo_with_config(&mut test_env, "repo")?;
+    std::fs::remove_dir_all(test_env.env_root().join("repo"))?;
+    test_env.add_config(
+        r#"
+        ui.prompt-tool = ["sh", "-c", '''
+            printf 'prompt=%s\ndefault=%s\n' "$1" "$2" >&2
+            xargs -0 printf 'choice=%s\n' >&2
+            printf '%s\n' "$(($2 - 1))"
+        ''', "prompt-tool", "$prompt", "$default"]
+        "#,
+    );
+
+    let output = test_env
+        .work_dir("")
+        .run_jj_with(|cmd| force_interactive(cmd).args(["config", "gc"]));
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Missing repo configs (repo path no longer exists):
+      $TEST_ENV/home/.config/jj/repos/8e4fac809cbb3b162c95
+        repo path: $TEST_ENV/repo/.jj/repo
+    Missing workspace configs (workspace path no longer exists):
+      (none)
+    prompt=Delete 1 missing config directories?
+    default=2
+    choice=yes
+    choice=no
+    Aborted; nothing was deleted.
+    [EOF]
+    ");
+    assert!(config_dir.is_dir());
+    Ok(())
+}
+
+#[test]
 fn test_config_gc_missing_with_extra_file() -> TestResult {
     let mut test_env = TestEnvironment::default();
     let config_dir = create_repo_with_config(&mut test_env, "repo")?;

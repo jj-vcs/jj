@@ -47,7 +47,7 @@ use jj_lib::revset::RevsetExpression;
 use crate::cli_util::CommandHelper;
 use crate::cli_util::RevisionArg;
 use crate::cli_util::WorkspaceCommandTransaction;
-use crate::cli_util::parse_index_or_change_id_choice;
+use crate::cli_util::matches_change_id;
 use crate::cli_util::short_change_hash;
 use crate::cli_util::short_commit_hash;
 use crate::command_error::CommandError;
@@ -56,7 +56,6 @@ use crate::command_error::user_error;
 use crate::complete;
 use crate::description_util::LineNumber;
 use crate::description_util::TextEditor;
-use crate::formatter::Formatter;
 use crate::templater::TemplateRenderer;
 use crate::ui::Ui;
 
@@ -404,16 +403,15 @@ impl<'a> Converge<'a> {
             self.truncated_evolution_graph.divergent_commits(),
             "Could not determine automatically which author to use",
             |commit| commit.author().clone(),
-            |commit, _formatter| {
+            |commit| {
                 Ok(format!(
-                    "{} ({}, {})\n",
+                    "{} ({}, {})",
                     short_commit_hash(commit.id()),
                     commit.author().name,
                     commit.author().email
                 ))
             },
-            indoc! {"
-            Enter the index of the author you want to use"},
+            "Enter the index of the author you want to use",
         )
     }
 
@@ -434,16 +432,13 @@ impl<'a> Converge<'a> {
 
         // A function that takes one of the divergent commits and returns a string that
         // displays that commit's id and then its parents (one parent per line)
-        let display_fn = |commit: &Commit, _formatter: &mut dyn Formatter| {
-            let mut display_string = String::new();
-            writeln!(display_string, "{}:", short_commit_hash(commit.id()))
-                .map_err(internal_error)?;
+        let display_fn = |commit: &Commit| {
+            let mut display_string = format!("{}:\n", short_commit_hash(commit.id()));
             for parent in commit.parent_ids() {
                 let parent_summary = self
                     .tx
                     .format_commit_summary(&self.repo().store().get_commit(parent)?);
-                writeln!(display_string, "      Parent: {parent_summary}")
-                    .map_err(internal_error)?;
+                write!(display_string, "      Parent: {parent_summary}").map_err(internal_error)?;
             }
             Ok(display_string)
         };
@@ -454,8 +449,7 @@ impl<'a> Converge<'a> {
             "Could not determine automatically which parents to use",
             value_fn,
             display_fn,
-            indoc! {"
-            Enter the index of one of the divergent commits whose parent(s) will be the parents of the solution"},
+            "Enter the index of the commit whose parents you want to use",
         )
     }
 
@@ -524,7 +518,6 @@ fn choose_change<'a>(
     interactive: bool,
 ) -> Result<&'a ChangeId, CommandError> {
     assert!(!divergent_changes.is_empty());
-    let mut formatter = ui.stderr_formatter();
     if divergent_changes.len() == 1 {
         return Ok(divergent_changes.keys().next().unwrap());
     }
@@ -540,21 +533,17 @@ fn choose_change<'a>(
         );
     }
     writeln!(
-        formatter,
+        ui.stderr_formatter(),
         "Choose which change to converge (jj converge only converges one change at a time):",
     )?;
 
-    let change_ids: Vec<&ChangeId> = divergent_changes.keys().collect();
-    for (i, change_id) in change_ids.iter().enumerate() {
-        // TODO: is there a better way to display the change-id? perhaps with
-        // format_short_change_id?
-        writeln!(formatter, "{}: {}", i + 1, short_change_hash(change_id))?;
-    }
-    drop(formatter);
-    let index = ui.prompt_choice_with(
+    let change_ids = divergent_changes.keys().collect_vec();
+    let index = ui.prompt_choice(
         "Enter the index or change ID of the change to converge",
+        &change_ids,
         None,
-        |input| parse_index_or_change_id_choice(input, &change_ids, |change_id| *change_id),
+        |id, formatter| write!(formatter, "{}", short_change_hash(id)),
+        |id, input| matches_change_id(id, input),
     )?;
     writeln!(ui.status(), "\n")?;
     Ok(change_ids[index])
@@ -571,7 +560,7 @@ fn choose_helper<T, ValueFn, DisplayFn>(
 where
     T: Eq + Hash + Clone,
     ValueFn: Fn(&Commit) -> T,
-    DisplayFn: Fn(&Commit, &mut dyn Formatter) -> Result<String, CommandError>,
+    DisplayFn: Fn(&Commit) -> Result<String, CommandError>,
 {
     assert!(!divergent_commits.is_empty());
     let distinct_values = {
@@ -592,22 +581,19 @@ where
     }
 
     writeln!(ui.stderr_formatter(), "{introduction}")?;
-    let mut choices: Vec<String> = Default::default();
-    for (index, (_value, commit)) in distinct_values.iter().enumerate() {
-        let display_string = display_fn(commit, ui.stderr_formatter().as_mut())?;
-        assert!(display_string.ends_with('\n'));
-        write!(ui.stderr_formatter(), "{}: {}", index + 1, display_string)?;
-        choices.push(format!("{}", index + 1));
-    }
-    writeln!(ui.stderr_formatter(), "q: abort")?;
-    choices.push("q".to_string());
-    let index = ui.prompt_choice(prompt, &choices, None)?;
+    let choices: Vec<_> = distinct_values
+        .values()
+        .map(|commit| display_fn(commit))
+        .try_collect()?;
+    let index = ui.prompt_choice(
+        prompt,
+        &choices,
+        None,
+        |choice, formatter| write!(formatter, "{choice}"),
+        |_, _| false,
+    )?;
     writeln!(ui.status(), "\n")?;
-    if index >= distinct_values.len() {
-        Err(user_error("Aborting... nothing changed."))
-    } else {
-        Ok(distinct_values.get_index(index).unwrap().0.clone())
-    }
+    Ok(distinct_values.get_index(index).unwrap().0.clone())
 }
 
 fn materialize_conflicted_description(

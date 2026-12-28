@@ -26,7 +26,7 @@ use jj_lib::revset::RevsetStreamExt as _;
 
 use crate::cli_util::CommandHelper;
 use crate::cli_util::WorkspaceCommandHelper;
-use crate::cli_util::parse_index_or_change_id_choice;
+use crate::cli_util::matches_change_id;
 use crate::cli_util::short_commit_hash;
 use crate::command_error::CommandError;
 use crate::command_error::user_error;
@@ -218,19 +218,13 @@ fn choose_commit<'a>(
         "ambiguous {} commit, choose one to target:",
         direction.cmd()
     )?;
-    let mut formatter = ui.stderr_formatter();
     let template = workspace_command.commit_summary_template();
-    for (i, commit) in commits.iter().enumerate() {
-        write!(formatter, "{}: ", i + 1)?;
-        template.format(commit, formatter.as_mut())?;
-        writeln!(formatter)?;
-    }
-    drop(formatter);
-
-    let index = ui.prompt_choice_with(
-        "enter the index or change ID of the commit you want to target",
+    let index = ui.prompt_choice(
+        "Enter the index or change ID of the commit you want to target",
+        commits,
         None,
-        |input| parse_index_or_change_id_choice(input, commits, |commit| commit.change_id()),
+        |commit, formatter| template.format(commit, formatter),
+        |commit, input| matches_change_id(commit.change_id(), input),
     )?;
     Ok(&commits[index])
 }

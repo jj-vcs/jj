@@ -1137,6 +1137,55 @@ pager = "delta"
 diff-formatter = ":git"
 ```
 
+## Prompt tool
+
+To make jj's prompts searchable, install [fzf](https://github.com/junegunn/fzf)
+and add this to your config:
+
+```toml
+[ui]
+prompt-tool = [
+    "fzf", "--ansi", "--read0", "--accept-nth={n}",
+    "--prompt", "$prompt ",
+    "--bind", "load:pos($default)",
+]
+```
+
+When `jj next` or `jj prev` offers several commits, type to filter the list
+and press Enter to choose one. fzf highlights the default when there is one.
+
+To switch back to jj's prompts, remove `ui.prompt-tool` or set it to `":builtin"`.
+
+<details>
+<summary>Using another tool or writing your own</summary>
+
+`ui.prompt-tool` accepts a command string, an argument list, or a table with
+`command` and `env`.
+
+**Command arguments**
+
+- `$prompt` is the question to display.
+- `$default` is the default position, starting at **1**. It's empty if there's
+  no default.
+
+**Input and output**
+
+- Read choices from standard input. Each ends in a NUL byte (`\0`) and can
+  contain line breaks and ANSI colors.
+- Print the selected index to standard output and exit successfully. Count
+  from **0** in the original input order.
+
+Note that the index to print is zero-based, while `$default` is one-based.
+For example, if `$default` is `2`, print `1` to accept it.
+
+To cancel, print nothing or exit with a nonzero status. An invalid index
+stops the command.
+
+jj runs the prompt tool only when standard error is a terminal or `JJ_INTERACTIVE=1`.
+Otherwise, it uses the default if available.
+
+</details>
+
 ## Aliases
 
 You can define aliases for commands, including their arguments. For example:
