@@ -98,8 +98,8 @@ the repository in the Linux file system (for example, in
 If you need to use the repository in both WSL and Windows, one solution is to
 create a workspace in the Linux file system:
 
-```powershell
-PS> jj workspace add --name wsl ~/my-repo
+```console
+$ jj workspace add --name wsl ~/my-repo
 ```
 
 Then only use the `~/my-repo` workspace from Linux.
