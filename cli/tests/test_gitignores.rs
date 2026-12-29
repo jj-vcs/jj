@@ -14,6 +14,7 @@
 
 use std::io::Write as _;
 
+use indoc::indoc;
 use jj_lib::file_util::check_symlink_support;
 use jj_lib::file_util::symlink_file;
 use testutils::TestResult;
@@ -64,6 +65,47 @@ fn test_gitignores() -> TestResult {
     A file3
     [EOF]
     ");
+    Ok(())
+}
+
+#[test]
+fn test_gitignores_empty_excludes_file_path() -> TestResult {
+    let mut test_env = TestEnvironment::default();
+    let xdg_config_dir = test_env.env_root().join("xdg-config");
+    std::fs::create_dir_all(xdg_config_dir.join("git"))?;
+    std::fs::write(xdg_config_dir.join("git/ignore"), "global-ignored\n")?;
+    test_env.add_env_var("XDG_CONFIG_HOME", &xdg_config_dir);
+
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "repo"])
+        .success();
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("global-ignored", "");
+    work_dir.write_file("visible", "");
+
+    // Use default global ignore path
+    let output = work_dir.run_jj(["diff", "-s"]);
+    insta::assert_snapshot!(output, @"
+    A visible
+    [EOF]
+    ");
+
+    // Use empty ignore path, which should be ignored as non-existing
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(work_dir.root().join(".git/config"))?;
+    file.write_all(indoc! {br#"
+        [core]
+        excludesFile = ""
+    "#})?;
+    drop(file);
+    let output = work_dir.run_jj(["diff", "-s"]);
+    insta::assert_snapshot!(output, @"
+    A global-ignored
+    A visible
+    [EOF]
+    ");
+
     Ok(())
 }
 
