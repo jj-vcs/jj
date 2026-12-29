@@ -953,6 +953,11 @@ impl WorkspaceCommandEnvironment {
             // TODO: maybe use path() and interpolate(), which can process non-utf-8
             // path on Unix.
             if let Some(value) = config.string("core.excludesFile") {
+                // Don't resolve "" as a relative path. Git simply passes it to
+                // access(), which fails with ENOENT.
+                if value.is_empty() {
+                    return None;
+                }
                 let home_dir = self.command.config_env().home_dir();
                 let path = str::from_utf8(&value)
                     .ok()
