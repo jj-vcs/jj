@@ -71,6 +71,7 @@ use jj_lib::revset;
 use jj_lib::revset::Revset;
 use jj_lib::revset::RevsetContainingFn;
 use jj_lib::revset::RevsetDiagnostics;
+use jj_lib::revset::RevsetExtensions;
 use jj_lib::revset::RevsetParseContext;
 use jj_lib::revset::RevsetParseError;
 use jj_lib::revset::RevsetStreamExt as _;
@@ -396,7 +397,7 @@ impl CommitKeywordCache {
             let expression = &language.immutable_expression;
             let revset = evaluate_revset_expression(
                 language.repo,
-                &language.revset_parse_context,
+                language.revset_parse_context.extensions,
                 language.id_prefix_context,
                 expression,
             )
@@ -440,7 +441,7 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
                 let (expression, _) = parse_revset_expression(&revset_parse_context, &query)?;
                 let revset = evaluate_revset_expression(
                     repo,
-                    &revset_parse_context,
+                    revset_parse_context.extensions,
                     id_prefix_context,
                     &expression,
                 )
@@ -729,7 +730,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
                             parse_revset_expression(&revset_parse_context, &query)?;
                         let revset = evaluate_revset_expression(
                             repo,
-                            &revset_parse_context,
+                            revset_parse_context.extensions,
                             id_prefix_context,
                             &expression,
                         )
@@ -873,13 +874,13 @@ fn parse_revset_expression(
 
 async fn evaluate_revset_expression(
     repo: &dyn Repo,
-    revset_parse_context: &RevsetParseContext<'_>,
+    extensions: &RevsetExtensions,
     id_prefix_context: &IdPrefixContext,
     expression: &Arc<UserRevsetExpression>,
 ) -> Result<Box<dyn Revset>, UserRevsetEvaluationError> {
     let symbol_resolver = revset_util::default_symbol_resolver(
         repo,
-        revset_parse_context.extensions.symbol_resolvers(),
+        extensions.symbol_resolvers(),
         id_prefix_context,
     );
     let revset = expression
@@ -904,7 +905,7 @@ fn parse_evaluate_static_revset(
     });
     evaluate_revset_expression(
         language.repo,
-        &language.revset_parse_context,
+        language.revset_parse_context.extensions,
         language.id_prefix_context,
         &expression,
     )
@@ -2560,7 +2561,6 @@ mod tests {
     use jj_lib::fileset::FilesetAliasesMap;
     use jj_lib::revset::RevsetAliasesMap;
     use jj_lib::revset::RevsetExpression;
-    use jj_lib::revset::RevsetExtensions;
     use jj_lib::revset::RevsetWorkspaceContext;
     use jj_lib::template_parser::FunctionCallNode;
     use jj_lib::template_parser::TemplateAliasesMap;
