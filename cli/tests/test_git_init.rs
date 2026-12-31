@@ -1092,6 +1092,49 @@ fn test_git_init_no_colocate() {
 }
 
 #[test]
+fn test_git_init_colocated_invalid_revset_alias() {
+    let test_env = TestEnvironment::default();
+    test_env.add_config(r#"revset-aliases."immutable_heads()" = "trunk() |""#);
+
+    // .jj/.gitignore should be created even though the config is invalid
+    let work_dir = test_env.work_dir("new");
+    let output = test_env.run_jj_in(".", ["git", "init", "--colocate", "new"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Config error: Invalid `revset-aliases.immutable_heads()`
+    Caused by:  --> 1:10
+      |
+    1 | trunk() |
+      |          ^---
+      |
+      = expected `::`, `..`, `~`, or <primary>
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(work_dir.read_file(".jj/.gitignore"), "/*\n");
+
+    let work_dir = test_env.work_dir("existing");
+    init_git_repo(work_dir.root(), false);
+    let output = work_dir.run_jj(["git", "init", "--colocate"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Done importing changes from the underlying Git repo.
+    Config error: Invalid `revset-aliases.immutable_heads()`
+    Caused by:  --> 1:10
+      |
+    1 | trunk() |
+      |          ^---
+      |
+      = expected `::`, `..`, `~`, or <primary>
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
+    [EOF]
+    [exit status: 1]
+    ");
+    assert_eq!(work_dir.read_file(".jj/.gitignore"), "/*\n");
+}
+
+#[test]
 fn test_git_init_not_colocated_via_false_config() {
     let test_env = TestEnvironment::default();
     let work_dir = test_env.work_dir("repo");

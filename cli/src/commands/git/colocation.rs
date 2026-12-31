@@ -221,7 +221,7 @@ async fn cmd_git_colocation_enable(
         reload_workspace_helper(ui, command, &workspace_root, &settings, &op_id).await?;
 
     // Add .jj/.gitignore to prevent Git from tracking jj's repo
-    maybe_add_gitignore(&workspace_command)?;
+    maybe_add_gitignore(workspace_command.workspace())?;
 
     // Update git HEAD to point to the working-copy commit's parent
     let wc_commit = workspace_command

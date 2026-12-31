@@ -261,8 +261,10 @@ async fn do_init(
                 object_hash,
             )
             .await?;
-            let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
-            maybe_add_gitignore(&workspace_command)?;
+            // Do this first because for_workable_repo() fails if the config is
+            // invalid.
+            maybe_add_gitignore(&workspace)?;
+            command.for_workable_repo(ui, workspace, repo)?;
         }
         GitInitMode::External(git_repo_path) => {
             if let Ok(git_repo) = gix::open(git_repo_path) {
@@ -281,6 +283,7 @@ async fn do_init(
                 git_repo_path,
             )
             .await?;
+            maybe_add_gitignore(&workspace)?;
             // Import refs first so all the reachable commits are indexed in
             // chronological order.
             let colocated = is_colocated_git_workspace(&workspace)?;
@@ -288,7 +291,6 @@ async fn do_init(
                 init_git_refs(ui, repo, command.string_args(), &workspace, colocated).await?;
             let mut workspace_command = command.for_workable_repo(ui, workspace, repo)?;
             let git_repo = git::get_git_repo(workspace_command.repo().store())?;
-            maybe_add_gitignore(&workspace_command)?;
             workspace_command.maybe_snapshot(ui).await?;
             maybe_set_repository_level_trunk_alias(ui, &git_repo, config_env)?;
             if !workspace_command.working_copy_shared_with_git() {
