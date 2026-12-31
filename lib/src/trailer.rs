@@ -119,10 +119,14 @@ fn parse_trailers_impl(body: &str) -> (Vec<Trailer>, bool, bool, Option<String>)
         } else if let Some(groups) = trailer_re.captures(line) {
             let key = groups[1].to_string();
             multiline_value.push(groups.get(2).unwrap().as_str());
-            // trim the end of the multiline value
-            // the start is already trimmed with the regex
-            multiline_value[0] = multiline_value[0].trim_end_matches([' ', '\t', '\r']);
-            let value = multiline_value.iter().rev().join("\n");
+            // trim after joining the lines because the first line is empty if the
+            // value starts on the line after the key
+            let value = multiline_value
+                .iter()
+                .rev()
+                .join("\n")
+                .trim_matches([' ', '\t', '\r', '\n'])
+                .to_owned();
             multiline_value.clear();
             if key == "Signed-off-by" {
                 found_git_trailer = true;
@@ -479,6 +483,30 @@ mod tests {
         let trailers = parse_description_trailers(description);
         assert_eq!(trailers.len(), 1);
         assert_eq!(trailers[0].value, "1 \n 2");
+    }
+
+    #[test]
+    fn test_value_starting_on_next_line() {
+        let trailers = parse_trailers("foo:\n bar\n").unwrap();
+        assert_eq!(trailers.len(), 1);
+        assert_eq!(trailers[0].key, "foo");
+        assert_eq!(trailers[0].value, "bar");
+
+        // only the start of the value is trimmed, not every line
+        let trailers = parse_trailers("foo: \n\tbar\n  baz\nqux: 1\n").unwrap();
+        assert_eq!(trailers.len(), 2);
+        assert_eq!(trailers[0].key, "foo");
+        assert_eq!(trailers[0].value, "bar\n  baz");
+        assert_eq!(trailers[1].key, "qux");
+        assert_eq!(trailers[1].value, "1");
+    }
+
+    #[test]
+    fn test_tab_before_value() {
+        let trailers = parse_trailers("foo:\tbar\n").unwrap();
+        assert_eq!(trailers.len(), 1);
+        assert_eq!(trailers[0].key, "foo");
+        assert_eq!(trailers[0].value, "bar");
     }
 
     #[test]
