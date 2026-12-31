@@ -14,7 +14,7 @@
     "@astrojs/starlight": "^0.43.1",
     "astro": "^7.4.13",
     "astro-mermaid": "^2.2.0",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "mermaid": "^12.3.0",
