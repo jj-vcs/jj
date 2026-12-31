@@ -10,6 +10,7 @@ cargo_nextest_version = "0.9.113"
 rust_version = "1.97.1"
 uv_version = "0.8.13"
 node_version = "24"
+pnpm_version = "12.30.1"
 rumdl_version = "0.2.78"
 
 [tools]
@@ -47,7 +48,8 @@ run = "cargo build"
 [tasks."build:docs"]
 description = "Build documentation into web/dist/ for offline use"
 tools.node = "{{vars.node_version}}"
-run = "npm install && npm run build"
+tools.pnpm = "{{vars.pnpm_version}}"
+run = "pnpm install && pnpm run build"
 dir = "web"
 
 [tasks."build:release"]
@@ -148,7 +150,8 @@ run = "rumdl check --fix ."
 [tasks."serve:docs"]
 description = "Preview documentation with live reloading"
 tools.node = "{{vars.node_version}}"
-run = "npm install && npm run dev"
+tools.pnpm = "{{vars.pnpm_version}}"
+run = "pnpm install && pnpm run dev"
 dir = "web"
 
 
