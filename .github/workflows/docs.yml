@@ -36,6 +36,10 @@ jobs:
         run: |
           uv run changelog release Unreleased
           uv run changelog remove-unreleased-note
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: "12.30.1"
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -43,7 +47,7 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         working-directory: web
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: Compile and deploy docs to the "prerelease" section of the website
         run: |
           git config user.name 'jj-docs[bot]'

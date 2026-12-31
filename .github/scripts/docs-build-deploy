@@ -20,7 +20,7 @@ build_site() {
     #   (e.g. "prerelease" or "latest") when checking out gh-pages
     # --force: avoid possible surprises when building the site twice and a stale
     #   cache messes with the second build
-    npm run build -- --base "/$site/" --outDir "$repo_root/$site-staging" --force
+    pnpm run build --base "/$site/" --outDir "$repo_root/$site-staging" --force
     cd "$repo_root"
 
     # Create a copy of the sitemap without the "-0" suffix. The old MkDocs

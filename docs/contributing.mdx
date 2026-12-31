@@ -576,20 +576,19 @@ The documentation for `jj` is automatically published online at
 When editing documentation, you should check your changes locally — especially
 if you are adding a new page, or doing a major rewrite.
 
-### Install `npm`
+### Install `node` and `pnpm`
 
-The only thing you need is `npm`, a JavaScript package manager (built on the
-`node` runtime).
+You need the `node` JavaScript runtime and `pnpm`, a JavaScript package manager.
 
 <Tabs>
   <TabItem label="Fedora">
     ```shell
-    sudo dnf install npm
+    sudo dnf install nodejs pnpm
     ```
   </TabItem>
   <TabItem label="Arch">
     ```shell
-    sudo pacman -S npm
+    sudo pacman -S nodejs pnpm
     ```
   </TabItem>
   <TabItem label="Debian / Ubuntu">
@@ -597,13 +596,13 @@ The only thing you need is `npm`, a JavaScript package manager (built on the
     Please use another installation method.
   </TabItem>
   <TabItem label="mise">
-    If you use [`mise`](https://mise.jdx.dev/), you don't need to install `npm`
-    explicitly. Just use the `mise` commands for building the docs later.
+    If you use [`mise`](https://mise.jdx.dev/), you don't need to install `node`
+    or `pnpm` explicitly. Just use the `mise` commands for building the docs later.
   </TabItem>
   <TabItem label="Other options">
-    See the [instructions on nodejs.org](https://nodejs.org/en/download)
-    for more installation options. The minimum required version of `node` is
-    `22.23.4`.
+    See the instructions on [nodejs.org](https://nodejs.org/en/download) and
+    [pnpm.io](https://pnpm.io/installation) for more installation options. The
+    minimum required version of `node` is `22.23.4`.
   </TabItem>
 </Tabs>
 
@@ -612,8 +611,8 @@ The only thing you need is `npm`, a JavaScript package manager (built on the
 To build the docs, run while inside the `web/` directory:
 
 ```shell
-npm install # only necessary the first time
-npm run dev
+pnpm install # only necessary the first time
+pnpm run dev
 ```
 
 Alternatively with `mise`: `mise run serve:docs`.
@@ -625,7 +624,7 @@ As you edit the `.md(x)` files in `docs/`, the website should be rebuilt and
 reloaded in your browser automatically.
 
 :::note[If the docs are not updating]
-Try restarting the `npm run dev` process and reloading the browser tab.
+Try restarting the `pnpm run dev` process and reloading the browser tab.
 :::
 
 #### Offline distribution
@@ -634,7 +633,7 @@ To build the rendered docs for offline distribution, run while inside the `web/`
 directory:
 
 ```shell
-npm run build
+pnpm run build
 ```
 
 Alternatively with `mise`: `mise run build:docs`.
@@ -693,7 +692,7 @@ Windows, you'll need to understand and adapt the shell script):
 
    Omit these changes if you're submitting a PR to the upstream jj repository.
 
-1. Install `npm` as explained in [Previewing the HTML
+1. Install `node` and `pnpm` as explained in [Previewing the HTML
    documentation](#previewing-the-html-documentation), and run the same `sh`
    script that is used in GitHub CI (details below):
 
