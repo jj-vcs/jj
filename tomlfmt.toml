@@ -1,0 +1,22 @@
+# Configuration for cargo-sort (e.g., `cargo sort --workspace --grouped --no-format`).
+
+# Allow blank lines inside tables so `--grouped` preserves logical blocks
+# (e.g., external vs. inter-workspace entries in `[workspace.dependencies]`).
+key_value_newlines = true
+
+# Match the workspace's existing section layout so `cargo-sort` does not
+# unnecessarily move `[features]`, `[[test]]`, or `[[bench]]`.
+table_order = [
+    "package",
+    "workspace",
+    "lib",
+    "bin",
+    "example",
+    "test",
+    "bench",
+    "dependencies",
+    "build-dependencies",
+    "dev-dependencies",
+    "features",
+    "lints",
+]

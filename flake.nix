@@ -100,6 +100,7 @@
           cargo-insta
           cargo-nextest
           cargo-llvm-cov
+          cargo-sort
 
           # Miscellaneous tools
           rumdl

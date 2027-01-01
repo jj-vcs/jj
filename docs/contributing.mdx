@@ -370,6 +370,16 @@ Install `rumdl` with `cargo install rumdl`.
 > jj config set --repo fix.tools.rustfmt '{ command = ["rustfmt"], patterns = ["glob:**/*.rs"] }'
 > ```
 
+### Sorting `Cargo.toml` files
+
+CI checks that `Cargo.toml` dependencies are sorted using `cargo-sort` and the
+root `tomlfmt.toml` configuration. Local installation is optional, since
+`Cargo.toml` edits are uncommon; if you want to check or fix sorting locally,
+run `mise check:cargo-sort` / `mise fix:cargo-sort`, or install `cargo-sort`
+(e.g., via `cargo install --locked cargo-sort`, `cargo binstall cargo-sort`, or
+`nix develop`) and run `cargo sort --workspace --grouped --no-format --check`
+(omit `--check` to fix in place).
+
 ### Using `mold` for faster tests on Linux
 
 On a machine with a multi-core CPU, one way to speed up
