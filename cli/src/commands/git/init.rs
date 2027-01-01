@@ -167,15 +167,7 @@ pub async fn cmd_git_init(
         .map_err(|e| user_error_with_message("Failed to create workspace", e))?;
 
     let options = resolve_init_options(ui, command, args, &wc_path)?;
-    do_init(
-        ui,
-        command,
-        &wc_path,
-        WorkspaceName::DEFAULT,
-        &options,
-        args.git_repo.as_deref(),
-    )
-    .await?;
+    do_init(ui, command, &wc_path, WorkspaceName::DEFAULT, &options).await?;
 
     let relative_wc_path = file_util::relative_path(cwd, &wc_path);
     writeln!(
@@ -191,8 +183,15 @@ pub async fn cmd_git_init(
 struct GitInitOptions {
     settings: UserSettings,
     config_env: ConfigEnv,
-    colocate: bool,
+    init_mode: GitInitMode,
     object_hash: gix::hash::Kind,
+}
+
+#[derive(Clone, Debug)]
+enum GitInitMode {
+    Colocate,
+    External(PathBuf),
+    Internal,
 }
 
 fn resolve_init_options(
@@ -210,41 +209,8 @@ fn resolve_init_options(
     } else {
         args.colocate
     };
-
-    let object_hash = args
-        .object_hash
-        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
-
-    Ok(GitInitOptions {
-        settings,
-        config_env,
-        colocate,
-        object_hash: object_hash.into(),
-    })
-}
-
-async fn do_init(
-    ui: &mut Ui,
-    command: &CommandHelper,
-    workspace_root: &Path,
-    workspace_name: &WorkspaceName,
-    GitInitOptions {
-        settings,
-        config_env,
-        colocate,
-        object_hash,
-    }: &GitInitOptions,
-    git_repo: Option<&str>,
-) -> Result<(), CommandError> {
-    #[derive(Clone, Debug)]
-    enum GitInitMode {
-        Colocate,
-        External(PathBuf),
-        Internal,
-    }
-
     let colocated_git_repo_path = workspace_root.join(".git");
-    let init_mode = if let Some(path_str) = git_repo {
+    let init_mode = if let Some(path_str) = &args.git_repo {
         let mut git_repo_path = command.cwd().join(path_str);
         if !git_repo_path.ends_with(".git") {
             git_repo_path.push(".git");
@@ -254,7 +220,7 @@ async fn do_init(
             }
         }
         GitInitMode::External(git_repo_path)
-    } else if *colocate {
+    } else if colocate {
         if colocated_git_repo_path.exists() {
             GitInitMode::External(colocated_git_repo_path)
         } else {
@@ -273,6 +239,30 @@ async fn do_init(
         GitInitMode::Internal
     };
 
+    let object_hash = args
+        .object_hash
+        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
+
+    Ok(GitInitOptions {
+        settings,
+        config_env,
+        init_mode,
+        object_hash: object_hash.into(),
+    })
+}
+
+async fn do_init(
+    ui: &mut Ui,
+    command: &CommandHelper,
+    workspace_root: &Path,
+    workspace_name: &WorkspaceName,
+    GitInitOptions {
+        settings,
+        config_env,
+        init_mode,
+        object_hash,
+    }: &GitInitOptions,
+) -> Result<(), CommandError> {
     match &init_mode {
         GitInitMode::Colocate => {
             let (workspace, repo) = Workspace::init_colocated_git(
