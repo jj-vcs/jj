@@ -168,14 +168,15 @@ pub async fn cmd_git_init(
         .map_err(|e| user_error_with_message("Failed to create workspace", e))?;
 
     let options = resolve_init_options(ui, command, args, &wc_path)?;
-    do_init(ui, command, &wc_path, WorkspaceName::DEFAULT, &options).await?;
+    let (workspace, repo) = init_workspace(&wc_path, WorkspaceName::DEFAULT, &options).await?;
 
-    let relative_wc_path = file_util::relative_path(cwd, &wc_path);
     writeln!(
         ui.status(),
         r#"Initialized repo in "{}""#,
-        relative_wc_path.display()
+        file_util::relative_path(cwd, workspace.workspace_root()).display()
     )?;
+
+    prepare_workspace(ui, command, workspace, repo, &options).await?;
 
     Ok(())
 }
@@ -258,29 +259,20 @@ fn resolve_init_options(
     })
 }
 
-async fn do_init(
-    ui: &mut Ui,
-    command: &CommandHelper,
+async fn init_workspace(
     workspace_root: &Path,
     workspace_name: &WorkspaceName,
     GitInitOptions {
         settings,
-        config_env,
+        config_env: _,
         init_mode,
         object_hash,
     }: &GitInitOptions,
-) -> Result<(), CommandError> {
-    match &init_mode {
+) -> Result<(Workspace, Arc<ReadonlyRepo>), CommandError> {
+    let (workspace, repo) = match &init_mode {
         GitInitMode::Colocate => {
-            let (workspace, repo) = Workspace::init_colocated_git(
-                settings,
-                workspace_root,
-                workspace_name,
-                *object_hash,
-            )
-            .await?;
-            let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
-            maybe_add_gitignore(&workspace_command)?;
+            Workspace::init_colocated_git(settings, workspace_root, workspace_name, *object_hash)
+                .await?
         }
         GitInitMode::External(git_repo_path) => {
             if let Ok(git_repo) = gix::open(git_repo_path) {
@@ -292,13 +284,36 @@ async fn do_init(
                     .head()
                     .map_err(|err| user_error_with_message("Failed to open git repository", err))?;
             }
-            let (workspace, repo) = Workspace::init_external_git(
-                settings,
-                workspace_root,
-                workspace_name,
-                git_repo_path,
-            )
-            .await?;
+            Workspace::init_external_git(settings, workspace_root, workspace_name, git_repo_path)
+                .await?
+        }
+        GitInitMode::Internal => {
+            Workspace::init_internal_git(settings, workspace_root, workspace_name, *object_hash)
+                .await?
+        }
+    };
+    Ok((workspace, repo))
+}
+
+/// Configures the workspace and snapshots changes as needed.
+async fn prepare_workspace(
+    ui: &Ui,
+    command: &CommandHelper,
+    workspace: Workspace,
+    repo: Arc<ReadonlyRepo>,
+    GitInitOptions {
+        settings: _,
+        config_env,
+        init_mode,
+        object_hash: _,
+    }: &GitInitOptions,
+) -> Result<(), CommandError> {
+    match &init_mode {
+        GitInitMode::Colocate => {
+            let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
+            maybe_add_gitignore(&workspace_command)?;
+        }
+        GitInitMode::External(_) => {
             // Import refs first so all the reachable commits are indexed in
             // chronological order.
             let colocated = is_colocated_git_workspace(&workspace)?;
@@ -330,10 +345,7 @@ async fn do_init(
                 )?;
             }
         }
-        GitInitMode::Internal => {
-            Workspace::init_internal_git(settings, workspace_root, workspace_name, *object_hash)
-                .await?;
-        }
+        GitInitMode::Internal => {}
     }
     Ok(())
 }
@@ -344,7 +356,7 @@ async fn do_init(
 /// This is similar to `WorkspaceCommandHelper::import_git_refs()`, but never
 /// moves the Git HEAD to the working copy parent.
 async fn init_git_refs(
-    ui: &mut Ui,
+    ui: &Ui,
     repo: Arc<ReadonlyRepo>,
     string_args: &[String],
     workspace: &Workspace,
