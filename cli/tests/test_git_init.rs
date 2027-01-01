@@ -421,13 +421,14 @@ fn test_git_init_external_non_existent_directory() {
     [EOF]
     [exit status: 1]
     ");
+    assert!(!test_env.env_root().join("repo").exists());
 }
 
 #[test]
 fn test_git_init_external_non_existent_git_directory() {
     let test_env = TestEnvironment::default();
     test_env.add_config("git.colocate = true");
-    let work_dir = test_env.work_dir("repo");
+    let work_dir = test_env.work_dir("").create_dir("repo");
     let output = test_env.run_jj_in(".", ["git", "init", "repo", "--git-repo", "repo"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
@@ -439,8 +440,8 @@ fn test_git_init_external_non_existent_git_directory() {
     [EOF]
     [exit status: 1]
     "#);
-    let jj_path = work_dir.root().join(".jj");
-    assert!(!jj_path.exists());
+    assert!(!work_dir.root().join(".jj").exists());
+    assert!(work_dir.root().exists());
 }
 
 #[test]

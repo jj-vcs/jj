@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::fs;
 use std::io;
 use std::io::Write as _;
 use std::path::Path;
@@ -162,13 +163,30 @@ pub async fn cmd_git_init(
         return Err(cli_error("--at-op is not respected"));
     }
     let cwd = command.cwd();
-    let wc_path = cwd.join(&args.destination);
-    let wc_path = file_util::create_or_reuse_dir(&wc_path)
-        .and_then(|_| dunce::canonicalize(wc_path))
+    let mut wc_path = cwd.join(&args.destination);
+    let wc_path_created = file_util::create_or_reuse_dir(&wc_path)
         .map_err(|e| user_error_with_message("Failed to create workspace", e))?;
 
-    let options = resolve_init_options(ui, command, args, &wc_path)?;
-    let (workspace, repo) = init_workspace(&wc_path, WorkspaceName::DEFAULT, &options).await?;
+    let result = async {
+        wc_path = dunce::canonicalize(&wc_path).context(&wc_path)?;
+        let options = resolve_init_options(ui, command, args, &wc_path)?;
+        let (workspace, repo) = init_workspace(&wc_path, WorkspaceName::DEFAULT, &options).await?;
+        Ok::<_, CommandError>((workspace, repo, options))
+    }
+    .await;
+    if result.is_err() && wc_path_created {
+        fs::remove_dir(&wc_path)
+            .inspect_err(|err| {
+                writeln!(
+                    ui.warning_default(),
+                    "Failed to clean up {dir}: {err}",
+                    dir = wc_path.display()
+                )
+                .ok();
+            })
+            .ok();
+    }
+    let (workspace, repo, options) = result?;
 
     writeln!(
         ui.status(),
