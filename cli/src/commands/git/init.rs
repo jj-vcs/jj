@@ -194,7 +194,13 @@ pub async fn cmd_git_init(
         file_util::relative_path(cwd, workspace.workspace_root()).display()
     )?;
 
-    prepare_workspace(ui, command, workspace, repo, &options).await?;
+    // Post-initialization failure isn't fatal, and cleaning it up isn't easy
+    // because new refs might have been created in an external Git repo.
+    prepare_workspace(ui, command, workspace, repo, &options)
+        .await
+        .map_err(|err| {
+            err.hinted("New repo is usable, but post-initialization steps may be incomplete.")
+        })?;
 
     Ok(())
 }

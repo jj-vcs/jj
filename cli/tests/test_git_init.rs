@@ -445,6 +445,43 @@ fn test_git_init_external_non_existent_git_directory() {
 }
 
 #[test]
+fn test_git_init_post_init_error() {
+    let test_env = TestEnvironment::default();
+
+    let output = test_env.run_jj_in(
+        ".",
+        [
+            "git",
+            "init",
+            "--colocate",
+            "repo",
+            "--config=revset-aliases=invalid",
+        ],
+    );
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Initialized repo in "repo"
+    Config error: Invalid type or value for revset-aliases
+    Caused by: Expected a table, but is string
+    Hint: New repo is usable, but post-initialization steps may be incomplete.
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
+    [EOF]
+    [exit status: 1]
+    "#);
+    assert!(test_env.env_root().join("repo").exists());
+
+    // No hint for workspace initialization error
+    let output = test_env.run_jj_in(".", ["git", "init", "--colocate", "repo"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: The target repo already exists
+    [EOF]
+    [exit status: 1]
+    ");
+    assert!(test_env.env_root().join("repo").exists());
+}
+
+#[test]
 fn test_git_init_colocated_via_git_repo_path() {
     let test_env = TestEnvironment::default();
     test_env.add_config("git.colocate = true");
