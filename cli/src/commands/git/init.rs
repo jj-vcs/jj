@@ -22,6 +22,7 @@ use indoc::writedoc;
 use itertools::Itertools as _;
 use jj_frontend::git_util::is_colocated_git_workspace;
 use jj_lib::file_util;
+use jj_lib::file_util::IoResultExt as _;
 use jj_lib::git;
 use jj_lib::git::GitImportOptions;
 use jj_lib::git::GitRefKind;
@@ -215,19 +216,25 @@ fn resolve_init_options(
         if !git_repo_path.ends_with(".git") {
             git_repo_path.push(".git");
             // Undo if .git doesn't exist - likely a bare repo.
-            if !git_repo_path.exists() {
+            if !git_repo_path.try_exists().context(&git_repo_path)? {
                 git_repo_path.pop();
             }
         }
         GitInitMode::External(git_repo_path)
     } else if colocate {
-        if colocated_git_repo_path.exists() {
+        if colocated_git_repo_path
+            .try_exists()
+            .context(&colocated_git_repo_path)?
+        {
             GitInitMode::External(colocated_git_repo_path)
         } else {
             GitInitMode::Colocate
         }
     } else {
-        if colocated_git_repo_path.exists() {
+        if colocated_git_repo_path
+            .try_exists()
+            .context(&colocated_git_repo_path)?
+        {
             return Err(user_error(
                 "Did not create a jj repo because there is an existing Git repo in this directory.",
             )
