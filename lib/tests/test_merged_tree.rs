@@ -2069,6 +2069,61 @@ fn test_diff_copy_tracing() -> TestResult {
     Ok(())
 }
 
+/// The source of a rename is deleted, but the target isn't in the diff. This can
+/// happen if the copy records are relative to one of the merge parents.
+#[test]
+fn test_diff_copy_tracing_unchanged_target() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let removed_path = repo_path("removed");
+    let unchanged_path = repo_path("unchanged");
+    let added_path = repo_path("added");
+    let before = create_tree(
+        repo,
+        &[(removed_path, "content"), (unchanged_path, "content")],
+    );
+    let after = create_tree(repo, &[(unchanged_path, "content")]);
+
+    let copy_records = create_copy_records(&[(removed_path, unchanged_path)]);
+    let diff: Vec<_> = before
+        .diff_with_copies(&after, &EverythingMatcher, &copy_records)
+        .map(|diff| (diff.path, diff.values.unwrap()))
+        .collect()
+        .block_on();
+    assert_eq!(
+        diff,
+        [(
+            CopiesTreeDiffEntryPath {
+                source: None,
+                target: removed_path.to_owned(),
+            },
+            Diff::new(before.path_value(removed_path).block_on()?, Merge::absent(),),
+        )]
+    );
+
+    // The deletion is omitted if another target is in the diff.
+    let after = create_tree(
+        repo,
+        &[(unchanged_path, "content"), (added_path, "content")],
+    );
+    let copy_records =
+        create_copy_records(&[(removed_path, unchanged_path), (removed_path, added_path)]);
+    let diff: Vec<_> = before
+        .diff_with_copies(&after, &EverythingMatcher, &copy_records)
+        .map(|diff| diff.path)
+        .collect()
+        .block_on();
+    assert_eq!(
+        diff,
+        [CopiesTreeDiffEntryPath {
+            source: Some((removed_path.to_owned(), CopyOperation::Rename)),
+            target: added_path.to_owned(),
+        }]
+    );
+    Ok(())
+}
+
 #[test]
 fn test_diff_copy_tracing_file_and_dir() -> TestResult {
     let test_repo = TestRepo::init();

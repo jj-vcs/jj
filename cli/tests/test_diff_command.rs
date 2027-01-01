@@ -4332,6 +4332,40 @@ fn test_diff_rename_in_merge_commit() {
 }
 
 #[test]
+fn test_diff_delete_renamed_file_in_merge_commit() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file("old", "1\n2\n3\n");
+    work_dir.run_jj(["describe", "-m", "base"]).success();
+    work_dir.run_jj(["new", "-m", "rename"]).success();
+    work_dir.remove_file("old");
+    work_dir.write_file("new", "1\n2\n3\n");
+    work_dir.run_jj(["new", "@-", "-m", "edit"]).success();
+    work_dir.write_file("old", "1\n2\n3\n4\n");
+    work_dir.run_jj(["new", "@-+", "-m", "merge"]).success();
+
+    // Resolve the conflict by deleting "old". Compared to the second parent, it
+    // was renamed to "new", but "new" is unchanged compared to the merged
+    // parents. The deletion should be shown.
+    work_dir.remove_file("old");
+    let output = work_dir.run_jj(["diff", "-s"]);
+    insta::assert_snapshot!(output, @"
+    D old
+    [EOF]
+    ");
+
+    // If "new" is also changed, the deletion is shown as part of the rename.
+    work_dir.write_file("new", "1\n2\n3\n4\n");
+    let output = work_dir.run_jj(["diff", "-s"]);
+    insta::assert_snapshot!(output, @"
+    R {old => new}
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_diff_stat_max_bar_width() {
     let test_env = TestEnvironment::default();
     test_env.add_config(
