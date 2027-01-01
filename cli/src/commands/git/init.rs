@@ -166,29 +166,13 @@ pub async fn cmd_git_init(
         .and_then(|_| dunce::canonicalize(wc_path))
         .map_err(|e| user_error_with_message("Failed to create workspace", e))?;
 
-    // Use settings for the new workspace so that conditional configs apply.
-    let (settings, config_env) =
-        command.settings_for_new_workspace(ui, &wc_path, GitBackend::NAME)?;
-
-    let colocate = if settings.get_bool("git.colocate")? {
-        !args.no_colocate
-    } else {
-        args.colocate
-    };
-
-    let object_hash = args
-        .object_hash
-        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
-
+    let options = resolve_init_options(ui, command, args, &wc_path)?;
     do_init(
         ui,
         command,
-        &settings,
-        &config_env,
         &wc_path,
         WorkspaceName::DEFAULT,
-        colocate,
-        object_hash.into(),
+        &options,
         args.git_repo.as_deref(),
     )
     .await?;
@@ -203,16 +187,53 @@ pub async fn cmd_git_init(
     Ok(())
 }
 
-#[expect(clippy::too_many_arguments)]
+#[derive(Clone, Debug)]
+struct GitInitOptions {
+    settings: UserSettings,
+    config_env: ConfigEnv,
+    colocate: bool,
+    object_hash: gix::hash::Kind,
+}
+
+fn resolve_init_options(
+    ui: &Ui,
+    command: &CommandHelper,
+    args: &GitInitArgs,
+    workspace_root: &Path,
+) -> Result<GitInitOptions, CommandError> {
+    // Use settings for the new workspace so that conditional configs apply.
+    let (settings, config_env) =
+        command.settings_for_new_workspace(ui, workspace_root, GitBackend::NAME)?;
+
+    let colocate = if settings.get_bool("git.colocate")? {
+        !args.no_colocate
+    } else {
+        args.colocate
+    };
+
+    let object_hash = args
+        .object_hash
+        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
+
+    Ok(GitInitOptions {
+        settings,
+        config_env,
+        colocate,
+        object_hash: object_hash.into(),
+    })
+}
+
 async fn do_init(
     ui: &mut Ui,
     command: &CommandHelper,
-    settings: &UserSettings,
-    config_env: &ConfigEnv,
     workspace_root: &Path,
     workspace_name: &WorkspaceName,
-    colocate: bool,
-    object_hash: gix::hash::Kind,
+    GitInitOptions {
+        settings,
+        config_env,
+        colocate,
+        object_hash,
+    }: &GitInitOptions,
     git_repo: Option<&str>,
 ) -> Result<(), CommandError> {
     #[derive(Clone, Debug)]
@@ -233,7 +254,7 @@ async fn do_init(
             }
         }
         GitInitMode::External(git_repo_path)
-    } else if colocate {
+    } else if *colocate {
         if colocated_git_repo_path.exists() {
             GitInitMode::External(colocated_git_repo_path)
         } else {
@@ -258,7 +279,7 @@ async fn do_init(
                 settings,
                 workspace_root,
                 workspace_name,
-                object_hash,
+                *object_hash,
             )
             .await?;
             let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
@@ -313,7 +334,7 @@ async fn do_init(
             }
         }
         GitInitMode::Internal => {
-            Workspace::init_internal_git(settings, workspace_root, workspace_name, object_hash)
+            Workspace::init_internal_git(settings, workspace_root, workspace_name, *object_hash)
                 .await?;
         }
     }
