@@ -21,19 +21,8 @@ runs:
     # See: <https://chadgolden.com/blog/github-actions-hosted-windows-runners-slower-than-expected-ci-and-you>
     - name: 'Set up D: drive'
       shell: pwsh
-      run: | # zizmor: ignore[github-env] all values are hardcoded literals, not attacker-controlled
+      run: | # zizmor: ignore[github-env] hardcoded literals and runner-provided $env:TMP, not attacker-controlled
         # Set up D: drive
-
-        # Short file names are disabled by default on the `D:` drive,
-        # which breaks some of our tests. Enable them.
-        #
-        # This has a slight performance penalty, and won’t be possible
-        # if we switch to ReFS/Dev Drives. The alternatives are to
-        # reduce CI coverage for the security mitigation the tests are
-        # checking, or arrange for those tests to take a separate path
-        # to a drive that supports short file names to use instead of
-        # the primary temporary directory.
-        fsutil 8dot3name set D: 0
 
         # Move the temporary directory to `D:\Temp`.
         New-Item -Path D:\ -Name Temp -ItemType directory
@@ -42,9 +31,20 @@ runs:
         $Acl.SetAccessRuleProtection($true, $true)
         Set-Acl -Path D:\Temp -AclObject $Acl
 
+        # Short file names (8.3) are not enabled on `D:` on GitHub Actions
+        # Windows runners (disabled by default on NTFS and unsupported on ReFS).
+        # Keep `TMP`, `TEMP`, `RUSTUP_HOME`, and `CARGO_HOME` on `D:`, ensure
+        # short file names are enabled on the original `$env:TMP` drive, and
+        # export `$env:TMP` via `JJ_TEST_SHORT_NAME_TEMP_DIR` for the 8.3
+        # short-name tests.
+        $ShortNameDrive = Split-Path -Path $env:TMP -Qualifier
+        fsutil 8dot3name set $ShortNameDrive 0
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
         Add-Content -Path $env:GITHUB_ENV @"
         TMP=D:\Temp
         TEMP=D:\Temp
+        JJ_TEST_SHORT_NAME_TEMP_DIR=$env:TMP
         RUSTUP_HOME=D:\.rustup
         CARGO_HOME=D:\.cargo
         "@
