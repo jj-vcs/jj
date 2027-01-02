@@ -178,14 +178,32 @@ pub fn copies_tree_diff_stream<'a>(
     copy_records: &'a CopyRecords,
 ) -> BoxStream<'a, CopiesTreeDiffEntry> {
     let concurrency = source_tree.store().concurrency();
+    let source_to_targets = copy_records
+        .iter()
+        .map(|record| (&*record.source, &*record.target))
+        .into_group_map();
+    let trees = Diff::new(source_tree.clone(), target_tree.clone());
     inner
         .filter(move |diff_entry| {
             let target_deleted = matches!(&diff_entry.values, Ok(diff) if diff.after.is_absent());
-            // Skip the "delete" entry when there is a rename.
-            let skip = target_deleted
-                && copy_records.for_target(&diff_entry.path).is_none()
-                && copy_records.has_source(&diff_entry.path);
-            ready(!skip)
+            let rename_targets = source_to_targets
+                .get(&*diff_entry.path)
+                .filter(|_| target_deleted && copy_records.for_target(&diff_entry.path).is_none());
+            let Some(rename_targets) = rename_targets.cloned() else {
+                return Either::Left(ready(true));
+            };
+            // Skip the "delete" entry when there is a rename. If the copy records are
+            // relative to one of the merge parents, the target may be unchanged between
+            // the trees. Then the rename isn't in the diff, so the entry is needed.
+            let trees = trees.clone();
+            Either::Right(async move {
+                for target in rename_targets {
+                    if is_path_changed(&trees, target).await.unwrap_or(false) {
+                        return false;
+                    }
+                }
+                true
+            })
         })
         .map(move |diff_entry| {
             let Some(CopyRecord { source, .. }) = copy_records.for_target(&diff_entry.path) else {
@@ -223,6 +241,14 @@ pub fn copies_tree_diff_stream<'a>(
         })
         .buffered(concurrency)
         .boxed()
+}
+
+async fn is_path_changed(trees: &Diff<MergedTree>, path: &RepoPath) -> BackendResult<bool> {
+    let values = Diff::new(
+        trees.before.path_value(path).await?,
+        trees.after.path_value(path).await?,
+    );
+    Ok(values.is_changed())
 }
 
 async fn resolve_copy_source(
