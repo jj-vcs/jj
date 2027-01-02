@@ -25,6 +25,7 @@ mod root;
 use std::io::Write as _;
 
 use clap::Subcommand;
+use jj_frontend::git_util::is_colocated_git_workspace;
 use jj_lib::config::ConfigFile;
 use jj_lib::config::ConfigLayer;
 use jj_lib::config::ConfigSource;
@@ -36,6 +37,7 @@ use jj_lib::ref_name::RemoteRefSymbol;
 use jj_lib::ref_name::RemoteRefSymbolBuf;
 use jj_lib::revset;
 use jj_lib::store::Store;
+use jj_lib::workspace::Workspace;
 
 use self::clone::GitCloneArgs;
 use self::clone::cmd_git_clone;
@@ -57,7 +59,6 @@ use self::remote::cmd_git_remote;
 use self::root::GitRootArgs;
 use self::root::cmd_git_root;
 use crate::cli_util::CommandHelper;
-use crate::cli_util::WorkspaceCommandHelper;
 use crate::command_error::CommandError;
 use crate::command_error::user_error_with_message;
 use crate::config::ConfigEnv;
@@ -107,13 +108,10 @@ pub async fn cmd_git(
     }
 }
 
-pub fn maybe_add_gitignore(workspace_command: &WorkspaceCommandHelper) -> Result<(), CommandError> {
-    if workspace_command.working_copy_shared_with_git() {
+pub fn maybe_add_gitignore(workspace: &Workspace) -> Result<(), CommandError> {
+    if is_colocated_git_workspace(workspace)? {
         std::fs::write(
-            workspace_command
-                .workspace_root()
-                .join(".jj")
-                .join(".gitignore"),
+            workspace.workspace_root().join(".jj").join(".gitignore"),
             "/*\n",
         )
         .map_err(|e| user_error_with_message("Failed to write .jj/.gitignore file", e))

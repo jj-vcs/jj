@@ -238,7 +238,7 @@ pub async fn cmd_workspace_add(
     let mut new_workspace_command = command.for_workable_repo(ui, new_workspace, repo)?;
     // Keep the colocated Git worktree from tracking Jujutsu's own files.
     #[cfg(feature = "git")]
-    maybe_add_gitignore(&new_workspace_command)?;
+    maybe_add_gitignore(new_workspace_command.workspace())?;
 
     let sparsity = match args.sparse_patterns {
         SparseInheritance::Full => None,

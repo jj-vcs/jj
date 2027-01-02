@@ -379,9 +379,8 @@ async fn init_workspace(
     } else {
         Workspace::init_internal_git(settings, wc_path, workspace_name, object_hash).await?
     };
-    let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
-    maybe_add_gitignore(&workspace_command)?;
-    Ok(workspace_command)
+    maybe_add_gitignore(&workspace)?;
+    command.for_workable_repo(ui, workspace, repo)
 }
 
 async fn configure_remote(
