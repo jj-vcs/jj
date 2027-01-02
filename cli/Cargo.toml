@@ -92,6 +92,7 @@ jj-lib = { workspace = true }
 maplit = { workspace = true }
 mimalloc = { workspace = true }
 once_cell = { workspace = true }
+percent-encoding = { workspace = true, optional = true }
 pest = { workspace = true }
 pollster = { workspace = true }
 rand = { workspace = true }
@@ -118,7 +119,6 @@ tracing-chrome = { workspace = true }
 tracing-subscriber = { workspace = true }
 unicode-width = { workspace = true }
 whoami = { workspace = true }
-percent-encoding = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
@@ -140,7 +140,7 @@ jj-cli = { path = ".", features = ["test-fakes"], default-features = false }
 [features]
 default = ["watchman", "git"]
 bench = ["dep:criterion"]
-git = ["jj-lib/git", "jj-frontend/git", "dep:gix"]
+git = ["jj-lib/git", "jj-frontend/git", "dep:gix", "dep:percent-encoding"]
 test-fakes = ["jj-lib/testing"]
 watchman = ["jj-lib/watchman"]
 
