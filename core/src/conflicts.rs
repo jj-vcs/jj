@@ -99,7 +99,7 @@ async fn get_file_contents(
     store: &Store,
     path: &RepoPath,
     term: Option<&FileId>,
-) -> BackendResult<BString> {
+) -> BackendResult<Option<BString>> {
     match term {
         Some(id) => {
             let mut reader = store.read_file(path, id).await?;
@@ -112,22 +112,58 @@ async fn get_file_contents(
                     id: id.clone(),
                     source: err.into(),
                 })?;
-            Ok(BString::new(content))
+            Ok(Some(BString::new(content)))
         }
-        // If the conflict had removed the file on one side, we pretend that the file
-        // was empty there.
-        None => Ok(BString::new(vec![])),
+        None => Ok(None),
     }
 }
 
+/// Reads the contents of each term of a file conflict. Absent terms are
+/// represented as `None` so they can be distinguished from empty files.
 pub async fn extract_as_single_hunk(
     merge: &Merge<Option<FileId>>,
     store: &Store,
     path: &RepoPath,
-) -> BackendResult<Merge<BString>> {
+) -> BackendResult<Merge<Option<BString>>> {
     merge
         .try_map_async(|term| get_file_contents(store, path, term.as_ref()))
         .await
+}
+
+/// Replaces any absent terms with empty contents.
+///
+/// This is useful for rendering conflicts containing absent files, since we
+/// treat absent files as if they were empty during conflict materialization.
+pub fn absent_as_empty<T: AsRef<[u8]>>(contents: &Merge<Option<T>>) -> Merge<&[u8]> {
+    contents.map(|content| content.as_ref().map_or(&[][..], T::as_ref))
+}
+
+/// Merges file contents into hunks, treating absent terms differently from
+/// empty files while merging hunks.
+///
+/// If any term is absent, the contents are only resolved if the conflict can
+/// be resolved trivially. Otherwise, the whole file is returned as a single
+/// conflict hunk (with absent terms represented as empty). This matches
+/// `MergedTree::resolve()`, which can't merge file contents if any term is
+/// absent.
+///
+/// This behavior differs from simply calling `files::merge_hunks` after
+/// replacing absent terms with empty contents, since that would simplify away
+/// any diff that replaces an absent term with an empty file.
+pub fn merge_file_hunks<T: AsRef<[u8]>>(
+    contents: &Merge<Option<T>>,
+    options: &MergeOptions,
+) -> MergeResult {
+    let contents = contents.map(|content| content.as_ref().map(AsRef::as_ref));
+    if contents.iter().all(Option::is_some) {
+        return files::merge_hunks(&absent_as_empty(&contents), options);
+    }
+    if let Some(resolved) = contents.resolve_trivial(options.same_change) {
+        return MergeResult::Resolved(BString::from(resolved.unwrap_or_default()));
+    }
+    MergeResult::Conflict(vec![
+        absent_as_empty(&contents).map(|&content| BString::from(content)),
+    ])
 }
 
 /// A type similar to `MergedTreeValue` but with associated data to include in
@@ -196,7 +232,7 @@ pub struct MaterializedFileConflictValue {
     /// File contents corresponding to the simplified `ids`.
     // TODO: or Vec<(FileId, Box<dyn Read>)> so that caller can stop reading
     // when null bytes found?
-    pub contents: Merge<BString>,
+    pub contents: Merge<Option<BString>>,
     /// Merged executable bit. `None` if there are changes in both executable
     /// bit and file absence.
     pub executable: Option<bool>,
@@ -206,7 +242,11 @@ pub struct MaterializedFileConflictValue {
 
 impl MaterializedFileConflictValue {
     pub fn merge_contents(&self, merge_options: &MergeOptions) -> MaterializedMergeResult {
-        MaterializedMergeResult::new(&self.contents, self.labels.clone(), merge_options)
+        MaterializedMergeResult::from_file_contents(
+            &self.contents,
+            self.labels.clone(),
+            merge_options,
+        )
     }
 }
 
@@ -463,12 +503,43 @@ pub enum MaterializedMergeResult {
 }
 
 impl MaterializedMergeResult {
-    pub fn new<T: AsRef<[u8]>>(
+    /// Builds a `MaterializedMergeResult` from a text merge.
+    ///
+    /// If you need to represent absent files, use [`Self::from_file_contents`]
+    /// instead to ensure that conflicts involving both absent terms and empty
+    /// files are materialized correctly.
+    pub fn from_text<T: AsRef<[u8]>>(
         contents: &Merge<T>,
         labels: ConflictLabels,
         merge_options: &MergeOptions,
     ) -> Self {
-        match files::merge_hunks(contents, merge_options) {
+        Self::from_merge_result(
+            contents,
+            labels,
+            files::merge_hunks(contents, merge_options),
+        )
+    }
+
+    /// Builds a `MaterializedMergeResult` from a merge of file contents, with
+    /// `None` representing absent terms.
+    pub fn from_file_contents<T: AsRef<[u8]>>(
+        contents: &Merge<Option<T>>,
+        labels: ConflictLabels,
+        merge_options: &MergeOptions,
+    ) -> Self {
+        Self::from_merge_result(
+            &absent_as_empty(contents),
+            labels,
+            merge_file_hunks(contents, merge_options),
+        )
+    }
+
+    fn from_merge_result<T: AsRef<[u8]>>(
+        contents: &Merge<T>,
+        labels: ConflictLabels,
+        merge_result: MergeResult,
+    ) -> Self {
+        match merge_result {
             MergeResult::Resolved(content) => Self::Resolved(content),
             MergeResult::Conflict(hunks) => {
                 Self::Conflict(MaterializedMergeConflict::new(contents, hunks, labels))
@@ -1125,7 +1196,7 @@ pub async fn update_from_content(
     let simplified_file_ids = file_ids.simplify_with_mapping(&simplified_mapping);
 
     let old_contents = extract_as_single_hunk(&simplified_file_ids, store, path).await?;
-    let old_hunks = files::merge_hunks(&old_contents, store.merge_options());
+    let old_hunks = merge_file_hunks(&old_contents, store.merge_options());
 
     // Parse conflicts from the new content using the arity of the simplified
     // conflicts.
@@ -1167,28 +1238,30 @@ pub async fn update_from_content(
 
     // Now write the new files contents we found by parsing the file with conflict
     // markers.
-    let new_file_ids: Vec<Option<FileId>> = try_join_all(zip(&contents, &simplified_file_ids).map(
-        async |(content, file_id)| -> BackendResult<Option<FileId>> {
-            if file_id.is_some() || !content.is_empty() {
-                let file_id = store.write_file(path, &mut content.as_slice()).await?;
-                Ok(Some(file_id))
-            } else {
-                // The missing side of a conflict is still represented by
-                // the empty string we materialized it as
-                Ok(None)
-            }
-        },
-    ))
-    .await?;
+    let new_file_ids: Merge<Option<FileId>> = Merge::from_vec(
+        try_join_all(zip(&contents, &simplified_file_ids).map(
+            async |(content, file_id)| -> BackendResult<Option<FileId>> {
+                if file_id.is_some() || !content.is_empty() {
+                    let file_id = store.write_file(path, &mut content.as_slice()).await?;
+                    Ok(Some(file_id))
+                } else {
+                    // The missing side of a conflict is still represented by
+                    // the empty string we materialized it as
+                    Ok(None)
+                }
+            },
+        ))
+        .await?,
+    );
 
     // If the conflict was simplified, expand the conflict to the original
     // number of sides.
-    let new_file_ids = if new_file_ids.len() != file_ids.iter().len() {
+    let new_file_ids = if new_file_ids.num_sides() != file_ids.num_sides() {
         file_ids
             .clone()
-            .update_from_simplified(Merge::from_vec(new_file_ids), &simplified_mapping)
+            .update_from_simplified(new_file_ids, &simplified_mapping)
     } else {
-        Merge::from_vec(new_file_ids)
+        new_file_ids
     };
     Ok(new_file_ids)
 }
@@ -1430,7 +1503,7 @@ mod tests {
             same_change: SameChange::Accept,
         };
         let actual_contents = String::from_utf8(
-            MaterializedMergeResult::new(&merge, ConflictLabels::unlabeled(), &merge_options)
+            MaterializedMergeResult::from_text(&merge, ConflictLabels::unlabeled(), &merge_options)
                 .materialize_to_bytes(style)
                 .into(),
         )
@@ -1492,7 +1565,7 @@ mod tests {
         // added, not one the content already carried.
         let merge = merge.map(|content| BString::from(*content));
         let materialized =
-            MaterializedMergeResult::new(&merge, ConflictLabels::unlabeled(), &merge_options)
+            MaterializedMergeResult::from_text(&merge, ConflictLabels::unlabeled(), &merge_options)
                 .materialize_to_bytes(ConflictMarkerStyle::Git);
         let hunks = parse_conflict(&materialized, 2, 7).unwrap();
         assert_eq!(hunks, vec![merge]);

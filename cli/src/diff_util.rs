@@ -44,6 +44,7 @@ use jj_lib::commit::Commit;
 use jj_lib::config::ConfigGetError;
 use jj_lib::config::ConfigGetResultExt as _;
 use jj_lib::conflict_labels::ConflictLabels;
+use jj_lib::conflicts;
 use jj_lib::conflicts::ConflictMarkerStyle;
 use jj_lib::conflicts::ConflictMaterializeOptions;
 use jj_lib::conflicts::MaterializedMergeResult;
@@ -764,10 +765,11 @@ pub fn show_diff_bytes<T: AsRef<[u8]> + Eq>(
                     let Diff { before: _, after } = paths;
                     writeln!(formatter.labeled("header"), "Modified {after}:")?;
                 }
+                let contents = contents.map(|content| content.map(Some));
                 show_color_words_diff_hunks(
                     *formatter,
                     language,
-                    contents,
+                    contents.as_ref(),
                     Diff::new(&ConflictLabels::unlabeled(), &ConflictLabels::unlabeled()),
                     options,
                     materialize_options,
@@ -855,16 +857,18 @@ impl ColorWordsDiffOptions {
 fn show_color_words_diff_hunks<T: AsRef<[u8]>>(
     formatter: &mut dyn Formatter,
     language: Option<SourceLanguage>,
-    contents: Diff<&Merge<T>>,
+    contents: Diff<&Merge<Option<T>>>,
     conflict_labels: Diff<&ConflictLabels>,
     options: &ColorWordsDiffOptions,
     materialize_options: &ConflictMaterializeOptions,
 ) -> io::Result<()> {
     let line_number = DiffLineNumber { left: 1, right: 1 };
     let labels = Diff::new("removed", "added");
-    if let (Some(left), Some(right)) = (contents.before.as_resolved(), contents.after.as_resolved())
+    if let Some(left) = contents.before.as_resolved()
+        && let Some(right) = contents.after.as_resolved()
     {
-        let contents = Diff::new(left, right).map(BStr::new);
+        let contents =
+            Diff::new(left, right).map(|content| content.as_ref().map_or(BStr::new(""), BStr::new));
         show_color_words_resolved_hunks(
             formatter,
             language,
@@ -878,8 +882,12 @@ fn show_color_words_diff_hunks<T: AsRef<[u8]>>(
     match options.conflict {
         ConflictDiffMethod::Materialize => {
             let contents = contents.zip(conflict_labels).map(|(side, labels)| {
-                MaterializedMergeResult::new(side, labels.clone(), &materialize_options.merge)
-                    .materialize_to_bytes(materialize_options.marker_style)
+                MaterializedMergeResult::from_file_contents(
+                    side,
+                    labels.clone(),
+                    &materialize_options.merge,
+                )
+                .materialize_to_bytes(materialize_options.marker_style)
             });
             show_color_words_resolved_hunks(
                 formatter,
@@ -891,7 +899,9 @@ fn show_color_words_diff_hunks<T: AsRef<[u8]>>(
             )?;
         }
         ConflictDiffMethod::Pair => {
-            let contents = contents.map(|side| files::merge(side, &materialize_options.merge));
+            let contents = contents.map(|side| {
+                conflicts::merge_file_hunks(side, &materialize_options.merge).to_merge()
+            });
             show_color_words_conflict_hunks(
                 formatter,
                 language,
@@ -1420,8 +1430,12 @@ async fn diff_content(
         value,
         |content| content,
         |contents, labels| {
-            MaterializedMergeResult::new(&contents, labels, &materialize_options.merge)
-                .materialize_to_bytes(materialize_options.marker_style)
+            MaterializedMergeResult::from_file_contents(
+                &contents,
+                labels,
+                &materialize_options.merge,
+            )
+            .materialize_to_bytes(materialize_options.marker_style)
         },
     )
     .await
@@ -1429,7 +1443,7 @@ async fn diff_content(
 
 #[derive(PartialEq, Eq, Debug)]
 struct DiffContentAsMerge {
-    file_content: Merge<BString>,
+    file_content: Merge<Option<BString>>,
     conflict_labels: ConflictLabels,
 }
 
@@ -1437,7 +1451,7 @@ impl DiffContentAsMerge {
     pub fn is_empty(&self) -> bool {
         self.file_content
             .as_resolved()
-            .is_some_and(|c| c.is_empty())
+            .is_some_and(|c| c.as_ref().is_none_or(|c| c.is_empty()))
     }
 }
 
@@ -1449,7 +1463,7 @@ async fn diff_content_as_merge(
         path,
         value,
         |contents| DiffContentAsMerge {
-            file_content: Merge::resolved(contents),
+            file_content: Merge::resolved(Some(contents)),
             conflict_labels: ConflictLabels::unlabeled(),
         },
         |contents, labels| DiffContentAsMerge {
@@ -1464,7 +1478,7 @@ async fn diff_content_with<T>(
     path: &RepoPath,
     value: MaterializedTreeValue,
     map_resolved: impl FnOnce(BString) -> T,
-    map_conflict: impl FnOnce(Merge<BString>, ConflictLabels) -> T,
+    map_conflict: impl FnOnce(Merge<Option<BString>>, ConflictLabels) -> T,
 ) -> BackendResult<FileContent<T>> {
     match value {
         MaterializedTreeValue::Absent => Ok(FileContent {
@@ -1533,7 +1547,7 @@ pub async fn show_color_words_diff(
     options: &ColorWordsDiffOptions,
     materialize_options: &ConflictMaterializeOptions,
 ) -> Result<(), DiffRenderError> {
-    let empty_content = || Merge::resolved(BString::default());
+    let empty_content = || Merge::resolved(Some(BString::default()));
     let mut diff_stream = materialized_diff_stream(store, tree_diff, conflict_labels);
     while let Some(MaterializedTreeDiffEntry { path, values }) = diff_stream.next().await {
         let left_path = path.source();
@@ -2030,7 +2044,7 @@ fn show_git_diff_texts<T: AsRef<[u8]>>(
     let contents = contents.map(|content| match content.as_resolved() {
         Some(text) => Cow::Borrowed(BStr::new(text)),
         None => Cow::Owned(
-            MaterializedMergeResult::new(
+            MaterializedMergeResult::from_text(
                 content,
                 ConflictLabels::unlabeled(),
                 &materialize_options.merge,

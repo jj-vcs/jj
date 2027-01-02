@@ -161,11 +161,13 @@ pub(crate) async fn cmd_file_search(
             MaterializedTreeValue::FileConflict(materialized_file_value) => {
                 let ui_path = workspace_command.format_file_path(&path);
                 // TODO: Optionally also print the conflict side
-                let mut adds = materialized_file_value.contents.adds();
+                // Absent sides can't match anything
+                let mut adds = materialized_file_value.contents.adds().flatten();
                 if !args.binary_as_text
                     && materialized_file_value
                         .contents
                         .adds()
+                        .flatten()
                         .any(|c| file_util::is_binary(c))
                 {
                     // At least one side looks binary; treat the whole file as
