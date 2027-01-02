@@ -517,6 +517,8 @@ fn test_abandon_tracking_bookmarks() {
     [EOF]
     ");
 
+    let setup_opid = local_dir.current_operation_id();
+
     let output = local_dir.run_jj(["abandon", "foo"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
@@ -526,6 +528,7 @@ fn test_abandon_tracking_bookmarks() {
     Hint: Deleted bookmarks can be pushed by name or all at once with `jj git push --deleted`.
     [EOF]
     ");
+
     let output = local_dir.run_jj(["abandon", "bar"]);
     insta::assert_snapshot!(output, @"
     ------- stderr -------
@@ -534,6 +537,20 @@ fn test_abandon_tracking_bookmarks() {
     Deleted bookmarks: bar
     Working copy  (@) now at: vruxwmqv b64f323d (empty) (no description set)
     Parent commit (@-)      : zzzzzzzz 00000000 (empty) (no description set)
+    [EOF]
+    ");
+
+    local_dir.run_jj(["op", "restore", &setup_opid]).success();
+    let output = local_dir.run_jj([
+        "abandon",
+        "foo",
+        "--config=hints.push-deleted-bookmarks=false",
+    ]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Abandoned 1 commits:
+      qpvuntsm e8849ae1 foo | (empty) (no description set)
+    Deleted bookmarks: foo
     [EOF]
     ");
 }

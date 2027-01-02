@@ -3041,6 +3041,25 @@ fn test_bookmark_list_tracked() -> TestResult {
     [EOF]
     ");
 
+    let output = local_dir.run_jj([
+        "bookmark",
+        "list",
+        "--tracked",
+        "--remote",
+        "origin",
+        "--config",
+        "hints.push-deleted-bookmarks=false",
+    ]);
+    insta::assert_snapshot!(output, @"
+    remote-delete (deleted)
+      @origin: vruxwmqv b32031cf (empty) remote-delete
+    remote-sync: rlvkpnrz 7a07dbee (empty) remote-sync
+      @origin: rlvkpnrz 7a07dbee (empty) remote-sync
+    remote-unsync: nmzmmopx 2a685e16 (empty) local-only
+      @origin (ahead by 1 commits, behind by 1 commits): zsuskuln 553203ba (empty) remote-unsync
+    [EOF]
+    ");
+
     let output = local_dir.run_jj(["bookmark", "list", "--tracked", "--remote=git"]);
     insta::assert_snapshot!(output, @"
     local-only: nmzmmopx 2a685e16 (empty) local-only
@@ -3075,6 +3094,7 @@ fn test_bookmark_list_tracked() -> TestResult {
       @origin (ahead by 1 commits, behind by 1 commits): zsuskuln 553203ba (empty) remote-unsync
     [EOF]
     ");
+
     Ok(())
 }
 
