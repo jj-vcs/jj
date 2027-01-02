@@ -4332,6 +4332,29 @@ fn test_diff_rename_in_merge_commit() {
 }
 
 #[test]
+fn test_diff_deleted_file_with_multiple_targets() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file("original", "a\nb\nc\nd\n");
+    work_dir.run_jj(["new"]).success();
+    work_dir.remove_file("original");
+    work_dir.write_file("target1", "a\nb\nc\nd\n");
+    work_dir.write_file("target2", "a\nb\nc\nd\ne\n");
+    work_dir.write_file("target3", "a\nb\nc\nd\nf\n");
+
+    // Only the first target is a rename.
+    let output = work_dir.run_jj(["diff", "-s"]);
+    insta::assert_snapshot!(output.normalize_backslash(), @"
+    R {original => target1}
+    C {original => target2}
+    C {original => target3}
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_diff_stat_max_bar_width() {
     let test_env = TestEnvironment::default();
     test_env.add_config(

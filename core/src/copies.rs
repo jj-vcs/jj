@@ -119,10 +119,10 @@ impl CopyRecords {
     }
 }
 
-/// Whether or not the source path was deleted.
+/// Whether the source path was copied or renamed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CopyOperation {
-    /// The source path was not deleted.
+    /// The source path was not deleted, or was renamed to another destination.
     Copy,
     /// The source path was renamed to the destination.
     Rename,
@@ -178,6 +178,7 @@ pub fn copies_tree_diff_stream<'a>(
     copy_records: &'a CopyRecords,
 ) -> BoxStream<'a, CopiesTreeDiffEntry> {
     let concurrency = source_tree.store().concurrency();
+    let mut seen_sources = HashSet::new();
     inner
         .filter(move |diff_entry| {
             let target_deleted = matches!(&diff_entry.values, Ok(diff) if diff.after.is_absent());
@@ -197,6 +198,8 @@ pub fn copies_tree_diff_stream<'a>(
                     values: diff_entry.values,
                 }));
             };
+            // If a deleted source has multiple targets, only the first one is a rename.
+            let is_first_target = seen_sources.insert(source);
             let source_tree = source_tree.clone();
             let target_tree = target_tree.clone();
             Either::Right(async move {
@@ -204,6 +207,7 @@ pub fn copies_tree_diff_stream<'a>(
                     &source_tree,
                     &target_tree,
                     source,
+                    is_first_target,
                     diff_entry.values,
                 )
                 .await
@@ -229,13 +233,15 @@ async fn resolve_copy_source(
     source_tree: &MergedTree,
     target_tree: &MergedTree,
     source: &RepoPath,
+    is_first_target: bool,
     values: BackendResult<Diff<MergedTreeValue>>,
 ) -> BackendResult<(CopyOperation, Diff<MergedTreeValue>)> {
     let target_value = values?.after;
     let source_value = source_tree.path_value(source).await?;
-    // If the source path is deleted in the target tree, it's a rename.
     let source_value_at_target = target_tree.path_value(source).await?;
-    let copy_op = if source_value_at_target.is_absent() || source_value_at_target.is_tree() {
+    let source_deleted = source_value_at_target.is_absent() || source_value_at_target.is_tree();
+    // If the source path is deleted in the target tree, it's a rename.
+    let copy_op = if source_deleted && is_first_target {
         CopyOperation::Rename
     } else {
         CopyOperation::Copy

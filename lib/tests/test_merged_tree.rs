@@ -2147,6 +2147,45 @@ fn test_diff_copy_tracing_file_and_dir() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn test_diff_copy_tracing_multiple_targets() {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let source = repo_path("source");
+    let targets = ["target1", "target2", "target3"].map(repo_path);
+    let copy_records = create_copy_records(&targets.map(|target| (source, target)));
+    let after = create_tree(repo, &targets.map(|target| (target, "content")));
+    let copy_operations = |before: &MergedTree| -> Vec<_> {
+        before
+            .diff_with_copies(&after, &EverythingMatcher, &copy_records)
+            .map(|diff| (diff.path.target.clone(), diff.path.copy_operation()))
+            .collect()
+            .block_on()
+    };
+
+    // Only the first target is a rename.
+    let before = create_tree(repo, &[(source, "content")]);
+    assert_eq!(
+        copy_operations(&before),
+        [
+            (targets[0].to_owned(), Some(CopyOperation::Rename)),
+            (targets[1].to_owned(), Some(CopyOperation::Copy)),
+            (targets[2].to_owned(), Some(CopyOperation::Copy)),
+        ]
+    );
+
+    // An unchanged target isn't part of the diff.
+    let before = create_tree(repo, &[(source, "content"), (targets[0], "content")]);
+    assert_eq!(
+        copy_operations(&before),
+        [
+            (targets[1].to_owned(), Some(CopyOperation::Rename)),
+            (targets[2].to_owned(), Some(CopyOperation::Copy)),
+        ]
+    );
+}
+
 /// Diff two conflicted trees
 #[test]
 fn test_diff_conflicted() -> TestResult {
