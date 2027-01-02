@@ -35,6 +35,7 @@ use jj_lib::fix::RegionsToFormat;
 use jj_lib::fix::compute_changed_ranges;
 use jj_lib::fix::compute_file_line_count;
 use jj_lib::fix::fix_files;
+use jj_lib::matchers::Matchee;
 use jj_lib::matchers::Matcher;
 use jj_lib::repo::Repo as _;
 use jj_lib::revset::RevsetStreamExt as _;
@@ -313,7 +314,11 @@ async fn fix_one_file(
     let mut matching_tools = tools_config
         .tools
         .iter()
-        .filter(|tool_config| tool_config.matcher.matches(&file_to_fix.repo_path))
+        .filter(|tool_config| {
+            tool_config
+                .matcher
+                .matches(Matchee::new(&file_to_fix.repo_path))
+        })
         .peekable();
 
     if matching_tools.peek().is_none() {

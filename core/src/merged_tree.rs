@@ -44,7 +44,9 @@ use crate::copies::CopyHistoryTreeDiffEntry;
 use crate::copies::CopyRecords;
 use crate::copies::copies_tree_diff_stream;
 use crate::filtered_tree_writer::FilteredTreeWriter;
+use crate::matchers::ConflictStatus;
 use crate::matchers::EverythingMatcher;
+use crate::matchers::Matchee;
 use crate::matchers::Matcher;
 use crate::merge::Diff;
 use crate::merge::Merge;
@@ -289,13 +291,38 @@ impl MergedTree {
         &self,
         matcher: &'matcher dyn Matcher,
     ) -> TreeEntriesStream<'matcher> {
+        self.entries_matching_impl(None, matcher)
+    }
+
+    /// Like `entries_matching()`, but entries are matched with their conflict
+    /// state relative to `base`: an entry that isn't conflicted in this tree
+    /// but is conflicted at the same path in `base` is reported to the
+    /// matcher as [`ConflictStatus::Resolved`].
+    ///
+    /// Only entries present in this tree are emitted, so paths resolved by
+    /// deletion are not included. Use `diff_stream()` to find those.
+    pub fn entries_matching_with_base<'matcher>(
+        &self,
+        base: &Self,
+        matcher: &'matcher dyn Matcher,
+    ) -> TreeEntriesStream<'matcher> {
+        self.entries_matching_impl(Some(base), matcher)
+    }
+
+    fn entries_matching_impl<'matcher>(
+        &self,
+        base: Option<&Self>,
+        matcher: &'matcher dyn Matcher,
+    ) -> TreeEntriesStream<'matcher> {
+        assert!(base.is_none_or(|base| Arc::ptr_eq(self.store(), base.store())));
         let mut queue = TreeWalkQueue::new(self.store().concurrency());
         let root = RepoPathBuf::root();
         if !matcher.visit(&root).is_nothing() {
-            let root_trees_fut = read_trees(
+            let root_trees_fut = read_trees_with_base(
                 self.store.clone(),
                 root.clone(),
                 self.to_merged_tree_value(),
+                base.map(|base| base.to_merged_tree_value()),
             );
             queue.schedule(root, root_trees_fut);
         }
@@ -507,33 +534,87 @@ async fn read_trees(
     Ok(trees)
 }
 
+/// Gets the given trees if `values` are trees, otherwise an empty tree.
+async fn read_trees_or_empty(
+    store: Arc<Store>,
+    dir: RepoPathBuf,
+    value: MergedTreeValue,
+) -> BackendResult<Merge<Tree>> {
+    let trees = value.to_tree_merge(&store, &dir).await?;
+    Ok(trees.unwrap_or_else(|| Merge::resolved(Tree::empty(store, dir))))
+}
+
+/// Reads the trees for `value`, which must be a tree, along with the base
+/// trees at the same path (empty if the base isn't a tree there).
+async fn read_trees_with_base(
+    store: Arc<Store>,
+    dir: RepoPathBuf,
+    value: MergedTreeValue,
+    base_value: Option<MergedTreeValue>,
+) -> BackendResult<(Merge<Tree>, Option<Merge<Tree>>)> {
+    let base_trees_fut = async {
+        match base_value {
+            Some(base_value) => read_trees_or_empty(store.clone(), dir.clone(), base_value)
+                .await
+                .map(Some),
+            None => Ok(None),
+        }
+    };
+    try_join(
+        read_trees(store.clone(), dir.clone(), value),
+        base_trees_fut,
+    )
+    .await
+}
+
 /// Visits the entries in a tree, reading subtrees concurrently.
+///
+/// If a base tree is given, it's walked in lockstep so that entries resolved
+/// relative to it can be reported to the matcher as [`ConflictStatus::Resolved`].
 struct TreeEntriesVisitor<'matcher> {
     store: Arc<Store>,
     matcher: &'matcher dyn Matcher,
 }
 
 impl<'matcher> TreeWalkVisitor<'matcher> for TreeEntriesVisitor<'matcher> {
-    type Work = Merge<Tree>;
+    type Work = (Merge<Tree>, Option<Merge<Tree>>);
     type Item = MergedTreeValue;
 
     fn visit(
         &self,
         dir: &RepoPath,
-        trees: Self::Work,
+        (trees, base_trees): Self::Work,
         queue: &mut TreeWalkQueue<'matcher, Self::Work, Self::Item>,
     ) {
         for (name, value) in all_tree_entries(&trees) {
             let path = dir.join(name);
+            let base_value = base_trees.as_ref().map(|base_trees| base_trees.value(name));
             if value.is_tree() {
                 // TODO: Handle the other cases (specific files and trees)
                 if self.matcher.visit(&path).is_nothing() {
                     continue;
                 }
-                let trees_fut = read_trees(self.store.clone(), path.clone(), value.cloned());
+                let trees_fut = read_trees_with_base(
+                    self.store.clone(),
+                    path.clone(),
+                    value.cloned(),
+                    base_value.map(|base_value| base_value.cloned()),
+                );
                 queue.schedule(path, trees_fut);
-            } else if value.is_present() && self.matcher.matches(&path) {
-                queue.emit(path, value.cloned());
+            } else if value.is_present() {
+                let conflict = if value.is_path_conflict() {
+                    Some(ConflictStatus::Conflicted)
+                } else if base_value.is_some_and(|base_value| base_value.is_path_conflict()) {
+                    Some(ConflictStatus::Resolved)
+                } else {
+                    None
+                };
+                if self
+                    .matcher
+                    .matches(Matchee::new_with_conflict(&path, conflict))
+                {
+                    queue.emit(path, value.cloned());
+                }
             }
         }
     }
@@ -570,7 +651,10 @@ impl<'matcher> TreeWalkVisitor<'matcher> for ConflictsVisitor<'matcher> {
                 }
                 let trees_fut = read_trees(self.store.clone(), path.clone(), value.cloned());
                 queue.schedule(path, trees_fut);
-            } else if self.matcher.matches(&path) {
+            } else if self.matcher.matches(Matchee::new_with_conflict(
+                &path,
+                Some(ConflictStatus::Conflicted),
+            )) {
                 // Otherwise this is a conflict between files, trees, etc. If they could be
                 // automatically resolved, they should have been when the top-level tree
                 // conflict was written, so we assume that they can't be.
@@ -606,14 +690,15 @@ impl<'matcher> TreeDiffStreamImpl<'matcher> {
         let merged_tree1 = tree1.to_merged_tree_value();
         let merged_tree2 = tree2.to_merged_tree_value();
         let root_diff = Diff::new(merged_tree1.clone(), merged_tree2.clone());
+
         if root_diff.is_changed() {
-            if matcher.matches(&dir) {
+            if matcher.matches(Matchee::new(&dir)) {
                 queue.emit(dir.clone(), root_diff);
             }
             if !matcher.visit(&dir).is_nothing() {
                 let root_trees_fut = try_join(
-                    TreeDiffVisitor::trees(store.clone(), dir.clone(), merged_tree1),
-                    TreeDiffVisitor::trees(store.clone(), dir.clone(), merged_tree2),
+                    read_trees_or_empty(store.clone(), dir.clone(), merged_tree1),
+                    read_trees_or_empty(store.clone(), dir.clone(), merged_tree2),
                 );
                 queue.schedule(dir, root_trees_fut);
             }
@@ -640,18 +725,6 @@ struct TreeDiffVisitor<'matcher> {
     matcher: &'matcher dyn Matcher,
 }
 
-impl TreeDiffVisitor<'_> {
-    /// Gets the given trees if `values` are trees, otherwise an empty tree.
-    async fn trees(
-        store: Arc<Store>,
-        dir: RepoPathBuf,
-        values: MergedTreeValue,
-    ) -> BackendResult<Merge<Tree>> {
-        let trees = values.to_tree_merge(&store, &dir).await?;
-        Ok(trees.unwrap_or_else(|| Merge::resolved(Tree::empty(store, dir))))
-    }
-}
-
 impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
     type Work = (Merge<Tree>, Merge<Tree>);
     type Item = Diff<MergedTreeValue>;
@@ -666,11 +739,22 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
             let path = dir.join(basename);
             let tree_before = diff.before.is_tree();
             let tree_after = diff.after.is_tree();
+            let conflict = match (
+                diff.before.is_path_conflict(),
+                diff.after.is_path_conflict(),
+            ) {
+                (_, true) => Some(ConflictStatus::Conflicted),
+                (true, false) => Some(ConflictStatus::Resolved),
+                (false, false) => None,
+            };
             // Check if trees and files match, but only if either side is a tree or a file
             // (don't query the matcher unnecessarily).
             let tree_matches =
                 (tree_before || tree_after) && !self.matcher.visit(&path).is_nothing();
-            let file_matches = (!tree_before || !tree_after) && self.matcher.matches(&path);
+            let file_matches = (!tree_before || !tree_after)
+                && self
+                    .matcher
+                    .matches(Matchee::new_with_conflict(&path, conflict));
 
             // Replace trees or files that don't match by `Merge::absent()`
             let before = if (tree_before && tree_matches) || (!tree_before && file_matches) {
@@ -687,16 +771,20 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeDiffVisitor<'matcher> {
                 continue;
             }
 
-            if file_matches || self.matcher.matches(&path) {
+            if file_matches
+                || self
+                    .matcher
+                    .matches(Matchee::new_with_conflict(&path, conflict))
+            {
                 queue.emit(path.clone(), Diff::new(before.cloned(), after.cloned()));
             }
 
             // If the path was a tree on either side of the diff, read those trees.
             if tree_matches {
                 let before_tree_future =
-                    Self::trees(self.store.clone(), path.clone(), before.cloned());
+                    read_trees_or_empty(self.store.clone(), path.clone(), before.cloned());
                 let after_tree_future =
-                    Self::trees(self.store.clone(), path.clone(), after.cloned());
+                    read_trees_or_empty(self.store.clone(), path.clone(), after.cloned());
                 queue.schedule(path, try_join(before_tree_future, after_tree_future));
             }
         }

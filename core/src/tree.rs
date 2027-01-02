@@ -34,6 +34,7 @@ use crate::backend::MergedTreeValueExt as _;
 use crate::backend::TreeEntriesNonRecursiveIterator;
 use crate::backend::TreeId;
 use crate::backend::TreeValue;
+use crate::matchers::Matchee;
 use crate::matchers::Matcher;
 use crate::merge::Merge;
 use crate::repo_path::RepoPath;
@@ -225,7 +226,7 @@ impl<'matcher> TreeWalkVisitor<'matcher> for TreeEntriesVisitor<'matcher> {
                     queue.schedule(path.clone(), async move { store.get_tree(path, &id).await });
                 }
                 value => {
-                    if self.matcher.matches(&path) {
+                    if self.matcher.matches(Matchee::new(&path)) {
                         queue.emit(path, value.clone());
                     }
                 }

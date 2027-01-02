@@ -76,6 +76,7 @@ use jj_core::matchers::DifferenceMatcher;
 use jj_core::matchers::EverythingMatcher;
 use jj_core::matchers::FilesMatcher;
 use jj_core::matchers::IntersectionMatcher;
+use jj_core::matchers::Matchee;
 use jj_core::matchers::Matcher;
 use jj_core::matchers::PrefixMatcher;
 use jj_core::matchers::UnionMatcher;
@@ -1733,7 +1734,10 @@ impl FileSnapshotter<'_> {
         }
 
         let ignore_fallback_repo_path = repo_dir.join(file_name);
-        if self.sparse_matcher.matches(&ignore_fallback_repo_path) {
+        if self
+            .sparse_matcher
+            .matches(Matchee::new(&ignore_fallback_repo_path))
+        {
             // The file should have been materialized, so its absence means it was deleted from the working copy.
             return Ok(None);
         }
@@ -1839,18 +1843,19 @@ impl FileSnapshotter<'_> {
             // Whether or not the directory path matches, any child file entries
             // shouldn't be touched within the current recursion step.
             Ok(Some((PresentDirEntryKind::Dir, name_string)))
-        } else if self.matcher.matches(&path) {
+        } else if self.matcher.matches(Matchee::new(&path)) {
             if let Some(progress) = self.progress {
                 progress(&path);
             }
             if maybe_current_file_state.is_none()
-                && (git_ignore.matches_file(&path) && !self.force_tracking_matcher.matches(&path))
+                && (git_ignore.matches_file(&path)
+                    && !self.force_tracking_matcher.matches(Matchee::new(&path)))
             {
                 // If it wasn't already tracked and it matches
                 // the ignored paths, then ignore it.
                 Ok(None)
             } else if maybe_current_file_state.is_none()
-                && !self.start_tracking_matcher.matches(&path)
+                && !self.start_tracking_matcher.matches(Matchee::new(&path))
             {
                 // Leave the file untracked
                 self.untracked_paths_tx
@@ -1864,7 +1869,7 @@ impl FileSnapshotter<'_> {
                 })?;
                 if maybe_current_file_state.is_none()
                     && (metadata.len() > self.max_new_file_size
-                        && !self.force_tracking_matcher.matches(&path))
+                        && !self.force_tracking_matcher.matches(Matchee::new(&path)))
                 {
                     // Leave the large file untracked
                     let reason = UntrackedReason::FileTooLarge {
@@ -1900,7 +1905,7 @@ impl FileSnapshotter<'_> {
             if current_file_state.file_type == FileType::GitSubmodule {
                 continue;
             }
-            if !self.matcher.matches(tracked_path) {
+            if !self.matcher.matches(Matchee::new(tracked_path)) {
                 continue;
             }
             let disk_path = tracked_path.to_fs_path(&self.tree_state.working_copy_path)?;
@@ -1986,7 +1991,7 @@ impl FileSnapshotter<'_> {
             .flat_map(|(_, chunk)| chunk)
             // Whether or not the entry exists, submodule should be ignored
             .filter(|(_, state)| state.file_type != FileType::GitSubmodule)
-            .filter(|(path, _)| self.matcher.matches(path))
+            .filter(|(path, _)| self.matcher.matches(Matchee::new(path)))
             .try_for_each(|(path, _)| self.deleted_files_tx.send(path.to_owned()))
             .ok();
     }

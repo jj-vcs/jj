@@ -5522,6 +5522,77 @@ fn test_evaluate_expression_file_merged_parents(indexed: bool) {
     assert_eq!(query("diff_lines_removed(regex:'[1234]', 'file2')"), vec![]);
 }
 
+#[test_case(false; "without changed-path index")]
+#[test_case(true; "with changed-path index")]
+fn test_evaluate_expression_file_conflict_state(indexed: bool) -> TestResult {
+    let test_workspace = TestWorkspace::init();
+    let repo = if indexed {
+        build_changed_path_index(&test_workspace.repo)
+    } else {
+        test_workspace.repo.clone()
+    };
+
+    let mut tx = repo.start_transaction();
+    let mut_repo = tx.repo_mut();
+
+    let file_path1 = repo_path("file1");
+    let file_path2 = repo_path("file2");
+    let tree =
+        |content1, content2| create_tree(&repo, &[(file_path1, content1), (file_path2, content2)]);
+    let merge = |base, side1, side2| {
+        MergedTree::merge(Merge::from_vec(vec![
+            (side1, "side 1".into()),
+            (base, "base".into()),
+            (side2, "side 2".into()),
+        ]))
+        .block_on()
+    };
+
+    // commit4 merges commit2 and commit3, conflicting both files. commit5
+    // resolves file1, and commit6 edits file2 while leaving it conflicted.
+    let tree1 = tree("base\n", "base\n");
+    let tree2 = tree("a\n", "a\n");
+    let tree3 = tree("b\n", "b\n");
+    let tree4 = merge(tree1.clone(), tree2.clone(), tree3.clone())?;
+    let tree5 = merge(
+        tree("resolved\n", "base\n"),
+        tree("resolved\n", "a\n"),
+        tree("resolved\n", "b\n"),
+    )?;
+    let tree6 = merge(tree1.clone(), tree2.clone(), tree("b\n", "b edited\n"))?;
+
+    let mut create_commit = |parent_ids, tree| mut_repo.new_commit(parent_ids, tree).write_unwrap();
+    let commit1 = create_commit(vec![repo.store().root_commit_id().clone()], tree1);
+    let commit2 = create_commit(vec![commit1.id().clone()], tree2);
+    let commit3 = create_commit(vec![commit1.id().clone()], tree3);
+    let commit4 = create_commit(vec![commit2.id().clone(), commit3.id().clone()], tree4);
+    let commit5 = create_commit(vec![commit4.id().clone()], tree5);
+    let commit6 = create_commit(vec![commit4.id().clone()], tree6);
+
+    let query = |revset_str: &str| {
+        resolve_commit_ids_in_workspace(
+            mut_repo,
+            revset_str,
+            &test_workspace.workspace,
+            Some(test_workspace.workspace.workspace_root()),
+        )
+    };
+
+    assert_eq!(query("files(resolved())"), vec![commit5.id().clone()]);
+    assert_eq!(query("files(conflicted())"), vec![commit6.id().clone()]);
+
+    assert_eq!(
+        query("diff_lines('*resolved*', resolved())"),
+        vec![commit5.id().clone()]
+    );
+    assert_eq!(
+        query("diff_lines('*edited*', conflicted())"),
+        vec![commit6.id().clone()]
+    );
+    assert_eq!(query("diff_lines('*edited*', resolved())"), vec![]);
+    Ok(())
+}
+
 #[test]
 fn test_evaluate_expression_conflict() -> TestResult {
     let test_workspace = TestWorkspace::init();

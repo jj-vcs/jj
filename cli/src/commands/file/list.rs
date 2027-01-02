@@ -15,6 +15,7 @@
 use clap_complete::ArgValueCandidates;
 use clap_complete::ArgValueCompleter;
 use futures::StreamExt as _;
+use jj_lib::repo::Repo as _;
 use tracing::instrument;
 
 use crate::cli_util::CommandHelper;
@@ -80,9 +81,19 @@ pub(crate) async fn cmd_file_list(
             .labeled(["file_list"])
     };
 
+    // `resolved()` is relative to the parents, so only merge them if needed
+    let parent_tree = if fileset_expression.needs_conflict_state() {
+        Some(commit.parent_tree(workspace_command.repo().index()).await?)
+    } else {
+        None
+    };
+
     ui.request_pager();
     let mut formatter = ui.stdout_formatter();
-    let mut entries = tree.entries_matching(matcher.as_ref());
+    let mut entries = match &parent_tree {
+        Some(parent_tree) => tree.entries_matching_with_base(parent_tree, matcher.as_ref()),
+        None => tree.entries_matching(matcher.as_ref()),
+    };
     while let Some((path, value)) = entries.next().await {
         let entry = TreeEntry {
             path,
