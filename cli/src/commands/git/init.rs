@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::fs;
 use std::io;
 use std::io::Write as _;
 use std::path::Path;
@@ -22,6 +23,7 @@ use indoc::writedoc;
 use itertools::Itertools as _;
 use jj_frontend::git_util::is_colocated_git_workspace;
 use jj_lib::file_util;
+use jj_lib::file_util::IoResultExt as _;
 use jj_lib::git;
 use jj_lib::git::GitImportOptions;
 use jj_lib::git::GitRefKind;
@@ -161,86 +163,103 @@ pub async fn cmd_git_init(
         return Err(cli_error("--at-op is not respected"));
     }
     let cwd = command.cwd();
-    let wc_path = cwd.join(&args.destination);
-    let wc_path = file_util::create_or_reuse_dir(&wc_path)
-        .and_then(|_| dunce::canonicalize(wc_path))
+    let mut wc_path = cwd.join(&args.destination);
+    let wc_path_created = file_util::create_or_reuse_dir(&wc_path)
         .map_err(|e| user_error_with_message("Failed to create workspace", e))?;
 
+    let result = async {
+        wc_path = dunce::canonicalize(&wc_path).context(&wc_path)?;
+        let options = resolve_init_options(ui, command, args, &wc_path)?;
+        let (workspace, repo) = init_workspace(&wc_path, WorkspaceName::DEFAULT, &options).await?;
+        Ok::<_, CommandError>((workspace, repo, options))
+    }
+    .await;
+    if result.is_err() && wc_path_created {
+        fs::remove_dir(&wc_path)
+            .inspect_err(|err| {
+                writeln!(
+                    ui.warning_default(),
+                    "Failed to clean up {dir}: {err}",
+                    dir = wc_path.display()
+                )
+                .ok();
+            })
+            .ok();
+    }
+    let (workspace, repo, options) = result?;
+
+    writeln!(
+        ui.status(),
+        r#"Initialized repo in "{}""#,
+        file_util::relative_path(cwd, workspace.workspace_root()).display()
+    )?;
+
+    // Post-initialization failure isn't fatal, and cleaning it up isn't easy
+    // because new refs might have been created in an external Git repo.
+    prepare_workspace(ui, command, workspace, repo, &options)
+        .await
+        .map_err(|err| {
+            err.hinted("New repo is usable, but post-initialization steps may be incomplete.")
+        })?;
+
+    Ok(())
+}
+
+#[derive(Clone, Debug)]
+struct GitInitOptions {
+    settings: UserSettings,
+    config_env: ConfigEnv,
+    init_mode: GitInitMode,
+    object_hash: gix::hash::Kind,
+}
+
+#[derive(Clone, Debug)]
+enum GitInitMode {
+    Colocate,
+    External(PathBuf),
+    Internal,
+}
+
+fn resolve_init_options(
+    ui: &Ui,
+    command: &CommandHelper,
+    args: &GitInitArgs,
+    workspace_root: &Path,
+) -> Result<GitInitOptions, CommandError> {
     // Use settings for the new workspace so that conditional configs apply.
     let (settings, config_env) =
-        command.settings_for_new_workspace(ui, &wc_path, GitBackend::NAME)?;
+        command.settings_for_new_workspace(ui, workspace_root, GitBackend::NAME)?;
 
     let colocate = if settings.get_bool("git.colocate")? {
         !args.no_colocate
     } else {
         args.colocate
     };
-
-    let object_hash = args
-        .object_hash
-        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
-
-    do_init(
-        ui,
-        command,
-        &settings,
-        &config_env,
-        &wc_path,
-        WorkspaceName::DEFAULT,
-        colocate,
-        object_hash.into(),
-        args.git_repo.as_deref(),
-    )
-    .await?;
-
-    let relative_wc_path = file_util::relative_path(cwd, &wc_path);
-    writeln!(
-        ui.status(),
-        r#"Initialized repo in "{}""#,
-        relative_wc_path.display()
-    )?;
-
-    Ok(())
-}
-
-#[expect(clippy::too_many_arguments)]
-async fn do_init(
-    ui: &mut Ui,
-    command: &CommandHelper,
-    settings: &UserSettings,
-    config_env: &ConfigEnv,
-    workspace_root: &Path,
-    workspace_name: &WorkspaceName,
-    colocate: bool,
-    object_hash: gix::hash::Kind,
-    git_repo: Option<&str>,
-) -> Result<(), CommandError> {
-    #[derive(Clone, Debug)]
-    enum GitInitMode {
-        Colocate,
-        External(PathBuf),
-        Internal,
-    }
-
     let colocated_git_repo_path = workspace_root.join(".git");
-    let init_mode = if let Some(path_str) = git_repo {
+    let init_mode = if let Some(path_str) = &args.git_repo {
         let mut git_repo_path = command.cwd().join(path_str);
         if !git_repo_path.ends_with(".git") {
             git_repo_path.push(".git");
             // Undo if .git doesn't exist - likely a bare repo.
-            if !git_repo_path.exists() {
+            if !git_repo_path.try_exists().context(&git_repo_path)? {
                 git_repo_path.pop();
             }
         }
         GitInitMode::External(git_repo_path)
     } else if colocate {
-        if colocated_git_repo_path.exists() {
+        if colocated_git_repo_path
+            .try_exists()
+            .context(&colocated_git_repo_path)?
+        {
             GitInitMode::External(colocated_git_repo_path)
         } else {
             GitInitMode::Colocate
         }
     } else {
-        if colocated_git_repo_path.exists() {
+        if colocated_git_repo_path
+            .try_exists()
+            .context(&colocated_git_repo_path)?
+        {
             return Err(user_error(
                 "Did not create a jj repo because there is an existing Git repo in this directory.",
             )
@@ -252,17 +271,32 @@ async fn do_init(
         GitInitMode::Internal
     };
 
-    match &init_mode {
+    let object_hash = args
+        .object_hash
+        .map_or_else(|| settings.get::<ObjectHash>("git.object-hash"), Result::Ok)?;
+
+    Ok(GitInitOptions {
+        settings,
+        config_env,
+        init_mode,
+        object_hash: object_hash.into(),
+    })
+}
+
+async fn init_workspace(
+    workspace_root: &Path,
+    workspace_name: &WorkspaceName,
+    GitInitOptions {
+        settings,
+        config_env: _,
+        init_mode,
+        object_hash,
+    }: &GitInitOptions,
+) -> Result<(Workspace, Arc<ReadonlyRepo>), CommandError> {
+    let (workspace, repo) = match &init_mode {
         GitInitMode::Colocate => {
-            let (workspace, repo) = Workspace::init_colocated_git(
-                settings,
-                workspace_root,
-                workspace_name,
-                object_hash,
-            )
-            .await?;
-            let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
-            maybe_add_gitignore(&workspace_command)?;
+            Workspace::init_colocated_git(settings, workspace_root, workspace_name, *object_hash)
+                .await?
         }
         GitInitMode::External(git_repo_path) => {
             if let Ok(git_repo) = gix::open(git_repo_path) {
@@ -274,13 +308,36 @@ async fn do_init(
                     .head()
                     .map_err(|err| user_error_with_message("Failed to open git repository", err))?;
             }
-            let (workspace, repo) = Workspace::init_external_git(
-                settings,
-                workspace_root,
-                workspace_name,
-                git_repo_path,
-            )
-            .await?;
+            Workspace::init_external_git(settings, workspace_root, workspace_name, git_repo_path)
+                .await?
+        }
+        GitInitMode::Internal => {
+            Workspace::init_internal_git(settings, workspace_root, workspace_name, *object_hash)
+                .await?
+        }
+    };
+    Ok((workspace, repo))
+}
+
+/// Configures the workspace and snapshots changes as needed.
+async fn prepare_workspace(
+    ui: &Ui,
+    command: &CommandHelper,
+    workspace: Workspace,
+    repo: Arc<ReadonlyRepo>,
+    GitInitOptions {
+        settings: _,
+        config_env,
+        init_mode,
+        object_hash: _,
+    }: &GitInitOptions,
+) -> Result<(), CommandError> {
+    match &init_mode {
+        GitInitMode::Colocate => {
+            let workspace_command = command.for_workable_repo(ui, workspace, repo)?;
+            maybe_add_gitignore(&workspace_command)?;
+        }
+        GitInitMode::External(_) => {
             // Import refs first so all the reachable commits are indexed in
             // chronological order.
             let colocated = is_colocated_git_workspace(&workspace)?;
@@ -312,10 +369,7 @@ async fn do_init(
                 )?;
             }
         }
-        GitInitMode::Internal => {
-            Workspace::init_internal_git(settings, workspace_root, workspace_name, object_hash)
-                .await?;
-        }
+        GitInitMode::Internal => {}
     }
     Ok(())
 }
@@ -326,7 +380,7 @@ async fn do_init(
 /// This is similar to `WorkspaceCommandHelper::import_git_refs()`, but never
 /// moves the Git HEAD to the working copy parent.
 async fn init_git_refs(
-    ui: &mut Ui,
+    ui: &Ui,
     repo: Arc<ReadonlyRepo>,
     string_args: &[String],
     workspace: &Workspace,

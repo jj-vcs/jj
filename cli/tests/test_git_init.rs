@@ -187,11 +187,11 @@ fn test_git_init_external(bare: bool) {
     insta::allow_duplicates! {
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
+    Initialized repo in "repo"
     Done importing changes from the underlying Git repo.
     Working copy  (@) now at: sqpuoqvx ed6b5138 (empty) (no description set)
     Parent commit (@-)      : nntyzxmz e80a42cc my-bookmark | My commit message
     Added 1 files, modified 0 files, removed 0 files
-    Initialized repo in "repo"
     [EOF]
     "#);
     }
@@ -252,11 +252,11 @@ fn test_git_init_external_with_colocate_config() {
     insta::allow_duplicates! {
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
+    Initialized repo in "repo"
     Done importing changes from the underlying Git repo.
     Working copy  (@) now at: sqpuoqvx ed6b5138 (empty) (no description set)
     Parent commit (@-)      : nntyzxmz e80a42cc my-bookmark | My commit message
     Added 1 files, modified 0 files, removed 0 files
-    Initialized repo in "repo"
     [EOF]
     "#);
     }
@@ -310,12 +310,12 @@ fn test_git_init_external_import_trunk(bare: bool) -> TestResult {
     insta::allow_duplicates! {
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
+    Initialized repo in "repo"
     Done importing changes from the underlying Git repo.
     Setting the revset alias `trunk()` to `trunk@origin`.
     Working copy  (@) now at: sqpuoqvx ed6b5138 (empty) (no description set)
     Parent commit (@-)      : nntyzxmz e80a42cc my-bookmark trunk@origin | My commit message
     Added 1 files, modified 0 files, removed 0 files
-    Initialized repo in "repo"
     [EOF]
     "#);
     }
@@ -386,12 +386,12 @@ fn test_git_init_external_import_trunk_upstream_takes_precedence() -> TestResult
     insta::allow_duplicates! {
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
+    Initialized repo in "repo"
     Done importing changes from the underlying Git repo.
     Setting the revset alias `trunk()` to `develop@upstream`.
     Working copy  (@) now at: sqpuoqvx ed6b5138 (empty) (no description set)
     Parent commit (@-)      : nntyzxmz e80a42cc develop@upstream my-bookmark trunk@origin | My commit message
     Added 1 files, modified 0 files, removed 0 files
-    Initialized repo in "repo"
     [EOF]
     "#);
     }
@@ -421,13 +421,14 @@ fn test_git_init_external_non_existent_directory() {
     [EOF]
     [exit status: 1]
     ");
+    assert!(!test_env.env_root().join("repo").exists());
 }
 
 #[test]
 fn test_git_init_external_non_existent_git_directory() {
     let test_env = TestEnvironment::default();
     test_env.add_config("git.colocate = true");
-    let work_dir = test_env.work_dir("repo");
+    let work_dir = test_env.work_dir("").create_dir("repo");
     let output = test_env.run_jj_in(".", ["git", "init", "repo", "--git-repo", "repo"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
@@ -439,8 +440,45 @@ fn test_git_init_external_non_existent_git_directory() {
     [EOF]
     [exit status: 1]
     "#);
-    let jj_path = work_dir.root().join(".jj");
-    assert!(!jj_path.exists());
+    assert!(!work_dir.root().join(".jj").exists());
+    assert!(work_dir.root().exists());
+}
+
+#[test]
+fn test_git_init_post_init_error() {
+    let test_env = TestEnvironment::default();
+
+    let output = test_env.run_jj_in(
+        ".",
+        [
+            "git",
+            "init",
+            "--colocate",
+            "repo",
+            "--config=revset-aliases=invalid",
+        ],
+    );
+    insta::assert_snapshot!(output, @r#"
+    ------- stderr -------
+    Initialized repo in "repo"
+    Config error: Invalid type or value for revset-aliases
+    Caused by: Expected a table, but is string
+    Hint: New repo is usable, but post-initialization steps may be incomplete.
+    For help, see https://docs.jj-vcs.dev/latest/config/ or use `jj help -k config`.
+    [EOF]
+    [exit status: 1]
+    "#);
+    assert!(test_env.env_root().join("repo").exists());
+
+    // No hint for workspace initialization error
+    let output = test_env.run_jj_in(".", ["git", "init", "--colocate", "repo"]);
+    insta::assert_snapshot!(output, @"
+    ------- stderr -------
+    Error: The target repo already exists
+    [EOF]
+    [exit status: 1]
+    ");
+    assert!(test_env.env_root().join("repo").exists());
 }
 
 #[test]
@@ -452,8 +490,8 @@ fn test_git_init_colocated_via_git_repo_path() {
     let output = work_dir.run_jj(["git", "init", "--git-repo", "."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
 
@@ -514,8 +552,8 @@ fn test_git_init_colocated_via_git_repo_path_gitlink() {
     let output = jj_work_dir.run_jj(["git", "init", "--git-repo", "."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
     insta::assert_snapshot!(read_git_target(&jj_work_dir), @"../../../.git");
@@ -562,8 +600,8 @@ fn test_git_init_colocated_via_git_repo_path_symlink_directory() -> TestResult {
     let output = jj_work_dir.run_jj(["git", "init", "--git-repo", "."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
     insta::assert_snapshot!(read_git_target(&jj_work_dir), @"../../../.git");
@@ -616,8 +654,8 @@ fn test_git_init_colocated_via_git_repo_path_symlink_directory_without_bare_conf
     let output = jj_work_dir.run_jj(["git", "init", "--git-repo", "."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
     insta::assert_snapshot!(read_git_target(&jj_work_dir), @"../../../.git");
@@ -672,8 +710,8 @@ fn test_git_init_colocated_via_git_repo_path_symlink_gitlink() -> TestResult {
     let output = jj_work_dir.run_jj(["git", "init", "--git-repo", "."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
     insta::assert_snapshot!(read_git_target(&jj_work_dir), @"../../../.git");
@@ -749,8 +787,8 @@ fn test_git_init_colocated_via_git_repo_path_imported_refs() {
     let output = local_dir.run_jj(["git", "init", "--git-repo=."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
     insta::assert_snapshot!(get_bookmark_output(&local_dir), @"
@@ -770,12 +808,12 @@ fn test_git_init_colocated_via_git_repo_path_imported_refs() {
     let output = local_dir.run_jj(["git", "init", "--git-repo=."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
+    Initialized repo in "."
     Done importing changes from the underlying Git repo.
     Hint: The following remote bookmarks aren't associated with the existing local bookmarks:
       local-remote@origin
     Hint: Run the following command to keep local bookmarks updated on future pulls:
       jj bookmark track local-remote@origin
-    Initialized repo in "."
     [EOF]
     "#);
     insta::assert_snapshot!(get_bookmark_output(&local_dir), @"
@@ -827,8 +865,8 @@ fn test_git_init_colocated_dirty_working_copy() {
     let output = work_dir.run_jj(["git", "init", "--git-repo", "."]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
 
@@ -944,8 +982,8 @@ fn test_git_init_colocated_via_flag_git_dir_exists() {
     let output = test_env.run_jj_in(".", ["git", "init", "--colocate", "repo"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "repo"
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
 
@@ -1040,8 +1078,8 @@ fn test_git_init_colocated_via_config_git_dir_exists() {
     let output = test_env.run_jj_in(".", ["git", "init", "repo"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "repo"
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
 
@@ -1119,8 +1157,8 @@ fn test_git_init_colocated_via_flag_overrides_false_config() {
     let output = test_env.run_jj_in(".", ["git", "init", "--colocate", "repo"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "repo"
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
 
@@ -1340,10 +1378,10 @@ fn test_git_init_colocate_in_git_worktree() {
     );
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
+    Initialized repo in "."
     Done importing changes from the underlying Git repo.
     Warning: Initialized a new colocated jj repo inside a Git worktree.
     Hint: To add a workspace to an existing repository, use `jj workspace add` instead.
-    Initialized repo in "."
     [EOF]
     "#);
 
@@ -1381,8 +1419,8 @@ fn test_git_init_colocate_gitlink_not_worktree() -> TestResult {
     let output = test_env.run_jj_in(work_dir.to_str().unwrap(), ["git", "init", "--colocate"]);
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
-    Done importing changes from the underlying Git repo.
     Initialized repo in "."
+    Done importing changes from the underlying Git repo.
     [EOF]
     "#);
 

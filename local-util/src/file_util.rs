@@ -64,15 +64,16 @@ impl<T> IoResultExt<T> for io::Result<T> {
     }
 }
 
-/// Creates a directory or does nothing if the directory already exists.
+/// Creates a directory, or does nothing if it already exists. Returns `true` if
+/// the directory was created.
 ///
 /// Returns the underlying error if the directory can't be created.
 /// The function will also fail if intermediate directories on the path do not
 /// already exist.
-pub fn create_or_reuse_dir(dirname: &Path) -> io::Result<()> {
+pub fn create_or_reuse_dir(dirname: &Path) -> io::Result<bool> {
     match fs::create_dir(dirname) {
-        Ok(()) => Ok(()),
-        Err(_) if dirname.is_dir() => Ok(()),
+        Ok(()) => Ok(true),
+        Err(_) if dirname.is_dir() => Ok(false),
         Err(e) => Err(e),
     }
 }
