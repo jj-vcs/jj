@@ -2845,7 +2845,6 @@ name = "jj-git-backend"
 version = "0.48.0"
 dependencies = [
  "async-trait",
- "blake2",
  "bstr",
  "eyre",
  "futures 0.3.34",
@@ -2870,9 +2869,7 @@ name = "jj-lib"
 version = "0.48.0"
 dependencies = [
  "async-trait",
- "blake2",
  "bstr",
- "digest 0.11.3",
  "dunce",
  "either",
  "eyre",
@@ -2904,11 +2901,9 @@ dependencies = [
  "prost",
  "rand 0.10.5",
  "rayon",
- "ref-cast",
  "regex",
  "rustversion",
  "serde",
- "smallvec",
  "tempfile",
  "test-case",
  "testutils",
@@ -2959,7 +2954,6 @@ dependencies = [
  "prost",
  "rayon",
  "serde",
- "tempfile",
  "test-case",
  "thiserror 2.0.21",
  "tokio",

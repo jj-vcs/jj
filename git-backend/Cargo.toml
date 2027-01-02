@@ -20,7 +20,6 @@ include = [
 
 [dependencies]
 async-trait = { workspace = true }
-blake2 = { workspace = true }
 futures = { workspace = true }
 gix = { workspace = true }
 itertools = { workspace = true }
