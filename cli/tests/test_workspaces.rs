@@ -3088,6 +3088,52 @@ fn test_workspaces_add_forget_colocated() {
 }
 
 #[test]
+fn test_workspaces_forget_colocated_missing_sibling() {
+    // given a colocated main workspace with two colocated children, one of
+    // which is temporarily missing (e.g. on unmounted storage)
+    let test_env = TestEnvironment::default();
+    test_env.add_config("git.colocate = true");
+    test_env
+        .run_jj_in(".", ["git", "init", "--colocate", "main"])
+        .success();
+    let main_dir = test_env.work_dir("main");
+    main_dir.run_jj(["workspace", "add", "../kept"]).success();
+    main_dir.run_jj(["workspace", "add", "../away"]).success();
+    std::fs::rename(
+        test_env.env_root().join("away"),
+        test_env.env_root().join("away-moved"),
+    )
+    .unwrap();
+
+    // when the present sibling is forgotten
+    main_dir.run_jj(["workspace", "forget", "kept"]).success();
+
+    // then only the forgotten workspace is unregistered; the missing one
+    // keeps its Git registration and works again once its directory returns
+    let main_repo = git::open(test_env.env_root().join("main"));
+    assert_eq!(git_worktree_ids(&main_repo), ["away"]);
+    assert!(!test_env.env_root().join("kept/.git").exists());
+    std::fs::rename(
+        test_env.env_root().join("away-moved"),
+        test_env.env_root().join("away"),
+    )
+    .unwrap();
+    let away_repo = git::open(test_env.env_root().join("away"));
+    drop(away_repo); // opening the repo succeeds: the gitlink still resolves
+    let output = test_env
+        .work_dir("away")
+        .run_jj(["git", "colocation", "status"]);
+    insta::assert_snapshot!(output, @"
+    Workspace 'away' is currently colocated with Git.
+    Last imported/exported Git HEAD: (none)
+    [EOF]
+    ------- stderr -------
+    Hint: To disable colocation, run: `jj git colocation disable`
+    [EOF]
+    ");
+}
+
+#[test]
 fn test_workspaces_add_colocated_at_revision() {
     let test_env = TestEnvironment::default();
     test_env.add_config("git.colocate = true");
