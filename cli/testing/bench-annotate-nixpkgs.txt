@@ -1,0 +1,13 @@
+# Files to pass to `jj bench annotate -f` on the Nixpkgs repo
+# (https://github.com/NixOS/nixpkgs)
+# Nixpkgs has many merge commits, which are slow to diff without the
+# changed-path index, so also run these with `--changed-path-index`.
+
+# Large files
+25.05 pkgs/top-level/all-packages.nix
+25.05 pkgs/top-level/python-packages.nix
+25.05 nixos/modules/module-list.nix
+# Short history
+25.05 lib/lists.nix
+# Rarely edited, so mostly measures finding the relevant commits
+25.05 COPYING

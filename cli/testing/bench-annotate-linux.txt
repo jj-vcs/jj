@@ -1,0 +1,8 @@
+# Files to pass to `jj bench annotate -f` on the Linux repo
+# (https://github.com/torvalds/linux)
+
+# Large source files with long histories
+v6.12 kernel/sched/core.c
+v6.12 mm/memory.c
+# Almost never edited, so mostly measures finding the relevant commits
+v6.12 COPYING

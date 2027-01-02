@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+mod annotate;
 mod common_ancestors;
 mod is_ancestor;
 mod resolve_prefix;
@@ -24,6 +25,8 @@ use std::time::Instant;
 use clap::Subcommand;
 use criterion::Criterion;
 
+use self::annotate::BenchAnnotateArgs;
+use self::annotate::cmd_bench_annotate;
 use self::common_ancestors::BenchCommonAncestorsArgs;
 use self::common_ancestors::cmd_bench_common_ancestors;
 use self::is_ancestor::BenchIsAncestorArgs;
@@ -40,6 +43,7 @@ use crate::ui::Ui;
 #[derive(Subcommand, Clone, Debug)]
 #[command(hide = true)]
 pub enum BenchCommand {
+    Annotate(BenchAnnotateArgs),
     CommonAncestors(BenchCommonAncestorsArgs),
     IsAncestor(BenchIsAncestorArgs),
     ResolvePrefix(BenchResolvePrefixArgs),
@@ -52,6 +56,7 @@ pub(crate) async fn cmd_bench(
     subcommand: &BenchCommand,
 ) -> Result<(), CommandError> {
     match subcommand {
+        BenchCommand::Annotate(args) => cmd_bench_annotate(ui, command, args).await,
         BenchCommand::CommonAncestors(args) => cmd_bench_common_ancestors(ui, command, args).await,
         BenchCommand::IsAncestor(args) => cmd_bench_is_ancestor(ui, command, args).await,
         BenchCommand::ResolvePrefix(args) => cmd_bench_resolve_prefix(ui, command, args).await,
