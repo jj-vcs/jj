@@ -2378,8 +2378,9 @@ async fn build_index_from_merged_tree(
 }
 
 /// Diff `old_tree` to `new_tree` and mark added files as intent-to-add in the
-/// Git index. Also removes current intent-to-add entries in the index if they
-/// were removed in the diff.
+/// Git index, removing indexed paths that conflict with them (as
+/// `git add -N` does). Also remove intent-to-add entries for paths removed
+/// in the diff.
 ///
 /// Should be called when the diff between the working-copy commit and its
 /// parent(s) has changed.
@@ -2499,7 +2500,7 @@ async fn update_intent_to_add_impl(
                 .entry_index_by_path(BStr::new(path.as_internal_file_string()))
                 .is_err()
             {
-                added_paths.push((BString::from(path.into_internal_string()), executable));
+                added_paths.push((path, executable));
             }
         } else if values.after.is_absent() {
             removed_paths.insert(BString::from(path.into_internal_string()));
@@ -2522,6 +2523,33 @@ async fn update_intent_to_add_impl(
                 *after_executable,
             ));
         }
+    }
+
+    // Like `git add -N`, remove indexed paths that conflict with a new
+    // intent-to-add path: an ancestor file blocks `a/b`, and entries under
+    // `a/` block a new file `a`. Otherwise the index would contain both, so
+    // `git write-tree` and `git stash` would fail, and plain `git stash`
+    // could drop the replacement without saving it.
+    let mut conflicting_paths = HashSet::new();
+    for (path, _) in &added_paths {
+        for ancestor in path.ancestors() {
+            if index
+                .entry_index_by_path(BStr::new(ancestor.as_internal_file_string()))
+                .is_ok()
+            {
+                conflicting_paths.insert(BString::from(ancestor.as_internal_file_string()));
+            }
+        }
+        if let Some(entries) =
+            index.prefixed_entries(BStr::new(&format!("{}/", path.as_internal_file_string())))
+        {
+            for entry in entries {
+                conflicting_paths.insert(BString::from(entry.path(index)));
+            }
+        }
+    }
+    if !conflicting_paths.is_empty() {
+        index.remove_entries(|_size, path, _entry| conflicting_paths.contains(path));
     }
 
     if added_paths.is_empty() && removed_paths.is_empty() && mode_changed_paths.is_empty() {
@@ -2552,18 +2580,45 @@ async fn update_intent_to_add_impl(
     if !added_paths.is_empty() {
         // We need to write the empty blob, otherwise `jj util gc` will report an error.
         let empty_blob = git_repo.write_blob(b"")?.detach();
+        let head_tree = git_repo.head_tree().ok();
         for (path, executable) in added_paths {
-            // We have checked that the index doesn't have this entry
-            index.dangerously_push_entry(
-                gix::index::entry::Stat::default(),
-                empty_blob,
-                gix::index::entry::Flags::INTENT_TO_ADD | gix::index::entry::Flags::EXTENDED,
-                if executable {
+            // A path that is in HEAD was tracked before a conflicting
+            // intent-to-add entry removed it from the index, so restore the
+            // tracked entry instead of marking it intent-to-add again.
+            let head_entry = head_tree.as_ref().and_then(|tree| {
+                tree.lookup_entry_by_path(path.as_internal_file_string())
+                    .ok()
+                    .flatten()
+                    .filter(|entry| entry.mode().is_blob_or_symlink())
+            });
+            let (id, flags, mode) = if let Some(entry) = head_entry {
+                let mode = if entry.mode().is_link() {
+                    gix::index::entry::Mode::SYMLINK
+                } else if executable {
                     gix::index::entry::Mode::FILE_EXECUTABLE
                 } else {
                     gix::index::entry::Mode::FILE
-                },
-                path.as_ref(),
+                };
+                (entry.object_id(), gix::index::entry::Flags::empty(), mode)
+            } else {
+                let mode = if executable {
+                    gix::index::entry::Mode::FILE_EXECUTABLE
+                } else {
+                    gix::index::entry::Mode::FILE
+                };
+                (
+                    empty_blob,
+                    gix::index::entry::Flags::INTENT_TO_ADD | gix::index::entry::Flags::EXTENDED,
+                    mode,
+                )
+            };
+            // We have checked that the index doesn't have this entry
+            index.dangerously_push_entry(
+                gix::index::entry::Stat::default(),
+                id,
+                flags,
+                mode,
+                BStr::new(path.as_internal_file_string()),
             );
         }
     }
