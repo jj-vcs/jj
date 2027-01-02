@@ -44,7 +44,6 @@ use jj_lib::commit::Commit;
 use jj_lib::config::ConfigGetError;
 use jj_lib::config::ConfigGetResultExt as _;
 use jj_lib::conflict_labels::ConflictLabels;
-use jj_lib::conflicts;
 use jj_lib::conflicts::ConflictMarkerStyle;
 use jj_lib::conflicts::ConflictMaterializeOptions;
 use jj_lib::conflicts::MaterializedMergeResult;
@@ -899,9 +898,19 @@ fn show_color_words_diff_hunks<T: AsRef<[u8]>>(
             )?;
         }
         ConflictDiffMethod::Pair => {
-            let contents = contents.map(|side| {
-                conflicts::merge_file_hunks(side, &materialize_options.merge).to_merge()
+            let merge_results = contents.zip(conflict_labels).map(|(side, labels)| {
+                MaterializedMergeResult::from_file_contents(
+                    side,
+                    labels.clone(),
+                    &materialize_options.merge,
+                )
             });
+            let contents = merge_results
+                .as_ref()
+                .map(|merge_result| merge_result.to_contents());
+            let conflict_labels = merge_results
+                .as_ref()
+                .map(|merge_result| merge_result.labels());
             show_color_words_conflict_hunks(
                 formatter,
                 language,

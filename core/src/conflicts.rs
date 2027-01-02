@@ -494,6 +494,43 @@ fn detect_eol(single_hunk: &Merge<impl AsRef<[u8]>>) -> &'static BStr {
     }
 }
 
+// Build a mapping that would simplify the conflict after merging and
+// resolving trivial hunks. This usually is a no-op, but for conflicts with
+// many sides, it can cause some terms with empty diffs to be omitted, making
+// the conflict easier to resolve.
+//
+// The `contents` are only used to determine which terms are absent. Absent
+// terms are never considered equal to present terms (even if they're empty),
+// since an absent file and an empty file are different.
+fn get_simplified_to_merged_mapping<T>(
+    contents: &Merge<Option<T>>,
+    merge_result: &MergeResult,
+) -> SimplificationMapping {
+    let num_sides = contents.num_sides();
+    // A 2-sided conflict can't be simplified further, since that would require
+    // a side to match the base in every conflict hunk, in which case the hunks
+    // would have been resolved already.
+    if num_sides <= 2 {
+        return SimplificationMapping::identity(num_sides);
+    }
+
+    let MergeResult::Conflict(conflict) = merge_result else {
+        return SimplificationMapping::identity(num_sides);
+    };
+
+    let mut combined: Merge<Option<Vec<&BStr>>> =
+        contents.map(|content| content.as_ref().map(|_| Vec::new()));
+    // Since we only care about conflict hunks, we can skip resolved hunks.
+    for hunk in conflict.iter().filter(|hunk| !hunk.is_resolved()) {
+        for (terms, term) in combined.iter_mut().zip(hunk) {
+            if let Some(terms) = terms {
+                terms.push(term.as_bstr());
+            }
+        }
+    }
+    SimplificationMapping::for_merge(&combined)
+}
+
 /// Represents a merge result which is ready to be written to a file.
 ///
 /// The result is either resolved already, or a conflict.
@@ -514,7 +551,7 @@ impl MaterializedMergeResult {
         merge_options: &MergeOptions,
     ) -> Self {
         Self::from_merge_result(
-            contents,
+            &contents.map(Some),
             labels,
             files::merge_hunks(contents, merge_options),
         )
@@ -527,23 +564,39 @@ impl MaterializedMergeResult {
         labels: ConflictLabels,
         merge_options: &MergeOptions,
     ) -> Self {
-        Self::from_merge_result(
-            &absent_as_empty(contents),
-            labels,
-            merge_file_hunks(contents, merge_options),
-        )
+        Self::from_merge_result(contents, labels, merge_file_hunks(contents, merge_options))
     }
 
     fn from_merge_result<T: AsRef<[u8]>>(
-        contents: &Merge<T>,
+        contents: &Merge<Option<T>>,
         labels: ConflictLabels,
         merge_result: MergeResult,
     ) -> Self {
+        // These functions only update the merge result if it was a conflict.
+        // The same simplification steps must be done in `update_from_content`,
+        // so using the same functions in both places ensures consistency.
+        let simplified_to_merged_mapping =
+            get_simplified_to_merged_mapping(contents, &merge_result);
+        let merge_result = merge_result.simplify_with_mapping(&simplified_to_merged_mapping);
+
         match merge_result {
             MergeResult::Resolved(content) => Self::Resolved(content),
             MergeResult::Conflict(hunks) => {
-                Self::Conflict(MaterializedMergeConflict::new(contents, hunks, labels))
+                let labels = labels.simplify_with_mapping(&simplified_to_merged_mapping);
+                Self::Conflict(MaterializedMergeConflict::new(
+                    &absent_as_empty(contents),
+                    hunks,
+                    labels,
+                    simplified_to_merged_mapping,
+                ))
             }
+        }
+    }
+
+    pub fn labels(&self) -> &ConflictLabels {
+        match self {
+            Self::Resolved(_) => const { &ConflictLabels::unlabeled() },
+            Self::Conflict(conflict) => &conflict.labels,
         }
     }
 
@@ -551,6 +604,20 @@ impl MaterializedMergeResult {
         match self {
             Self::Resolved(_) => None,
             Self::Conflict(conflict) => Some(conflict.marker_len),
+        }
+    }
+
+    pub fn simplified_to_merged_mapping(&self) -> Option<&SimplificationMapping> {
+        match self {
+            Self::Resolved(_) => None,
+            Self::Conflict(conflict) => Some(&conflict.simplified_to_merged_mapping),
+        }
+    }
+
+    pub fn to_contents(&self) -> Merge<BString> {
+        match self {
+            Self::Resolved(content) => Merge::resolved(content.clone()),
+            Self::Conflict(conflict) => conflict.to_contents(),
         }
     }
 
@@ -575,10 +642,12 @@ impl MaterializedMergeResult {
 
 /// Represents a conflict which is ready to be written to a file.
 pub struct MaterializedMergeConflict {
-    /// The merge hunks after simplifying.
+    /// The merge hunks after simplifying and applying `simplified_to_merged_mapping`.
     pub hunks: Vec<Merge<BString>>,
-    /// The conflict labels after simplifying.
+    /// The conflict labels after simplifying and applying `simplified_to_merged_mapping`.
     pub labels: ConflictLabels,
+    /// A `SimplificationMapping` that specifies how the conflict should be materialized.
+    pub simplified_to_merged_mapping: SimplificationMapping,
     /// The length of the conflict markers to be materialized.
     pub marker_len: usize,
     /// The EOL marker to be used in this file.
@@ -590,15 +659,25 @@ impl MaterializedMergeConflict {
         contents_before_merge: &Merge<T>,
         hunks: Vec<Merge<BString>>,
         labels: ConflictLabels,
+        simplified_to_merged_mapping: SimplificationMapping,
     ) -> Self {
         let marker_len = choose_materialized_conflict_marker_len(contents_before_merge);
         let eol = detect_eol(contents_before_merge);
         Self {
             hunks,
             labels,
+            simplified_to_merged_mapping,
             marker_len,
             eol,
         }
+    }
+
+    pub fn num_sides(&self) -> usize {
+        self.simplified_to_merged_mapping.new_num_sides()
+    }
+
+    pub fn to_contents(&self) -> Merge<BString> {
+        files::conflict_hunks_to_merge(&self.hunks)
     }
 
     pub fn materialize(
@@ -1195,16 +1274,37 @@ pub async fn update_from_content(
     let simplified_mapping = SimplificationMapping::for_merge(file_ids);
     let simplified_file_ids = file_ids.simplify_with_mapping(&simplified_mapping);
 
-    let old_contents = extract_as_single_hunk(&simplified_file_ids, store, path).await?;
-    let old_hunks = merge_file_hunks(&old_contents, store.merge_options());
+    let old_unmerged_contents = extract_as_single_hunk(&simplified_file_ids, store, path).await?;
+    let old_unmerged_hunks = merge_file_hunks(&old_unmerged_contents, store.merge_options());
 
-    // Parse conflicts from the new content using the arity of the simplified
-    // conflicts.
-    let new_hunks = parse_conflict(
+    let mut simplified_to_merged_mapping =
+        get_simplified_to_merged_mapping(&old_unmerged_contents, &old_unmerged_hunks);
+
+    let mut new_hunks = parse_conflict(
         content,
-        simplified_file_ids.num_sides(),
+        simplified_to_merged_mapping.new_num_sides(),
         conflict_marker_len,
     );
+
+    // If the conflict failed to parse, fall back to using the arity of the
+    // simplified file IDs for backwards compatibility with previous versions.
+    // TODO: remove this fallback after `jj v0.56.0`
+    if new_hunks.is_none() {
+        simplified_to_merged_mapping =
+            SimplificationMapping::identity(simplified_file_ids.num_sides());
+        new_hunks = parse_conflict(
+            content,
+            simplified_file_ids.num_sides(),
+            conflict_marker_len,
+        );
+    }
+
+    // If the conflict was simplified after merging, we'll need this to restore
+    // the file content for unmaterialized terms.
+    let expanded_old_contents: Option<Merge<BString>> =
+        (!simplified_to_merged_mapping.is_identity()).then(|| old_unmerged_hunks.to_merge());
+
+    let old_hunks = old_unmerged_hunks.simplify_with_mapping(&simplified_to_merged_mapping);
 
     // Check if the new hunks are unchanged. This makes sure that unchanged file
     // conflicts aren't updated to partially-resolved contents.
@@ -1223,7 +1323,10 @@ pub async fn update_from_content(
         return Ok(Merge::normal(file_id));
     };
 
-    let mut contents = simplified_file_ids.map(|_| vec![]);
+    let mut contents = Merge::repeated(
+        BString::default(),
+        simplified_to_merged_mapping.new_num_sides(),
+    );
     for hunk in hunks {
         if let Some(slice) = hunk.as_resolved() {
             for content in &mut contents {
@@ -1235,6 +1338,14 @@ pub async fn update_from_content(
             }
         }
     }
+
+    // If the conflict was simplified after merging, expand the conflict to the
+    // original number of sides.
+    let contents = if let Some(expanded_old_contents) = expanded_old_contents {
+        expanded_old_contents.update_from_simplified(contents, &simplified_to_merged_mapping)
+    } else {
+        contents
+    };
 
     // Now write the new files contents we found by parsing the file with conflict
     // markers.
