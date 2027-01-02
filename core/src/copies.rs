@@ -178,13 +178,19 @@ pub fn copies_tree_diff_stream<'a>(
     copy_records: &'a CopyRecords,
 ) -> BoxStream<'a, CopiesTreeDiffEntry> {
     let concurrency = source_tree.store().concurrency();
+    let copy_sources: HashSet<&RepoPath> = copy_records
+        .targets
+        .values()
+        .filter_map(|&i| copy_records.records.get(i))
+        .map(|record| record.source.as_ref())
+        .collect();
     inner
         .filter(move |diff_entry| {
             let target_deleted = matches!(&diff_entry.values, Ok(diff) if diff.after.is_absent());
             // Skip the "delete" entry when there is a rename.
             let skip = target_deleted
                 && copy_records.for_target(&diff_entry.path).is_none()
-                && copy_records.has_source(&diff_entry.path);
+                && copy_sources.contains(diff_entry.path.as_ref());
             ready(!skip)
         })
         .map(move |diff_entry| {
