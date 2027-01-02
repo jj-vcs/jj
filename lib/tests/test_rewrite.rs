@@ -2165,6 +2165,256 @@ fn test_rebase_descendants_update_checkout_abandoned_merge() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn test_rebase_descendants_update_checkout_rewritten_then_abandoned() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    // Checked-out commit B is rewritten as C and C is then abandoned in the same
+    // transaction. Workspaces on B should get a new empty working-copy commit on
+    // top of A instead of checking out A directly.
+    let mut tx = repo.start_transaction();
+    let commit_a = write_random_commit(tx.repo_mut());
+    let commit_b = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    let ws1_name = WorkspaceNameBuf::from("ws1");
+    let ws2_name = WorkspaceNameBuf::from("ws2");
+    let ws3_name = WorkspaceNameBuf::from("ws3");
+    tx.repo_mut()
+        .set_wc_commit(ws1_name.clone(), commit_b.id().clone())?;
+    tx.repo_mut()
+        .set_wc_commit(ws2_name.clone(), commit_b.id().clone())?;
+    tx.repo_mut()
+        .set_wc_commit(ws3_name.clone(), commit_a.id().clone())?;
+    let repo = tx.commit("test").block_on()?;
+
+    let mut tx = repo.start_transaction();
+    let commit_c = tx
+        .repo_mut()
+        .rewrite_commit(&commit_b)
+        .block_on()
+        .set_description("C")
+        .write_unwrap();
+    tx.repo_mut().record_abandoned_commit(&commit_c);
+    tx.repo_mut().rebase_descendants().block_on()?;
+    let repo = tx.commit("test").block_on()?;
+
+    assert_eq!(
+        repo.view().get_wc_commit_id(&ws1_name),
+        repo.view().get_wc_commit_id(&ws2_name)
+    );
+    let checkout_id = repo.view().get_wc_commit_id(&ws1_name).unwrap();
+    assert_ne!(checkout_id, commit_a.id());
+    let checkout = repo.store().get_commit(checkout_id)?;
+    assert_eq!(checkout.parent_ids(), vec![commit_a.id().clone()]);
+    assert_tree_eq!(checkout.tree(), commit_a.tree());
+    assert_eq!(repo.view().get_wc_commit_id(&ws3_name), Some(commit_a.id()));
+    Ok(())
+}
+
+#[test]
+fn test_rebase_descendants_update_checkout_rewritten_then_abandoned_on_root() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    // Checked-out commit W on top of the root commit is rewritten through a
+    // multi-hop chain (W -> Y1 -> Y2) and Y2 is then abandoned. This must create
+    // a new empty working-copy commit on top of root instead of panicking with
+    // RewriteRootCommit.
+    let mut tx = repo.start_transaction();
+    let commit_w = write_random_commit(tx.repo_mut());
+    let ws_name = WorkspaceName::DEFAULT.to_owned();
+    tx.repo_mut()
+        .set_wc_commit(ws_name.clone(), commit_w.id().clone())?;
+    let repo = tx.commit("test").block_on()?;
+
+    let mut tx = repo.start_transaction();
+    let commit_y1 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_w)
+        .block_on()
+        .set_description("Y1")
+        .write_unwrap();
+    let commit_y2 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_y1)
+        .block_on()
+        .set_description("Y2")
+        .write_unwrap();
+    tx.repo_mut().record_abandoned_commit(&commit_y2);
+    tx.repo_mut().rebase_descendants().block_on()?;
+    let repo = tx.commit("test").block_on()?;
+
+    let root_commit = repo.store().root_commit().block_on();
+    let checkout_id = repo.view().get_wc_commit_id(&ws_name).unwrap();
+    assert_ne!(checkout_id, root_commit.id());
+    let checkout = repo.store().get_commit(checkout_id)?;
+    assert_eq!(checkout.parent_ids(), vec![root_commit.id().clone()]);
+    assert_tree_eq!(checkout.tree(), root_commit.tree());
+    Ok(())
+}
+
+#[test]
+fn test_rebase_descendants_update_checkout_rewritten_then_abandoned_with_rewritten_parent()
+-> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    // Parent A is rewritten to A2 while checked-out child B is rewritten to C and
+    // C is abandoned in the same transaction. The workspace should get a new empty
+    // working-copy commit on top of A2.
+    let mut tx = repo.start_transaction();
+    let commit_a = write_random_commit(tx.repo_mut());
+    let commit_b = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    let ws_name = WorkspaceName::DEFAULT.to_owned();
+    tx.repo_mut()
+        .set_wc_commit(ws_name.clone(), commit_b.id().clone())?;
+    let repo = tx.commit("test").block_on()?;
+
+    let mut tx = repo.start_transaction();
+    let commit_a2 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_a)
+        .block_on()
+        .set_description("A2")
+        .write_unwrap();
+    let commit_c = tx
+        .repo_mut()
+        .rewrite_commit(&commit_b)
+        .block_on()
+        .set_description("C")
+        .write_unwrap();
+    tx.repo_mut().record_abandoned_commit(&commit_c);
+    tx.repo_mut().rebase_descendants().block_on()?;
+    let repo = tx.commit("test").block_on()?;
+
+    let checkout_id = repo.view().get_wc_commit_id(&ws_name).unwrap();
+    assert_ne!(checkout_id, commit_a2.id());
+    let checkout = repo.store().get_commit(checkout_id)?;
+    assert_eq!(checkout.parent_ids(), vec![commit_a2.id().clone()]);
+    assert_tree_eq!(checkout.tree(), commit_a2.tree());
+    Ok(())
+}
+
+#[test]
+fn test_rebase_descendants_update_checkout_divergent_abandoned() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    // 1. W on root is divergently rewritten to [C1, C2] and C1 is abandoned onto
+    // root while C2 remains live. The workspace should pick the live target C2
+    // rather than trying to edit root.
+    let mut tx = repo.start_transaction();
+    let commit_w = write_random_commit(tx.repo_mut());
+    let ws1_name = WorkspaceNameBuf::from("ws1");
+    tx.repo_mut()
+        .set_wc_commit(ws1_name.clone(), commit_w.id().clone())?;
+    let commit_a = write_random_commit(tx.repo_mut());
+    let commit_b = write_random_commit(tx.repo_mut());
+    let commit_w2 = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    let ws2_name = WorkspaceNameBuf::from("ws2");
+    tx.repo_mut()
+        .set_wc_commit(ws2_name.clone(), commit_w2.id().clone())?;
+    let repo = tx.commit("test").block_on()?;
+
+    let mut tx = repo.start_transaction();
+    let commit_c1 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_w)
+        .block_on()
+        .set_description("C1")
+        .write_unwrap();
+    let commit_c2 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_w)
+        .block_on()
+        .set_description("C2")
+        .write_unwrap();
+    tx.repo_mut().set_divergent_rewrite(
+        commit_w.id().clone(),
+        vec![commit_c1.id().clone(), commit_c2.id().clone()],
+    );
+    tx.repo_mut().record_abandoned_commit(&commit_c1);
+
+    // 2. W2 is divergently rewritten to [D1 (on A), D2 (on B)] and both D1 and D2
+    // are abandoned. The workspace should get a new empty merge commit on [A, B].
+    let commit_d1 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_w2)
+        .block_on()
+        .set_parents(vec![commit_a.id().clone()])
+        .set_description("D1")
+        .write_unwrap();
+    let commit_d2 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_w2)
+        .block_on()
+        .set_parents(vec![commit_b.id().clone()])
+        .set_description("D2")
+        .write_unwrap();
+    tx.repo_mut().set_divergent_rewrite(
+        commit_w2.id().clone(),
+        vec![commit_d1.id().clone(), commit_d2.id().clone()],
+    );
+    tx.repo_mut().record_abandoned_commit(&commit_d1);
+    tx.repo_mut().record_abandoned_commit(&commit_d2);
+
+    tx.repo_mut().rebase_descendants().block_on()?;
+    let repo = tx.commit("test").block_on()?;
+
+    assert_eq!(
+        repo.view().get_wc_commit_id(&ws1_name),
+        Some(commit_c2.id())
+    );
+    let ws2_checkout_id = repo.view().get_wc_commit_id(&ws2_name).unwrap();
+    let ws2_checkout = repo.store().get_commit(ws2_checkout_id)?;
+    assert_eq!(
+        ws2_checkout.parent_ids(),
+        vec![commit_a.id().clone(), commit_b.id().clone()]
+    );
+    Ok(())
+}
+
+#[test_case(false; "slide down abandoned")]
+#[test_case(true; "delete abandoned")]
+fn test_rebase_descendants_update_bookmark_rewritten_then_abandoned(
+    delete_abandoned_bookmarks: bool,
+) -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+
+    let mut tx = repo.start_transaction();
+    let commit_a = write_random_commit(tx.repo_mut());
+    let commit_b = write_random_commit_with_parents(tx.repo_mut(), &[&commit_a]);
+    tx.repo_mut()
+        .set_local_bookmark_target("main".as_ref(), RefTarget::normal(commit_b.id().clone()));
+    let repo = tx.commit("test").block_on()?;
+
+    let mut tx = repo.start_transaction();
+    let commit_b2 = tx
+        .repo_mut()
+        .rewrite_commit(&commit_b)
+        .block_on()
+        .set_description("B2")
+        .write_unwrap();
+    tx.repo_mut().record_abandoned_commit(&commit_b2);
+    let options = RebaseOptions {
+        rewrite_refs: RewriteRefsOptions {
+            delete_abandoned_bookmarks,
+        },
+        ..Default::default()
+    };
+    let _rebase_map = rebase_descendants_with_options_return_map(tx.repo_mut(), &options);
+    assert_eq!(
+        *tx.repo().get_local_bookmark("main".as_ref()),
+        if delete_abandoned_bookmarks {
+            RefTarget::absent()
+        } else {
+            RefTarget::normal(commit_a.id().clone())
+        }
+    );
+    Ok(())
+}
+
 #[test_case(EmptyBehavior::Keep; "keep all commits")]
 #[test_case(EmptyBehavior::AbandonNewlyEmpty; "abandon newly empty commits")]
 #[test_case(EmptyBehavior::AbandonAllEmpty ; "abandon all empty commits")]
