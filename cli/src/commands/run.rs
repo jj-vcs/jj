@@ -54,6 +54,7 @@ use jj_lib::merged_tree::MergedTree;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::repo::Repo as _;
 use jj_lib::repo_path::RepoPathBuf;
+use jj_lib::store::Store;
 use jj_lib::working_copy::CheckoutError;
 use jj_lib::working_copy::SnapshotError;
 use jj_lib::working_copy::SnapshotOptions;
@@ -124,15 +125,24 @@ struct RunWorkspace {
     working_copy_dir: PathBuf,
     tree_state: TreeState,
     /// Holds the slot's interprocess lock for the duration of the job.
-    _lock: FileLock,
+    ///
+    /// Shared via `Arc` so blocking filesystem tasks spawned for this slot
+    /// keep the lock held even if the owning async task is canceled.
+    lock: Arc<FileLock>,
 }
 
 impl RunWorkspace {
     /// Persist the post-snapshot tree state to disk so the next slot
     /// acquisition can diff against it and only touch changed files.
-    fn persist(&mut self) -> Result<(), RunError> {
-        self.tree_state.save()?;
-        Ok(())
+    async fn persist(self) -> Result<(), RunError> {
+        tokio::task::spawn_blocking(move || {
+            // Move the entire workspace so `lock` stays held until `save()`
+            // completes, even if the caller is canceled.
+            let mut workspace = self;
+            workspace.tree_state.save()?;
+            Ok(())
+        })
+        .await?
     }
 }
 
@@ -223,65 +233,29 @@ impl WorkspacePool {
         let mut cur_sleep = Duration::from_millis(10);
         let max_sleep = Duration::from_millis(250);
         let (slot_index, lock) = loop {
-            if let Some(found) = self.try_acquire_any_slot()? {
+            if let Some(found) = self.try_acquire_any_slot().await? {
                 break found;
             }
             sleep(cur_sleep).await;
             cur_sleep = min(cur_sleep.saturating_mul(2), max_sleep);
         };
+        let lock = Arc::new(lock);
 
-        let slot_path = self.slot_path(slot_index);
+        let slot_path = slot_path(&self.base_path, slot_index);
         let working_copy_dir = slot_path.join("working_copy");
         let state_dir = slot_path.join("state");
-        let tree_state_path = state_dir.join("tree_state");
 
-        let is_reused_workspace = tree_state_path.exists();
-        let settings = &self.tree_state_settings;
-        let mut tree_state = if !self.clean && is_reused_workspace {
-            // Load the persisted tree state so `check_out` below can diff
-            // against it, only touching files that changed and removing files
-            // no longer present in the new tree.
-            //
-            // Delete `tree_state` from disk before checkout to act as a dirty
-            // marker. If we crash between here and the save at the end of the
-            // job, the next acquisition will see the file absent and wipe the
-            // slot rather than trusting inconsistent state.
-            let ts = TreeState::load(
-                commit.store().clone(),
-                working_copy_dir.clone(),
-                state_dir.clone(),
-                settings,
-            )?;
-            fs::remove_file(&tree_state_path)?;
-            ts
-        } else {
-            // This is the first use of the workspace, the previous job crashed,
-            // or --clean was passed. Wipe any leftover working copy so we start
-            // from a clean slate, then use an in-memory empty tree state.
-            // `tree_state` stays absent on disk until a successful job writes
-            // it via `persist()`.
-            fs::remove_file(&tree_state_path).or_else(|e| match e {
-                e if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                e => Err(RunError::PathDeletionFailure(tree_state_path.clone(), e)),
-            })?;
-            fs::remove_dir_all(&working_copy_dir).or_else(|e| match e {
-                e if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                e => Err(RunError::PathDeletionFailure(working_copy_dir.clone(), e)),
-            })?;
-            fs::remove_dir_all(&state_dir).or_else(|e| match e {
-                e if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                e => Err(RunError::PathDeletionFailure(state_dir.clone(), e)),
-            })?;
-            fs::create_dir_all(&working_copy_dir)
-                .map_err(|e| RunError::PathCreationFailure(working_copy_dir.clone(), e))?;
-            fs::create_dir_all(&state_dir)
-                .map_err(|e| RunError::PathCreationFailure(state_dir.clone(), e))?;
-            TreeState::init_without_saving(
-                commit.store().clone(),
-                working_copy_dir.clone(),
-                state_dir,
-                settings,
-            )
+        let (is_reused_workspace, mut tree_state) = {
+            let store = commit.store().clone();
+            let working_copy_dir = working_copy_dir.clone();
+            let settings = self.tree_state_settings.clone();
+            let clean = self.clean;
+            let lock_guard = lock.clone();
+            tokio::task::spawn_blocking(move || {
+                let _lock = lock_guard;
+                prepare_slot_tree_state(store, working_copy_dir, state_dir, &settings, clean)
+            })
+            .await??
         };
 
         if let Some(sparse_patterns) = &self.sparsity {
@@ -319,8 +293,16 @@ impl WorkspacePool {
         // being deleted, but our slots don't have that. It might be better to
         // make check_out explicitly avoid deleting the root directory, but that
         // needs to be a carefully considered change.
-        fs::create_dir_all(&working_copy_dir)
-            .map_err(|e| RunError::PathCreationFailure(working_copy_dir.clone(), e))?;
+        {
+            let working_copy_dir = working_copy_dir.clone();
+            let lock_guard = lock.clone();
+            tokio::task::spawn_blocking(move || {
+                let _lock = lock_guard;
+                fs::create_dir_all(&working_copy_dir)
+                    .map_err(|e| RunError::PathCreationFailure(working_copy_dir, e))
+            })
+            .await??;
+        }
 
         // Remove files from a previous run that were ignored in the previous
         // revision but are not ignored in the new commit:
@@ -348,15 +330,9 @@ impl WorkspacePool {
                 }
             }
             drop(diff);
-            for path in &added_paths {
-                let abs = path.to_fs_path_unchecked(&working_copy_dir);
-                if let Err(err) = fs::remove_file(&abs)
-                    && err.kind() != io::ErrorKind::NotFound
-                {
-                    return Err(err.into());
-                }
-            }
             if !added_paths.is_empty() {
+                remove_working_copy_files(working_copy_dir.clone(), added_paths, lock.clone())
+                    .await?;
                 tree_state
                     .check_out(&original_tree)
                     .await
@@ -370,7 +346,7 @@ impl WorkspacePool {
         Ok(RunWorkspace {
             working_copy_dir,
             tree_state,
-            _lock: lock,
+            lock,
         })
     }
 
@@ -384,29 +360,131 @@ impl WorkspacePool {
         }
     }
 
-    fn slot_path(&self, index: usize) -> PathBuf {
-        self.base_path.join(index.to_string())
-    }
-
-    fn slot_lock_path(&self, index: usize) -> PathBuf {
-        self.base_path.join(format!("{index}.lock"))
-    }
-
     /// Try to acquire any slot's lock without blocking. Returns the slot
     /// index and the held lock if one was available, `Ok(None)` if every
     /// slot was contended.
-    fn try_acquire_any_slot(&self) -> Result<Option<(usize, FileLock)>, RunError> {
-        for slot in 1..=self.size.get() {
-            let slot_path = self.slot_path(slot);
-            fs::create_dir_all(&slot_path)
-                .map_err(|e| RunError::PathCreationFailure(slot_path.clone(), e))?;
-            if let Some(lock) = FileLock::try_lock(self.slot_lock_path(slot))? {
-                tracing::debug!(slot, "acquired pool slot");
-                return Ok(Some((slot, lock)));
+    async fn try_acquire_any_slot(&self) -> Result<Option<(usize, FileLock)>, RunError> {
+        let base_path = self.base_path.clone();
+        let size = self.size.get();
+        tokio::task::spawn_blocking(move || {
+            for slot in 1..=size {
+                let slot_path = slot_path(&base_path, slot);
+                fs::create_dir_all(&slot_path)
+                    .map_err(|e| RunError::PathCreationFailure(slot_path, e))?;
+                if let Some(lock) = FileLock::try_lock(slot_lock_path(&base_path, slot))? {
+                    tracing::debug!(slot, "acquired pool slot");
+                    return Ok(Some((slot, lock)));
+                }
+            }
+            Ok(None)
+        })
+        .await?
+    }
+}
+
+fn slot_path(base_path: &Path, index: usize) -> PathBuf {
+    base_path.join(index.to_string())
+}
+
+fn slot_lock_path(base_path: &Path, index: usize) -> PathBuf {
+    base_path.join(format!("{index}.lock"))
+}
+
+/// Loads a reused slot's `TreeState`, or wipes and recreates the slot
+/// directories for a fresh/clean checkout.
+///
+/// Returns `(is_reused_workspace, tree_state)`.
+fn prepare_slot_tree_state(
+    store: Arc<Store>,
+    working_copy_dir: PathBuf,
+    state_dir: PathBuf,
+    settings: &TreeStateSettings,
+    clean: bool,
+) -> Result<(bool, TreeState), RunError> {
+    let tree_state_path = state_dir.join("tree_state");
+    let is_reused_workspace = !clean && tree_state_path.exists();
+    let tree_state = if is_reused_workspace {
+        // Load the persisted tree state so `check_out` below can diff
+        // against it, only touching files that changed and removing files
+        // no longer present in the new tree.
+        //
+        // Delete `tree_state` from disk before checkout to act as a dirty
+        // marker. If we crash between here and the save at the end of the
+        // job, the next acquisition will see the file absent and wipe the
+        // slot rather than trusting inconsistent state.
+        let ts = TreeState::load(store, working_copy_dir, state_dir, settings)?;
+        fs::remove_file(&tree_state_path)?;
+        ts
+    } else {
+        // This is the first use of the workspace, the previous job crashed,
+        // or --clean was passed. Wipe any leftover working copy so we start
+        // from a clean slate, then use an in-memory empty tree state.
+        // `tree_state` stays absent on disk until a successful job writes
+        // it via `persist()`.
+        reset_slot_dirs(&tree_state_path, &working_copy_dir, &state_dir)?;
+        TreeState::init_without_saving(store, working_copy_dir, state_dir, settings)
+    };
+    Ok((is_reused_workspace, tree_state))
+}
+
+/// Wipes a slot's `tree_state`, `working_copy`, and `state` directories and
+/// recreates empty `working_copy` and `state` directories.
+fn reset_slot_dirs(
+    tree_state_path: &Path,
+    working_copy_dir: &Path,
+    state_dir: &Path,
+) -> Result<(), RunError> {
+    fs::remove_file(tree_state_path).or_else(|e| match e {
+        e if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        e => Err(RunError::PathDeletionFailure(
+            tree_state_path.to_path_buf(),
+            e,
+        )),
+    })?;
+    fs::remove_dir_all(working_copy_dir).or_else(|e| match e {
+        e if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        e => Err(RunError::PathDeletionFailure(
+            working_copy_dir.to_path_buf(),
+            e,
+        )),
+    })?;
+    fs::remove_dir_all(state_dir).or_else(|e| match e {
+        e if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        e => Err(RunError::PathDeletionFailure(state_dir.to_path_buf(), e)),
+    })?;
+    fs::create_dir_all(working_copy_dir)
+        .map_err(|e| RunError::PathCreationFailure(working_copy_dir.to_path_buf(), e))?;
+    fs::create_dir_all(state_dir)
+        .map_err(|e| RunError::PathCreationFailure(state_dir.to_path_buf(), e))?;
+    Ok(())
+}
+
+/// Removes `paths` under `working_copy_dir` on Tokio's blocking pool, ignoring
+/// missing files.
+///
+/// Holds `lock` until the blocking task finishes so canceling the caller
+/// cannot release the slot lock mid-deletion.
+async fn remove_working_copy_files(
+    working_copy_dir: PathBuf,
+    paths: Vec<RepoPathBuf>,
+    lock: Arc<FileLock>,
+) -> Result<(), RunError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    tokio::task::spawn_blocking(move || {
+        let _lock = lock;
+        for path in &paths {
+            let abs = path.to_fs_path_unchecked(&working_copy_dir);
+            if let Err(err) = fs::remove_file(&abs)
+                && err.kind() != io::ErrorKind::NotFound
+            {
+                return Err(err.into());
             }
         }
-        Ok(None)
-    }
+        Ok(())
+    })
+    .await?
 }
 
 /// The result of a single command invocation.
@@ -514,7 +592,10 @@ async fn rewrite_commit(
     // commit's checked-out tree, skip the commit entirely.
     let exec_dir = if let Some(subdir) = &spec.subdir {
         let exec_dir = working_copy_dir.join(subdir);
-        if !exec_dir.is_dir() {
+        if !tokio::fs::metadata(&exec_dir)
+            .await
+            .is_ok_and(|m| m.is_dir())
+        {
             tracing::debug!(
                 ?exec_dir,
                 commit = old_id.hex(),
@@ -522,7 +603,7 @@ async fn rewrite_commit(
             );
             // Persist the post-checkout state so the next pool acquisition
             // can diff from this tree even though no command ran.
-            workspace.persist()?;
+            workspace.persist().await?;
             return Ok(RunJob {
                 old_id,
                 old_tree,
@@ -598,20 +679,13 @@ async fn rewrite_commit(
         // are absent from `untracked_paths` and survive for build-artifact reuse.
         // This keeps the slot free of stale files that would cause silent
         // `skipped_files` collisions in the next `check_out`.
-        for path in stats.untracked_paths.keys() {
-            let abs = path.to_fs_path_unchecked(&working_copy_dir);
-            if let Err(err) = fs::remove_file(&abs)
-                && err.kind() != io::ErrorKind::NotFound
-            {
-                return Err(err.into());
-            }
-        }
+        remove_working_copy_files(
+            working_copy_dir,
+            stats.untracked_paths.into_keys().collect_vec(),
+            workspace.lock.clone(),
+        )
+        .await?;
     }
-
-    // Persist the post-snapshot tree state so the next pool acquisition can
-    // diff against it and only touch files that changed. Done unconditionally
-    // so the slot is reusable even when the command failed.
-    workspace.persist()?;
 
     let new_tree = if output.status.success() || keep_changes {
         // Keep the snapshot as-is. The command may have left (or introduced) a
@@ -624,6 +698,11 @@ async fn rewrite_commit(
     } else {
         None
     };
+
+    // Persist the post-snapshot tree state so the next pool acquisition can
+    // diff against it and only touch files that changed. Done unconditionally
+    // so the slot is reusable even when the command failed.
+    workspace.persist().await?;
 
     Ok(RunJob {
         old_id,
@@ -1040,4 +1119,122 @@ pub async fn cmd_run(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use testutils::TestRepo;
+    use testutils::new_temp_dir;
+    use testutils::repo_path_buf;
+
+    use super::*;
+
+    fn test_runtime() -> tokio::runtime::Runtime {
+        let mut builder = Builder::new_current_thread();
+        builder.enable_io();
+        builder.enable_time();
+        builder.build().unwrap()
+    }
+
+    #[test]
+    fn test_reset_slot_dirs_and_error_propagation() {
+        let temp_dir = new_temp_dir();
+        let slot_dir = temp_dir.path().join("1");
+        let wc = slot_dir.join("working_copy");
+        let state = slot_dir.join("state");
+        let tree_state = state.join("tree_state");
+
+        reset_slot_dirs(&tree_state, &wc, &state).unwrap();
+        fs::create_dir_all(wc.join("nested")).unwrap();
+        fs::write(wc.join("nested/stale.txt"), "stale").unwrap();
+        fs::write(&tree_state, "state").unwrap();
+
+        reset_slot_dirs(&tree_state, &wc, &state).unwrap();
+        assert!(fs::read_dir(&wc).unwrap().next().is_none());
+        assert!(fs::read_dir(&state).unwrap().next().is_none());
+
+        fs::create_dir_all(&tree_state).unwrap();
+        let err = reset_slot_dirs(&tree_state, &wc, &state).unwrap_err();
+        assert!(matches!(err, RunError::PathDeletionFailure(ref p, _) if p == &tree_state));
+    }
+
+    #[test]
+    fn test_remove_working_copy_files_async() {
+        let rt = test_runtime();
+        let temp_dir = new_temp_dir();
+        let wc = temp_dir.path().join("working_copy");
+        fs::create_dir_all(wc.join("nested")).unwrap();
+        fs::write(wc.join("a.txt"), "a").unwrap();
+        fs::write(wc.join("nested/b.txt"), "b").unwrap();
+        fs::write(wc.join("keep.txt"), "keep").unwrap();
+        let lock = Arc::new(FileLock::lock(temp_dir.path().join("1.lock")).unwrap());
+
+        rt.block_on(async {
+            remove_working_copy_files(
+                wc.clone(),
+                vec![
+                    repo_path_buf("a.txt"),
+                    repo_path_buf("nested/b.txt"),
+                    repo_path_buf("missing.txt"),
+                ],
+                lock.clone(),
+            )
+            .await
+            .unwrap();
+            assert!(!wc.join("a.txt").exists());
+            assert!(!wc.join("nested/b.txt").exists());
+            assert!(wc.join("keep.txt").exists());
+
+            let err = remove_working_copy_files(wc.clone(), vec![repo_path_buf("nested")], lock)
+                .await
+                .unwrap_err();
+            assert!(matches!(err, RunError::IoError(_)));
+        });
+    }
+
+    #[test]
+    fn test_slot_acquire_persist_and_release_async() {
+        let test_repo = TestRepo::init();
+        let temp_dir = new_temp_dir();
+        let repo_path = temp_dir.path().join(".jj/repo");
+        fs::create_dir_all(&repo_path).unwrap();
+        let pool = WorkspacePool::new(
+            &repo_path,
+            NonZeroUsize::new(1).unwrap(),
+            Box::new(EverythingMatcher),
+            u64::MAX,
+            false,
+            None,
+            ConflictMarkerStyle::Diff,
+        )
+        .unwrap();
+
+        test_runtime().block_on(async {
+            let (slot, lock) = pool.try_acquire_any_slot().await.unwrap().unwrap();
+            assert_eq!(slot, 1);
+            assert!(pool.try_acquire_any_slot().await.unwrap().is_none());
+
+            let slot_dir = slot_path(&pool.base_path, slot);
+            let wc = slot_dir.join("working_copy");
+            let state = slot_dir.join("state");
+            let (_, tree_state) = prepare_slot_tree_state(
+                test_repo.repo.store().clone(),
+                wc.clone(),
+                state.clone(),
+                &pool.tree_state_settings,
+                true,
+            )
+            .unwrap();
+            RunWorkspace {
+                working_copy_dir: wc,
+                tree_state,
+                lock: Arc::new(lock),
+            }
+            .persist()
+            .await
+            .unwrap();
+            assert!(state.join("tree_state").exists());
+            assert!(pool.try_acquire_any_slot().await.unwrap().is_some());
+        });
+    }
 }
