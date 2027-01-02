@@ -373,28 +373,16 @@ impl<'a> SourceSymbolScanner<'a> {
         }
     }
 
-    /// Finds a symbol on the first line of a nonempty range, or the closest
-    /// symbol strictly before the range.
+    /// Finds the closest symbol strictly before the range, like Git does.
     ///
-    /// If there is no preceding symbol, the first symbol in the changed range
-    /// is returned. This is useful for newly-added sections.
+    /// Symbols inside the range are already visible in the hunk, so they are
+    /// not repeated in the header.
     pub(crate) fn find(&self, line_range: &Range<usize>) -> Option<&'a [u8]> {
         let preceding_end = self
             .symbols
             .partition_point(|(line, _)| *line < line_range.start);
-        let first_in_range = self
-            .symbols
-            .get(preceding_end)
-            .filter(|(line, _)| *line < line_range.end);
-        if let Some((line, symbol)) = first_in_range
-            && *line == line_range.start
-        {
-            return Some(symbol);
-        }
-
         self.symbols[..preceding_end]
             .last()
-            .or(first_in_range)
             .map(|(_, symbol)| *symbol)
     }
 }
@@ -739,13 +727,13 @@ mod tests {
     }
 
     #[test]
-    fn test_source_symbol_scanner_uses_first_symbol_in_range() {
+    fn test_source_symbol_scanner_ignores_symbols_in_range() {
         let scanner = SourceSymbolScanner::new(
             SourceLanguage::Rust,
             BStr::new(b"preamble\n\nfn first() {\n}\n\nfn second() {\n}\n"),
         );
 
-        assert_eq!(scanner.find(&(1..7)), Some(&b"fn first() {"[..]));
+        assert_eq!(scanner.find(&(1..7)), None);
         assert_eq!(scanner.find(&(1..2)), None);
     }
 
@@ -756,13 +744,13 @@ mod tests {
             BStr::new(b"fn first() {\n}\n\nfn second() {\n}\n"),
         );
 
-        // An exact match takes precedence over the preceding symbol.
-        assert_eq!(scanner.find(&(3..4)), Some(&b"fn second() {"[..]));
-        // Empty ranges exclude the symbol at their start.
+        // A symbol on the first line of the range is not used.
+        assert_eq!(scanner.find(&(3..4)), Some(&b"fn first() {"[..]));
         assert_eq!(scanner.find(&(3..3)), Some(&b"fn first() {"[..]));
+        assert_eq!(scanner.find(&(0..1)), None);
         assert_eq!(scanner.find(&(0..0)), None);
-        // A preceding symbol takes precedence over a later symbol in the range.
         assert_eq!(scanner.find(&(2..5)), Some(&b"fn first() {"[..]));
+        assert_eq!(scanner.find(&(4..5)), Some(&b"fn second() {"[..]));
     }
 
     #[test]
@@ -777,7 +765,7 @@ mod tests {
             SourceLanguage::MatlabOrObjC,
             BStr::new(b"%% Section\nfunction y = example(x)\ny = x + 1;\nend\n"),
         );
-        assert_eq!(matlab_scanner.find(&(0..1)), Some(&b"%% Section"[..]));
+        assert_eq!(matlab_scanner.find(&(1..2)), Some(&b"%% Section"[..]));
         assert_eq!(
             matlab_scanner.find(&(2..3)),
             Some(&b"function y = example(x)"[..])
