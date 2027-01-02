@@ -22,6 +22,7 @@ use jj_core::backend::CopyRecord;
 use jj_core::backend::FileId;
 use jj_core::backend::MergedTreeValue;
 use jj_core::backend::MergedTreeValueExt as _;
+use jj_core::backend::TreeId;
 use jj_core::backend::TreeValue;
 use jj_core::conflict_labels::ConflictLabels;
 use jj_core::copies::CopiesTreeDiffEntryPath;
@@ -39,12 +40,14 @@ use jj_core::matchers::PathGlobPattern;
 use jj_core::matchers::PrefixMatcher;
 use jj_core::merge::Diff;
 use jj_core::merge::Merge;
+use jj_core::merged_tree::DiffFilesAndTrees;
 use jj_core::merged_tree::MergedTree;
 use jj_core::merged_tree::TreeDiffEntry;
 use jj_core::merged_tree::TreeDiffStreamImpl;
 use jj_core::merged_tree_builder::MergedTreeBuilder;
 use jj_core::repo_path::RepoPath;
 use jj_core::repo_path::RepoPathBuf;
+use jj_core::tree::Tree;
 use jj_lib::repo::Repo as _;
 use pollster::FutureExt as _;
 use pretty_assertions::assert_eq;
@@ -74,10 +77,16 @@ fn diff_stream_sequential_equals_concurrent(
 ) {
     let diff_with_concurrency = |max_concurrent_reads| {
         tree1.store().clear_caches();
-        TreeDiffStreamImpl::new(tree1, tree2, matcher, max_concurrent_reads)
-            .map(|diff| (diff.path, diff.values.unwrap()))
-            .collect::<Vec<_>>()
-            .block_on()
+        TreeDiffStreamImpl::new(
+            tree1,
+            tree2,
+            matcher,
+            &DiffFilesAndTrees,
+            max_concurrent_reads,
+        )
+        .map(|diff| (diff.path, diff.values.unwrap()))
+        .collect::<Vec<_>>()
+        .block_on()
     };
     assert_eq!(diff_with_concurrency(1), diff_with_concurrency(10));
 }
@@ -338,8 +347,10 @@ fn test_merged_tree_builder_file_dir_conflict_override() -> TestResult {
     Ok(())
 }
 
+/// `write_tree()` doesn't merge trees, so it can't write a conflicted override
+/// whose terms are trees.
 #[test]
-#[should_panic]
+#[should_panic(expected = "unresolved merges of trees")]
 fn test_merged_tree_builder_rejects_unresolved_tree_override() {
     let test_repo = TestRepo::init();
     let repo = &test_repo.repo;
@@ -362,7 +373,148 @@ fn test_merged_tree_builder_rejects_unresolved_tree_override() {
     assert!(dir_merge.is_tree() && !dir_merge.is_resolved());
 
     let mut builder = MergedTreeBuilder::new(merged_tree);
-    let _ = builder.set_or_remove_merge(dir_path.to_owned(), dir_merge);
+    builder
+        .set_or_remove_merge(dir_path.to_owned(), dir_merge)
+        .unwrap();
+    builder.write_tree().block_on().unwrap();
+}
+
+/// `write_tree_unresolved()` writes a conflicted override as it is, even if
+/// it could be resolved, and keeps the sides and labels of the base tree,
+/// even if they end up the same.
+#[test]
+fn test_merged_tree_builder_write_tree_unresolved() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+    let store = repo.store();
+
+    let conflicted_path = repo_path("conflicted");
+    let mergeable_path = repo_path("dir/mergeable");
+    let base = create_single_tree(repo, &[(conflicted_path, "base")]);
+    let side1 = create_single_tree(repo, &[(conflicted_path, "side1")]);
+    let side2 = create_single_tree(repo, &[(conflicted_path, "side2")]);
+    let labels = ConflictLabels::from_vec(vec!["side 1".into(), "base".into(), "side 2".into()]);
+    let new_tree = |side1: &Tree, base: &Tree, side2: &Tree| {
+        let tree_ids = [side1, base, side2].map(|tree| tree.id().clone());
+        MergedTree::new(
+            store.clone(),
+            Merge::from_vec(tree_ids.to_vec()),
+            labels.clone(),
+        )
+    };
+    let base_tree = new_tree(&side1, &base, &side2);
+
+    // A conflict that can be resolved by merging the file contents
+    let mergeable_base = create_single_tree(repo, &[(mergeable_path, "a\nb\nc\n")]);
+    let mergeable_side1 = create_single_tree(repo, &[(mergeable_path, "A\nb\nc\n")]);
+    let mergeable_side2 = create_single_tree(repo, &[(mergeable_path, "a\nb\nC\n")]);
+    let mergeable_value = new_tree(&mergeable_side1, &mergeable_base, &mergeable_side2)
+        .path_value(mergeable_path)
+        .block_on()?;
+    assert!(!mergeable_value.is_resolved());
+
+    let mut tree_builder = MergedTreeBuilder::new(base_tree.clone());
+    tree_builder.set_or_remove_merge(mergeable_path.to_owned(), mergeable_value.clone())?;
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    let expected_tree = new_tree(
+        &create_single_tree(
+            repo,
+            &[(conflicted_path, "side1"), (mergeable_path, "A\nb\nc\n")],
+        ),
+        &create_single_tree(
+            repo,
+            &[(conflicted_path, "base"), (mergeable_path, "a\nb\nc\n")],
+        ),
+        &create_single_tree(
+            repo,
+            &[(conflicted_path, "side2"), (mergeable_path, "a\nb\nC\n")],
+        ),
+    );
+    assert_tree_eq!(tree, expected_tree);
+    // `write_tree()` resolves the conflict
+    let mut tree_builder = MergedTreeBuilder::new(base_tree.clone());
+    tree_builder.set_or_remove_merge(mergeable_path.to_owned(), mergeable_value)?;
+    let tree = tree_builder.write_tree().block_on()?;
+    let resolved_value = tree.path_value(mergeable_path).block_on()?;
+    assert!(resolved_value.is_resolved());
+
+    // Replacing the only conflict by a resolved value makes all sides the same
+    let resolved_value = create_tree(repo, &[(conflicted_path, "side1")])
+        .path_value(conflicted_path)
+        .block_on()?
+        .into_resolved()
+        .unwrap();
+    let mut tree_builder = MergedTreeBuilder::new(base_tree.clone());
+    tree_builder.set_or_remove(conflicted_path.to_owned(), resolved_value.clone());
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    assert_tree_eq!(tree, new_tree(&side1, &side1, &side1));
+    // `write_tree()` simplifies the sides
+    let mut tree_builder = MergedTreeBuilder::new(base_tree);
+    tree_builder.set_or_remove(conflicted_path.to_owned(), resolved_value);
+    let tree = tree_builder.write_tree().block_on()?;
+    assert_tree_eq!(
+        tree,
+        MergedTree::resolved(store.clone(), side1.id().clone())
+    );
+    Ok(())
+}
+
+/// `write_tree_unresolved()` accepts a conflicted override whose terms are
+/// trees. Overrides below it are applied to the tree in each term.
+#[test]
+fn test_merged_tree_builder_write_tree_unresolved_tree_override() -> TestResult {
+    let test_repo = TestRepo::init();
+    let repo = &test_repo.repo;
+    let store = repo.store();
+
+    let dir_path = repo_path("dir");
+    let file_a_path = repo_path("dir/a");
+    let file_b_path = repo_path("dir/b");
+    let base = create_single_tree(repo, &[(file_a_path, "base")]);
+    let side1 = create_single_tree(repo, &[(file_a_path, "left")]);
+    let side2 = create_single_tree(repo, &[(file_a_path, "right")]);
+    let labels = ConflictLabels::from_vec(vec!["side 1".into(), "base".into(), "side 2".into()]);
+    let new_tree = |tree_ids: [&TreeId; 3]| {
+        let tree_ids = tree_ids.map(Clone::clone);
+        MergedTree::new(
+            store.clone(),
+            Merge::from_vec(tree_ids.to_vec()),
+            labels.clone(),
+        )
+    };
+    let source_tree = new_tree([side1.id(), base.id(), side2.id()]);
+    let dir_merge = source_tree.path_value(dir_path).block_on()?;
+    assert!(dir_merge.is_tree() && !dir_merge.is_resolved());
+    let empty_tree = new_tree([store.empty_tree_id(); 3]);
+
+    let mut tree_builder = MergedTreeBuilder::new(empty_tree.clone());
+    tree_builder.set_or_remove_merge(dir_path.to_owned(), dir_merge.clone())?;
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    assert_tree_eq!(tree, source_tree);
+
+    let mut tree_builder = MergedTreeBuilder::new(empty_tree);
+    tree_builder.set_or_remove_merge(dir_path.to_owned(), dir_merge)?;
+    tree_builder.set_or_remove_merge(
+        file_b_path.to_owned(),
+        create_tree(repo, &[(file_b_path, "2")])
+            .path_value(file_b_path)
+            .block_on()?,
+    )?;
+    let tree = tree_builder.write_tree_unresolved().block_on()?;
+    let expected_side = |contents| {
+        create_single_tree(repo, &[(file_a_path, contents), (file_b_path, "2")])
+            .id()
+            .clone()
+    };
+    assert_tree_eq!(
+        tree,
+        new_tree([
+            &expected_side("left"),
+            &expected_side("base"),
+            &expected_side("right"),
+        ])
+    );
+    Ok(())
 }
 
 #[test]
@@ -3141,6 +3293,7 @@ fn test_diff_with_trees_files_matcher_for_file() -> TestResult {
     let test_repo = TestRepo::init();
     let repo = &test_repo.repo;
 
+    let dir_path = repo_path("m");
     let path_a = repo_path("m/a.rs");
     let path_b = repo_path("b.rs");
 
@@ -3164,12 +3317,26 @@ fn test_diff_with_trees_files_matcher_for_file() -> TestResult {
         .collect()
         .block_on();
 
-    // Verify that the diff contains exactly one item: "m/a.rs"
-    assert_eq!(diff.len(), 1);
-    assert_eq!(diff[0].0, path_a.to_owned());
+    // Verify that the diff contains exactly "m/a.rs" and the directories it's
+    // in. The matcher doesn't match the directories' own paths, but it can't
+    // rule out that files in them match.
+    assert_eq!(diff.len(), 3);
+
+    // 1. root changed (Tree -> Tree)
+    assert_eq!(diff[0].0, RepoPathBuf::root());
+    assert!(diff[0].1.0.is_tree());
+    assert!(diff[0].1.1.is_tree());
+
+    // 2. "m" changed (Tree -> Tree)
+    assert_eq!(diff[1].0, dir_path.to_owned());
+    assert!(diff[1].1.0.is_tree());
+    assert!(diff[1].1.1.is_tree());
+
+    // 3. "m/a.rs" changed (File -> File)
+    assert_eq!(diff[2].0, path_a.to_owned());
 
     // Verify that the file IDs differ due to the content change
-    let (before, after) = &diff[0].1;
+    let (before, after) = &diff[2].1;
     assert_ne!(before, after);
 
     diff_stream_sequential_equals_concurrent(&merged1, &merged2, &matcher);
@@ -3209,20 +3376,26 @@ fn test_diff_with_trees_glob_matcher_for_path() -> TestResult {
         .collect()
         .block_on();
 
-    // Verify that the diff contains exactly "m" and "m/a.rs"
-    assert_eq!(diff.len(), 2);
+    // Verify that the diff contains exactly the root, "m" and "m/a.rs"
+    assert_eq!(diff.len(), 3);
 
-    // 1. "m" changed (Tree -> Tree)
-    assert_eq!(diff[0].0, dir_path.to_owned());
+    // 1. root changed (Tree -> Tree)
+    assert_eq!(diff[0].0, RepoPathBuf::root());
     assert!(diff[0].1.0.is_tree());
     assert!(diff[0].1.1.is_tree());
     assert_ne!(diff[0].1.0, diff[0].1.1); // IDs should differ
 
-    // 2. "m/a.rs" changed (File -> File)
-    assert_eq!(diff[1].0, path_a.to_owned());
-    assert!(!diff[1].1.0.is_tree());
-    assert!(!diff[1].1.1.is_tree());
+    // 2. "m" changed (Tree -> Tree)
+    assert_eq!(diff[1].0, dir_path.to_owned());
+    assert!(diff[1].1.0.is_tree());
+    assert!(diff[1].1.1.is_tree());
     assert_ne!(diff[1].1.0, diff[1].1.1); // IDs should differ
+
+    // 3. "m/a.rs" changed (File -> File)
+    assert_eq!(diff[2].0, path_a.to_owned());
+    assert!(!diff[2].1.0.is_tree());
+    assert!(!diff[2].1.1.is_tree());
+    assert_ne!(diff[2].1.0, diff[2].1.1); // IDs should differ
 
     diff_stream_sequential_equals_concurrent(&merged1, &merged2, &matcher);
     Ok(())
@@ -3252,20 +3425,19 @@ fn test_diff_with_trees_files_matcher_for_intermediate_directory() -> TestResult
     assert!(!matcher.matches(path_a));
     assert!(!matcher.matches(path_b));
 
-    // TODO: In the current implementation we don't necessarily visit matching
-    // directories which means "m" is missed.  This could be fixed either in
-    // the matcher (if something matches, it must also be visited) or in the
-    // merged_tree.rs implementation (if something doesn't need to be visited
-    // but matches, we visit it anyway).
     let diff: Vec<_> = merged1
         .diff_with_trees(&merged2, &matcher)
         .map(diff_entry_tuple)
         .collect()
         .block_on();
 
-    // TODO Verify that the diff contains exactly "m", see above.
-    // assert_eq!(diff.len(), 1);
-    assert_eq!(diff.len(), 0);
+    // The matcher matches a file at "m", not the files in a directory at "m",
+    // so there's no entry for the directory. There's an entry for the root
+    // because a file in it could match.
+    assert_eq!(diff.len(), 1);
+    assert_eq!(diff[0].0, RepoPathBuf::root());
+    assert!(diff[0].1.0.is_tree());
+    assert!(diff[0].1.1.is_tree());
 
     diff_stream_sequential_equals_concurrent(&merged1, &merged2, &matcher);
     Ok(())
