@@ -54,7 +54,7 @@
 //! the Immediate Dominator for every node (using the standard iterative
 //! algorithm), and then calculating the LCA for the set S. See:
 //!
-//! * <http://www.hipersoft.rice.edu/grads/publications/dom14.pdf>
+//! * <https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf>
 //! * <https://en.wikipedia.org/wiki/Dominator_(graph_theory)>
 //!
 //! The running time is O(V+E+|S|*V)in the worst case, the space complexity is
@@ -276,7 +276,7 @@ where
 
     // Applies the Cooper-Harvey-Kennedy iterative algorithm to find the immediate
     // dominators for each node in the graph.
-    // See http://www.hipersoft.rice.edu/grads/publications/dom14.pdf for details on how this function works.
+    // See https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf for details on how this function works.
     fn calculate_immediate_dominators(rev_adj: &[Vec<InternalId>]) -> Vec<InternalId> {
         // Step 1: Compute Dominators on Reverse Graph
         let num_nodes = rev_adj.len();
@@ -347,7 +347,7 @@ where
         immediate_dominators
     }
 
-    // See http://www.hipersoft.rice.edu/grads/publications/dom14.pdf for details on how this function works.
+    // See https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf for details on how this function works.
     fn intersect(
         mut b1: InternalId,
         mut b2: InternalId,
@@ -364,7 +364,7 @@ where
         b1
     }
 
-    // See http://www.hipersoft.rice.edu/grads/publications/dom14.pdf for details on how this function works.
+    // See https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf for details on how this function works.
     fn find_lowest_common_ancestor(
         targets: &[InternalId],
         immediate_dominators: &[InternalId],

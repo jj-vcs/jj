@@ -81,5 +81,5 @@ setting (`accept` by default, or `keep` to leave same-change conflicts
 unresolved).
 
 [bug #6369]: https://github.com/jj-vcs/jj/issues/6369
-[merge-rs]: https://github.com/jj-vcs/jj/blob/main/lib/src/merge.rs
+[merge-rs]: https://github.com/jj-vcs/jj/blob/main/core/src/merge.rs
 [resolve]: https://github.com/jj-vcs/jj/blob/53272510bf879086d83bb5eea1406f75ba31f138/lib/src/merge.rs#L85-L99
