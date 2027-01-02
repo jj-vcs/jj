@@ -189,7 +189,9 @@ impl<'a> RevsetGraphWalk<'a> {
                 } else {
                     let parent_edges = self.edges_from_external_commit(index, parent)?;
                     if parent_edges.iter().all(|edge| edge.is_missing()) {
-                        edges.push(CommitGraphEdge::missing(parent_position));
+                        if !known_ancestors.get_set(parent_position) {
+                            edges.push(CommitGraphEdge::missing(parent_position));
+                        }
                     } else {
                         edges.extend(
                             parent_edges
@@ -257,7 +259,9 @@ impl<'a> RevsetGraphWalk<'a> {
                         }
                     } else if let Some(parent_edges) = self.edges.get(&parent_position) {
                         if parent_edges.iter().all(|edge| edge.is_missing()) {
-                            edges.push(CommitGraphEdge::missing(parent_position));
+                            if !known_ancestors.get_set(parent_position) {
+                                edges.push(CommitGraphEdge::missing(parent_position));
+                            }
                         } else {
                             edges.extend(
                                 parent_edges
@@ -266,8 +270,11 @@ impl<'a> RevsetGraphWalk<'a> {
                             );
                         }
                     } else if parent_position < self.min_position {
-                        // The parent is not in the input set
-                        edges.push(CommitGraphEdge::missing(parent_position));
+                        // The parent is not in the input set. Another parent
+                        // may have led to the same commit.
+                        if !known_ancestors.get_set(parent_position) {
+                            edges.push(CommitGraphEdge::missing(parent_position));
+                        }
                     } else {
                         // The parent is not in the input set but it's somewhere in the range
                         // where we have commits in the input set, so continue searching.
