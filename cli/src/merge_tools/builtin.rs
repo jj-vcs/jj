@@ -790,10 +790,9 @@ fn describe_binary_conflict(
 }
 
 pub async fn edit_merge_builtin(
-    tree: &MergedTree,
+    tree_builder: &mut MergedTreeBuilder,
     merge_tool_files: Vec<MergeToolFile>,
-) -> Result<MergedTree, BuiltinToolError> {
-    let store = tree.store();
+) -> Result<(), BuiltinToolError> {
     let mut input = scm_record::helpers::CrosstermInput;
     let paths = merge_tool_files
         .iter()
@@ -812,17 +811,16 @@ pub async fn edit_merge_builtin(
         &mut input,
     );
     let state = recorder.run()?;
-    apply_merge_builtin(store, tree, paths, state.files)
+    apply_merge_builtin(tree_builder, paths, state.files)
         .await
         .map_err(BuiltinToolError::BackendError)
 }
 
 async fn apply_merge_builtin(
-    store: &Arc<Store>,
-    tree: &MergedTree,
+    tree_builder: &mut MergedTreeBuilder,
     changed_files: Vec<RepoPathBuf>,
     files: Vec<scm_record::File<'_>>,
-) -> BackendResult<MergedTree> {
+) -> BackendResult<()> {
     // FIXME: Let the user choose a side of a binary conflict. The diff tool's
     // left and right trees both refer to the same conflict here, so skip
     // binary files until we can select the actual sides.
@@ -834,13 +832,14 @@ async fn apply_merge_builtin(
                 .any(|section| matches!(section, scm_record::Section::Binary { .. }))
         })
         .unzip();
+    let tree = tree_builder.base_tree();
     let selected_values = select_changes(
         changed_files,
         &files,
         async |path| tree.path_value(path).await,
         async |path| tree.path_value(path).await,
         async |path, contents, executable| {
-            let id = store.write_file(path, &mut &contents[..]).await?;
+            let id = tree.store().write_file(path, &mut &contents[..]).await?;
             let tree_value = tree.path_value(path).await?;
             let copy_id = resolve_file_copy_id(&tree_value).unwrap_or_else(CopyId::placeholder);
             Ok(Merge::normal(TreeValue::File {
@@ -851,11 +850,10 @@ async fn apply_merge_builtin(
         },
     )
     .await?;
-    let mut tree_builder = MergedTreeBuilder::new(tree.clone());
     for (path, SelectedValue::Left(value) | SelectedValue::Right(value)) in selected_values {
         tree_builder.set_or_remove_merge(path, value).unwrap();
     }
-    tree_builder.write_tree().await
+    Ok(())
 }
 
 #[cfg(test)]
@@ -878,6 +876,20 @@ mod tests {
     use testutils::working_copy::WorkingCopyModel;
 
     use super::*;
+    use crate::merge_tools::ConflictResolveError;
+    use crate::merge_tools::MergeToolInput;
+
+    fn merge_tool_file_from_tree_and_path(
+        tree: &MergedTree,
+        repo_path: &RepoPath,
+    ) -> Result<MergeToolFile, ConflictResolveError> {
+        match MergeToolInput::from_tree_and_path(tree, repo_path).block_on()? {
+            MergeToolInput::NeedsTool(merge_tool_file) => Ok(*merge_tool_file),
+            MergeToolInput::AlreadyResolved { .. } => {
+                panic!("expected {repo_path:?} to need a merge tool")
+            }
+        }
+    }
 
     fn make_diff(
         store: &Arc<Store>,
@@ -1292,10 +1304,16 @@ mod tests {
             .copy_id(new_copy_id.clone());
         let tree = tree_builder.write_merged_tree();
 
-        let merge_tool_file = MergeToolFile::from_tree_and_path(&tree, file_path).block_on()?;
+        let merge_tool_file = merge_tool_file_from_tree_and_path(&tree, file_path)?;
         let merge_file = make_merge_file(merge_tool_file)?;
-        let tree = apply_merge_builtin(store, &tree, vec![file_path.to_owned()], vec![merge_file])
-            .block_on()?;
+        let mut tree_builder = MergedTreeBuilder::new(tree);
+        apply_merge_builtin(
+            &mut tree_builder,
+            vec![file_path.to_owned()],
+            vec![merge_file],
+        )
+        .block_on()?;
+        let tree = tree_builder.write_tree().block_on()?;
 
         let actual_copy_ids = tree
             .path_value(file_path)
@@ -1326,7 +1344,7 @@ mod tests {
         // Only the last side contains invalid UTF-8, with no NUL bytes.
         builder.parent2().file(path, b"right\xff\n");
         let tree = builder.write_merged_tree();
-        let input = MergeToolFile::from_tree_and_path(&tree, path).block_on()?;
+        let input = merge_tool_file_from_tree_and_path(&tree, path)?;
         let [Some(left), Some(base), Some(right)] = input.file.ids.as_slice() else {
             panic!("Expected a three-way conflict");
         };
@@ -1367,8 +1385,8 @@ mod tests {
         builder.parent2().file(text, "right\n");
         let tree = builder.write_merged_tree();
         for checked in [false, true] {
-            let binary_input = MergeToolFile::from_tree_and_path(&tree, binary).block_on()?;
-            let text_input = MergeToolFile::from_tree_and_path(&tree, text).block_on()?;
+            let binary_input = merge_tool_file_from_tree_and_path(&tree, binary)?;
+            let text_input = merge_tool_file_from_tree_and_path(&tree, text)?;
             let binary_conflict = binary_input.conflict.clone();
             let text_conflict = text_input.conflict.clone();
             let mut binary_file = make_merge_file(binary_input)?;
@@ -1384,13 +1402,14 @@ mod tests {
             // Select the first side and remove the base line.
             lines[0].is_checked = true;
             lines[1].is_checked = true;
-            let result = apply_merge_builtin(
-                store,
-                &tree,
+            let mut tree_builder = MergedTreeBuilder::new(tree.clone());
+            apply_merge_builtin(
+                &mut tree_builder,
                 vec![binary.to_owned(), text.to_owned()],
                 vec![binary_file, text_file],
             )
             .block_on()?;
+            let result = tree_builder.write_tree().block_on()?;
             assert_eq!(result.path_value(binary).block_on()?, binary_conflict);
             assert_eq!(
                 result.path_value(text).block_on()?,
