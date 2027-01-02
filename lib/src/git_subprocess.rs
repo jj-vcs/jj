@@ -15,6 +15,7 @@
 use std::io;
 use std::io::BufReader;
 use std::io::Read;
+use std::io::Write as _;
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::path::PathBuf;
@@ -42,7 +43,7 @@ use crate::git::NegativeRefSpec;
 use crate::git::RefSpec;
 use crate::git::RefToPush;
 
-// * 2.29.0 introduced `git fetch --no-write-fetch-head`
+// * 2.29.0 introduced `git fetch --no-write-fetch-head` and `git fetch --stdin`
 // * 2.40 still receives security patches (latest one was in Jan/2025)
 // * 2.41.0 introduced `git fetch --porcelain`
 // * 2.42.0 introduced `git worktree add --orphan`
@@ -176,10 +177,20 @@ impl GitSubprocessContext {
             return Ok(GitFetchStatus::Updates(GitRefUpdates::default()));
         }
         let mut command = self.create_command();
+        command.stdin(Stdio::piped());
         command.stdout(Stdio::piped());
         // attempt to prune stale refs with --prune
+        // --no-prune-tags prevents git's fetch.pruneTags / remote.<name>.pruneTags
+        // from adding an implicit refs/tags/*:refs/tags/* refspec when no
+        // refspecs are passed on the command line
         // --no-write-fetch-head ensures our request is invisible to other parties
-        command.args(["fetch", "--porcelain", "--prune", "--no-write-fetch-head"]);
+        command.args([
+            "fetch",
+            "--porcelain",
+            "--prune",
+            "--no-prune-tags",
+            "--no-write-fetch-head",
+        ]);
         if callback.needs_progress() {
             command.arg("--progress");
         }
@@ -190,15 +201,24 @@ impl GitSubprocessContext {
         command.arg("--refmap=");
         // Tags should be fetched explicitly by the refspecs
         command.arg("--no-tags");
+        // Pass refspecs via stdin instead of argv to avoid OS command-line
+        // length limits (e.g. 32,767 characters on Windows) when fetching many
+        // refs.
+        command.arg("--stdin");
         command.arg("--").arg(remote_name.as_str());
-        command.args(
-            refspecs
-                .iter()
-                .map(|x| x.to_git_format())
-                .chain(negative_refspecs.iter().map(|x| x.to_git_format())),
+
+        let stdin_refspecs = format_fetch_refspecs_stdin(refspecs, negative_refspecs);
+        tracing::debug!(
+            num_refspecs = refspecs.len(),
+            num_negative_refspecs = negative_refspecs.len(),
+            "passing fetch refspecs via stdin"
         );
 
-        let output = wait_with_progress(self.spawn_cmd(command)?, callback)?;
+        let output = wait_with_progress(
+            self.spawn_cmd(command)?,
+            Some(stdin_refspecs.as_bytes()),
+            callback,
+        )?;
 
         parse_git_fetch_output(&output)
     }
@@ -295,7 +315,7 @@ impl GitSubprocessContext {
                 .map(|r| r.refspec.to_git_format_not_forced()),
         );
 
-        let output = wait_with_progress(self.spawn_cmd(command)?, callback)?;
+        let output = wait_with_progress(self.spawn_cmd(command)?, None, callback)?;
 
         parse_git_push_output(output)
     }
@@ -354,6 +374,28 @@ impl GitSubprocessContext {
 
         parse_git_worktree_output(output)
     }
+}
+
+/// Formats refspecs for `git fetch --stdin`, one refspec per LF-terminated
+/// line.
+fn format_fetch_refspecs_stdin(
+    refspecs: &[RefSpec],
+    negative_refspecs: &[NegativeRefSpec],
+) -> String {
+    let mut buf = String::new();
+    for refspec in refspecs
+        .iter()
+        .map(RefSpec::to_git_format)
+        .chain(negative_refspecs.iter().map(NegativeRefSpec::to_git_format))
+    {
+        debug_assert!(
+            !refspec.contains('\n'),
+            "refspec passed to `git fetch --stdin` must not contain newlines: {refspec:?}"
+        );
+        buf.push_str(&refspec);
+        buf.push('\n');
+    }
+    buf
 }
 
 /// Generate a GitSubprocessError::ExternalGitError if the stderr output was not
@@ -809,23 +851,46 @@ fn wait_with_output(child: Child) -> Result<Output, GitSubprocessError> {
 /// The returned `stderr` content does not include sideband messages.
 fn wait_with_progress(
     mut child: Child,
+    stdin_input: Option<&[u8]>,
     callback: &mut dyn GitSubprocessCallback,
 ) -> Result<Output, GitSubprocessError> {
-    let (stdout, stderr) = thread::scope(|s| -> io::Result<_> {
-        drop(child.stdin.take());
+    let (stdin_result, stdout, stderr) = thread::scope(|s| -> io::Result<_> {
+        let stdin_thread = if let Some(input) = stdin_input {
+            let mut child_stdin = child.stdin.take().expect("stdin should be piped");
+            Some(s.spawn(move || -> io::Result<()> {
+                child_stdin.write_all(input)?;
+                child_stdin.flush()
+            }))
+        } else {
+            drop(child.stdin.take());
+            None
+        };
         let mut child_stdout = child.stdout.take().expect("stdout should be piped");
         let mut child_stderr = child.stderr.take().expect("stderr should be piped");
-        let thread = s.spawn(move || -> io::Result<_> {
+        let stdout_thread = s.spawn(move || -> io::Result<_> {
             let mut buf = Vec::new();
             child_stdout.read_to_end(&mut buf)?;
             Ok(buf)
         });
         let stderr = read_to_end_with_progress(&mut child_stderr, callback)?;
-        let stdout = thread.join().expect("reader thread wouldn't panic")?;
-        Ok((stdout, stderr))
+        let stdout = stdout_thread
+            .join()
+            .expect("reader thread wouldn't panic")?;
+        let stdin_result = stdin_thread
+            .map(|thread| thread.join().expect("writer thread wouldn't panic"))
+            .transpose();
+        Ok((stdin_result, stdout, stderr))
     })
     .map_err(GitSubprocessError::Wait)?;
     let status = child.wait().map_err(GitSubprocessError::Wait)?;
+    // If git exited with an error before reading all of stdin (e.g. invalid
+    // option or unreachable remote), ignore BrokenPipe so the caller can parse
+    // git's stderr instead of surfacing a pipe error.
+    match stdin_result {
+        Ok(_) => {}
+        Err(err) if !status.success() && err.kind() == io::ErrorKind::BrokenPipe => {}
+        Err(err) => return Err(GitSubprocessError::Wait(err)),
+    }
     Ok(Output {
         status,
         stdout,

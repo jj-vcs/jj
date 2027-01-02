@@ -3267,6 +3267,9 @@ fn pattern_to_refspec_glob(pattern: &StringPattern) -> Result<Cow<'_, str>, GitR
         // This triggered by non-glob `*`s in addition to INVALID_REFSPEC_CHARS
         // because `to_glob()` escapes such `*`s as `[*]`.
         .filter(|glob| !glob.contains(INVALID_REFSPEC_CHARS))
+        // `git fetch --stdin` splits refspecs on `\n`, and Git ref names may not
+        // contain ASCII control characters.
+        .filter(|glob| !glob.contains(|c: char| c.is_ascii_control()))
         // `*`s escaped by `to_glob()` as `[*]` have already been rejected above,
         // so count the remaining `*`s; git refspecs allow at most one.
         .filter(|glob| glob.matches('*').count() <= 1)
@@ -4017,6 +4020,20 @@ mod tests {
         // Literal `*` is escaped as `[*]`, which is rejected.
         assert_matches!(
             refspec_glob(&StringPattern::exact("a*")),
+            Err(GitRefExpansionError::InvalidBranchPattern(_))
+        );
+        // Control characters (notably `\n`) must be rejected so `git fetch --stdin`
+        // cannot split a refspec across lines.
+        assert_matches!(
+            refspec_glob(&StringPattern::exact("a\nb")),
+            Err(GitRefExpansionError::InvalidBranchPattern(_))
+        );
+        assert_matches!(
+            refspec_glob(&StringPattern::exact("a\rb")),
+            Err(GitRefExpansionError::InvalidBranchPattern(_))
+        );
+        assert_matches!(
+            refspec_glob(&StringPattern::glob("a\nb*").unwrap()),
             Err(GitRefExpansionError::InvalidBranchPattern(_))
         );
     }
