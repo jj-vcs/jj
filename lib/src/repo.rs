@@ -29,6 +29,7 @@ use futures::TryStreamExt as _;
 use futures::future::try_join_all;
 use futures::stream;
 use itertools::Itertools as _;
+
 use jj_config::settings::UserSettings;
 use jj_core::backend::BackendError;
 use jj_core::backend::BackendResult;
@@ -54,8 +55,10 @@ use jj_core::merged_tree::MergedTree;
 use jj_core::object_id::HexPrefix;
 use jj_core::object_id::PrefixResolution;
 use jj_core::op_heads_store;
+use jj_core::op_heads_store::OpContext;
 use jj_core::op_heads_store::OpHeadsStore;
 use jj_core::op_heads_store::OpHeadsStoreError;
+use jj_core::op_heads_store::get_op_heads_key_for_opcontext;
 use jj_core::op_store;
 use jj_core::op_store::OpStore;
 use jj_core::op_store::OpStoreError;
@@ -83,6 +86,7 @@ use jj_core::store::Store;
 use jj_core::view::RenameWorkspaceError;
 use jj_core::view::View;
 use jj_core::workspace_store::WorkspaceStore;
+use jj_core::workspace_store::WorkspaceStoreError;
 use jj_default_index::DefaultMutableIndex;
 use once_cell::sync::OnceCell;
 use thiserror::Error;
@@ -231,9 +235,9 @@ impl ReadonlyRepo {
     /// operations if needed.
     pub async fn reload_at_head(
         &self,
-        workspace_name: Option<&WorkspaceName>,
+        op_context: &OpContext,
     ) -> Result<Arc<Self>, RepoLoaderError> {
-        self.loader().load_at_head(workspace_name).await
+        self.loader().load_at_head(op_context).await
     }
 
     /// Loads the repo at the given operation.
@@ -307,6 +311,9 @@ pub enum RepoLoaderError {
     /// Failed to commit the transaction merging divergent operations.
     #[error(transparent)]
     TransactionCommit(#[from] TransactionCommitError),
+    /// Error from workspace store.
+    #[error(transparent)]
+    WorkspaceStore(#[from] WorkspaceStoreError),
 }
 
 /// Helps create `ReadonlyRepo` instances of a repo at the head operation or at
@@ -384,11 +391,20 @@ impl RepoLoader {
     /// to `workspace_name` if given.
     pub async fn load_at_head(
         &self,
-        workspace_name: Option<&WorkspaceName>,
+        op_context: &OpContext,
     ) -> Result<Arc<ReadonlyRepo>, RepoLoaderError> {
+        let workspace_name = match op_context {
+            OpContext::Repo => None,
+            OpContext::Workspace {
+                name,
+                workspace_type: _,
+            } => Some(name.as_ref()),
+        };
+        let op_heads_key = get_op_heads_key_for_opcontext(self.workspace_store(), op_context)?;
         let op = op_heads_store::resolve_op_heads(
             self.op_heads_store.as_ref(),
             &self.op_store,
+            &op_heads_key,
             async |op_heads| -> Result<Operation, RepoLoaderError> {
                 assert!(op_heads.len() > 1);
                 let transaction_description = Some("reconcile divergent operations");
@@ -563,7 +579,10 @@ impl RepoLoader {
             stack.push((index, operations, tx));
             // Then we push the ancestor ops to the stack so that we can merge them first.
             // We need to start a separate transaction for this.
-            let new_tx = self.load_at(&ancestor_ops[0]).await?.start_transaction();
+            let mut new_tx = self.load_at(&ancestor_ops[0]).await?.start_transaction();
+            if let Some(workspace_name) = workspace_name {
+                new_tx.set_workspace_name(workspace_name);
+            }
             stack.push((1, ancestor_ops.clone(), new_tx));
         }
 
@@ -1679,6 +1698,30 @@ impl MutableRepo {
     pub fn set_view(&mut self, data: op_store::View) {
         let head_normalized = false;
         self.view.set_view(data, head_normalized);
+    }
+
+    /// Updates the view of this MutableRepo for a new independent workspace.
+    pub async fn set_view_for_new_independent_workspace(
+        &mut self,
+        workspace_name: &WorkspaceName,
+        new_wc_commit: &Commit,
+    ) -> BackendResult<()> {
+        let other_wc_commits = self.view.wc_commit_ids().keys().cloned().collect_vec();
+        let previous_heads = self.view.heads().clone();
+        for workspace in other_wc_commits {
+            if workspace != workspace_name {
+                self.view.remove_workspace(&workspace);
+            }
+        }
+        self.add_head(new_wc_commit).await?;
+        for head in previous_heads {
+            if head != *new_wc_commit.id() {
+                self.remove_head(&head);
+            }
+        }
+        self.view
+            .set_wc_commit(workspace_name.to_owned(), new_wc_commit.id().clone());
+        Ok(())
     }
 
     /// Merges the changes from `base_repo` to `other_repo` into this repo.

@@ -21,6 +21,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use itertools::Itertools as _;
+use jj_core::backend::WorkspaceId;
 use jj_core::backend::ChangeId;
 use jj_core::backend::Commit;
 use jj_core::backend::Signature;
@@ -365,6 +366,13 @@ impl JJRng {
         let mut rng = self.0.lock().unwrap();
         let random_bytes = (0..length).map(|_| rng.random::<u8>()).collect();
         ChangeId::new(random_bytes)
+    }
+
+    /// Generates a random workspace ID of `length` bytes.
+    pub fn new_workspace_id(&self, length: usize) -> WorkspaceId {
+        let mut rng = self.0.lock().unwrap();
+        let random_bytes = (0..length).map(|_| rng.random::<u8>()).collect();
+        WorkspaceId::new(random_bytes)
     }
 
     /// Creates a new RNGs. Could be made public, but we'd like to encourage all

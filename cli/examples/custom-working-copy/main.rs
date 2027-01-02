@@ -22,6 +22,7 @@ use jj_cli::cli_util::CliRunner;
 use jj_cli::cli_util::CommandHelper;
 use jj_cli::command_error::CommandError;
 use jj_cli::ui::Ui;
+use jj_core::workspace_store::WorkspaceType;
 use jj_lib::commit::Commit;
 use jj_lib::default_backend_factories::default_store_initializers;
 use jj_lib::default_backend_factories::git_backend_initializer;
@@ -75,6 +76,7 @@ async fn run_custom_command(
                 &settings,
                 wc_path,
                 WorkspaceName::DEFAULT,
+                WorkspaceType::Regular,
                 &StoreInitializers {
                     backend: &backend_initializer,
                     ..default_store_initializers()

@@ -26,6 +26,8 @@ use jj_core::backend::BackendError;
 use jj_core::backend::BackendInitError;
 use jj_core::commit::Commit;
 use jj_core::merged_tree::MergedTree;
+use jj_core::op_heads_store::OpContext;
+use jj_core::op_heads_store::OpHeadsKey;
 use jj_core::op_heads_store::OpHeadsStoreError;
 use jj_core::op_store::OpStoreError;
 use jj_core::op_store::OperationId;
@@ -35,6 +37,7 @@ use jj_core::ref_name::WorkspaceName;
 use jj_core::ref_name::WorkspaceNameBuf;
 use jj_core::signing::Signer;
 use jj_core::workspace_store::WorkspaceStoreError;
+use jj_core::workspace_store::WorkspaceType;
 #[cfg(feature = "git")]
 use jj_git_backend::git_backend::GitBackend;
 #[cfg(feature = "git")]
@@ -121,6 +124,9 @@ pub enum WorkspaceLoadError {
     /// Error from loading the repo's stores.
     #[error("Cannot read the repo")]
     StoreLoadError(#[from] StoreLoadError),
+    /// Error looking up the workspace from the workspace store.
+    #[error(transparent)]
+    WorkspaceStoreError(#[from] WorkspaceStoreError),
     /// The path to the repo could not be decoded.
     #[error("Repo path could not be decoded")]
     DecodeRepoPath(#[source] BadPathEncoding),
@@ -142,6 +148,7 @@ pub struct Workspace {
     // Path to the workspace root (typically the parent of a .jj/ directory), which is where
     // working copy files live.
     workspace_root: PathBuf,
+    workspace_type: WorkspaceType,
     repo_path: PathBuf,
     repo_loader: RepoLoader,
     working_copy: Box<dyn WorkingCopy>,
@@ -200,6 +207,7 @@ impl Workspace {
     pub fn new(
         workspace_root: &Path,
         repo_path: PathBuf,
+        workspace_type: WorkspaceType,
         working_copy: Box<dyn WorkingCopy>,
         repo_loader: RepoLoader,
     ) -> Result<Self, PathError> {
@@ -207,6 +215,7 @@ impl Workspace {
         Ok(Self::new_no_canonicalize(
             workspace_root,
             repo_path,
+            workspace_type,
             working_copy,
             repo_loader,
         ))
@@ -217,11 +226,13 @@ impl Workspace {
     pub fn new_no_canonicalize(
         workspace_root: PathBuf,
         repo_path: PathBuf,
+        workspace_type: WorkspaceType,
         working_copy: Box<dyn WorkingCopy>,
         repo_loader: RepoLoader,
     ) -> Self {
         Self {
             workspace_root,
+            workspace_type,
             repo_path,
             repo_loader,
             working_copy,
@@ -234,12 +245,14 @@ impl Workspace {
         user_settings: &UserSettings,
         workspace_root: &Path,
         workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
         let signer = signer_from_settings(user_settings)?;
         Self::init_with_backend(
             user_settings,
             workspace_root,
             workspace_name,
+            workspace_type,
             default_backend_initializer(),
             signer,
         )
@@ -253,6 +266,7 @@ impl Workspace {
         user_settings: &UserSettings,
         workspace_root: &Path,
         workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
         object_hash: gix::hash::Kind,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
         let backend_initializer = git_backend_initializer(|git_settings, store_path| {
@@ -263,6 +277,7 @@ impl Workspace {
             user_settings,
             workspace_root,
             workspace_name,
+            workspace_type,
             &backend_initializer,
             signer,
         )
@@ -276,6 +291,7 @@ impl Workspace {
         user_settings: &UserSettings,
         workspace_root: &Path,
         workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
         object_hash: gix::hash::Kind,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
         let backend_initializer = git_backend_initializer(|git_settings, store_path| {
@@ -300,6 +316,7 @@ impl Workspace {
             user_settings,
             workspace_root,
             workspace_name,
+            workspace_type,
             &backend_initializer,
             signer,
         )
@@ -315,6 +332,7 @@ impl Workspace {
         user_settings: &UserSettings,
         workspace_root: &Path,
         workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
         git_repo_path: &Path,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
         let backend_initializer = git_backend_initializer(|git_settings, store_path| {
@@ -341,6 +359,7 @@ impl Workspace {
             user_settings,
             workspace_root,
             workspace_name,
+            workspace_type,
             &backend_initializer,
             signer,
         )
@@ -353,11 +372,13 @@ impl Workspace {
         user_settings: &UserSettings,
         workspace_root: &Path,
         workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
         store_initializers: &StoreInitializers<'_>,
         signer: Signer,
         working_copy_factory: &dyn WorkingCopyFactory,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
         let jj_dir = create_jj_dir(workspace_root)?;
+        let mut workspace_store = None;
         async {
             let repo_dir = jj_dir.join("repo");
             std::fs::create_dir(&repo_dir).context(&repo_dir)?;
@@ -369,9 +390,24 @@ impl Workspace {
                     RepoInitError::OpHeadsStore(err) => WorkspaceInitError::OpHeadsStore(err),
                     RepoInitError::Path(err) => WorkspaceInitError::Path(err),
                 })?;
+            let workspace_root = file_util::canonicalize(workspace_root).context(workspace_root)?;
+            let workspace_id = repo.loader().workspace_store().add(
+                workspace_name,
+                &workspace_root,
+                workspace_type,
+            )?;
+            workspace_store = Some(repo.loader().workspace_store().clone());
+            let op_heads_key = match workspace_id {
+                Some(workspace_id) => OpHeadsKey::Workspace(workspace_id),
+                None => OpHeadsKey::Repo,
+            };
+            repo.op_heads_store()
+                .init_op_heads(&op_heads_key, repo.op_store().root_operation_id())
+                .await
+                .map_err(WorkspaceInitError::OpHeadsStore)?;
             let (working_copy, repo) = init_working_copy(
                 &repo,
-                workspace_root,
+                &workspace_root,
                 &jj_dir,
                 working_copy_factory,
                 workspace_name.to_owned(),
@@ -380,14 +416,18 @@ impl Workspace {
             .await?;
             let repo_loader = repo.loader().clone();
             let repo_dir = file_util::canonicalize(&repo_dir).context(&repo_dir)?;
-            let workspace = Self::new(workspace_root, repo_dir, working_copy, repo_loader)?;
-            repo.loader()
-                .workspace_store()
-                .add(workspace.workspace_name(), workspace.workspace_root())?;
+            let workspace = Self::new_no_canonicalize(
+                workspace_root,
+                repo_dir,
+                workspace_type,
+                working_copy,
+                repo_loader,
+            );
             Ok((workspace, repo))
         }
         .await
         .inspect_err(|_err| {
+            workspace_store.map(|ws| ws.forget(&[workspace_name]));
             std::fs::remove_dir_all(jj_dir).ok();
         })
     }
@@ -398,6 +438,7 @@ impl Workspace {
         user_settings: &UserSettings,
         workspace_root: &Path,
         workspace_name: &WorkspaceName,
+        workspace_type: WorkspaceType,
         backend_initializer: &BackendInitializer<'_>,
         signer: Signer,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
@@ -405,6 +446,7 @@ impl Workspace {
             user_settings,
             workspace_root,
             workspace_name,
+            workspace_type,
             &StoreInitializers {
                 backend: backend_initializer,
                 ..default_store_initializers()
@@ -423,6 +465,7 @@ impl Workspace {
         repo: &Arc<ReadonlyRepo>,
         working_copy_factory: &dyn WorkingCopyFactory,
         workspace_name: WorkspaceNameBuf,
+        workspace_type: WorkspaceType,
         operation_workspace_name: Option<&WorkspaceName>,
     ) -> Result<(Self, Arc<ReadonlyRepo>), WorkspaceInitError> {
         let jj_dir = create_jj_dir(workspace_root)?;
@@ -441,22 +484,36 @@ impl Workspace {
         fs::write(&repo_file_path, repo_dir_bytes).context(&repo_file_path)?;
 
         let workspace_store = repo.loader().workspace_store();
+        // TODO: XXX:W we need to call workspace_store.add() here in order to get the workspace_id. What
+        // happens if some later call in this method fails? Do we need compensating logic to remove the
+        // workspace from workspace_store?
+        let workspace_root = file_util::canonicalize(workspace_root).context(workspace_root)?;
+        let workspace_id = workspace_store.add(&workspace_name, &workspace_root, workspace_type)?;
+        let op_heads_key = match workspace_id {
+            Some(workspace_id) => OpHeadsKey::Workspace(workspace_id),
+            None => OpHeadsKey::Repo,
+        };
+        repo.op_heads_store()
+            .init_op_heads(&op_heads_key, repo.op_store().root_operation_id())
+            .await
+            .map_err(WorkspaceInitError::OpHeadsStore)?;
         let (working_copy, repo) = init_working_copy(
             repo,
-            workspace_root,
+            &workspace_root,
             &jj_dir,
             working_copy_factory,
             workspace_name,
             operation_workspace_name,
         )
         .await?;
-        let workspace = Self::new(
+        let repo_loader = repo.loader().clone();
+        let workspace = Self::new_no_canonicalize(
             workspace_root,
             repo_dir,
+            workspace_type,
             working_copy,
-            repo.loader().clone(),
-        )?;
-        workspace_store.add(workspace.workspace_name(), workspace.workspace_root())?;
+            repo_loader,
+        );
         Ok((workspace, repo))
     }
 
@@ -468,6 +525,19 @@ impl Workspace {
     /// Returns the name of this workspace.
     pub fn workspace_name(&self) -> &WorkspaceName {
         self.working_copy.workspace_name()
+    }
+
+    /// Returns the type of this workspace.
+    pub fn workspace_type(&self) -> WorkspaceType {
+        self.workspace_type
+    }
+
+    /// Returns the operation context for this workspace.
+    pub fn op_context(&self) -> OpContext {
+        OpContext::Workspace {
+            name: self.workspace_name().to_owned(),
+            workspace_type: self.workspace_type(),
+        }
     }
 
     /// Returns the path to the repo directory (typically `.jj/repo/`).
@@ -493,7 +563,10 @@ impl Workspace {
     /// Loads the repo at the current operation head(s).
     pub async fn load_at_head(&self) -> Result<Arc<ReadonlyRepo>, RepoLoaderError> {
         self.repo_loader()
-            .load_at_head(Some(self.workspace_name()))
+            .load_at_head(&OpContext::Workspace {
+                name: self.workspace_name().to_owned(),
+                workspace_type: self.workspace_type(),
+            })
             .await
     }
 
@@ -690,6 +763,16 @@ impl WorkspaceLoader for DefaultWorkspaceLoader {
         working_copy_factories: &WorkingCopyFactories,
     ) -> Result<Workspace, WorkspaceLoadError> {
         let repo_loader = store_factories.load_repo(user_settings, &self.repo_path)?;
+        let workspace_type = if let Some(workspace_metadata) = repo_loader
+            .workspace_store()
+            .get_workspace_metadata_by_workspace_path(&self.workspace_root)?
+        {
+            workspace_metadata.workspace_type()
+        } else {
+            // For now we assume regular workspaces if we cannot find the
+            // workspace in the WorkspaceStore.
+            WorkspaceType::Regular
+        };
         let working_copy_factory = get_working_copy_factory(self, working_copy_factories)?;
         let working_copy = working_copy_factory.load_working_copy(
             repo_loader.store().clone(),
@@ -700,6 +783,7 @@ impl WorkspaceLoader for DefaultWorkspaceLoader {
         let workspace = Workspace::new(
             &self.workspace_root,
             self.repo_path.clone(),
+            workspace_type,
             working_copy,
             repo_loader,
         )?;
