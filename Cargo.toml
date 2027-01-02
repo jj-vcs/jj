@@ -162,8 +162,8 @@ jj-dsl = { path = "dsl", version = "0.48.0" }
 jj-frontend = { path = "frontend", version = "0.48.0" }
 jj-git-backend = { path = "git-backend", version = "0.48.0" }
 jj-lib = { path = "lib", version = "0.48.0", default-features = false }
-jj-local-working-copy = { path = "local-working-copy", version = "0.48.0" }
 jj-local-util = { path = "local-util", version = "0.48.0" }
+jj-local-working-copy = { path = "local-working-copy", version = "0.48.0" }
 jj-simple-stores = { path = "simple-stores", version = "0.48.0" }
 jj-working-copy = { path = "working-copy", version = "0.48.0" }
 testutils = { path = "lib/testutils" }

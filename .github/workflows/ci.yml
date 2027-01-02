@@ -222,6 +222,20 @@ jobs:
       with:
         command: check ${{ matrix.checks }}
 
+  check-cargo-sort:
+    name: check (cargo-sort)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # Keep the version in sync with mise and the Nix development shell.
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
+        with:
+          tool: cargo-sort@2.1.5
+      - name: Check Cargo.toml sorting
+        run: cargo-sort --workspace --grouped --no-format --check
+
   check-codespell:
     name: check (codespell)
     runs-on: ubuntu-24.04
@@ -346,6 +360,7 @@ jobs:
     - check-markdown
     - check-clippy
     - check-cargo-deny
+    - check-cargo-sort
     - check-changelog
     - check-codespell
     - check-doctests
