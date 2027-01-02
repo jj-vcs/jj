@@ -381,36 +381,37 @@ fn find_lcs(input: &[usize]) -> Vec<(usize, usize)> {
         return vec![];
     }
 
-    let mut chain = vec![(0, 0, 0); input.len()];
-    let mut global_longest = 0;
+    // `tails[k]` is the `(left_pos, right_pos)` of the latest element ending a
+    // chain of length `k + 1`. No earlier such element has a smaller `left_pos`, so
+    // `tails` is sorted and extending the latest one always works if any does.
+    let mut tails: Vec<(usize, usize)> = Vec::with_capacity(input.len());
+    let mut chain = Vec::with_capacity(input.len());
     let mut global_longest_right_pos = 0;
     for (right_pos, &left_pos) in input.iter().enumerate() {
-        let mut longest_from_here = 1;
-        let mut previous_right_pos = usize::MAX;
-        for i in (0..right_pos).rev() {
-            let (previous_len, previous_left_pos, _) = chain[i];
-            if previous_left_pos < left_pos {
-                let len = previous_len + 1;
-                if len > longest_from_here {
-                    longest_from_here = len;
-                    previous_right_pos = i;
-                    if len > global_longest {
-                        global_longest = len;
-                        global_longest_right_pos = right_pos;
-                        // If this is the longest chain globally so far, we cannot find a
-                        // longer one by using a previous value, so break early.
-                        break;
-                    }
-                }
+        // Mostly unchanged inputs keep extending the longest chain, so try that first.
+        let previous_len = match tails.last() {
+            Some(&(tail_left_pos, _)) if tail_left_pos >= left_pos => {
+                tails.partition_point(|&(tail_left_pos, _)| tail_left_pos < left_pos)
             }
+            _ => tails.len(),
+        };
+        let previous_right_pos = match previous_len {
+            0 => usize::MAX,
+            len => tails[len - 1].1,
+        };
+        chain.push((left_pos, previous_right_pos));
+        if previous_len == tails.len() {
+            tails.push((left_pos, right_pos));
+            global_longest_right_pos = right_pos;
+        } else {
+            tails[previous_len] = (left_pos, right_pos);
         }
-        chain[right_pos] = (longest_from_here, left_pos, previous_right_pos);
     }
 
     let mut result = vec![];
     let mut right_pos = global_longest_right_pos;
     loop {
-        let (_, left_pos, previous_right_pos) = chain[right_pos];
+        let (left_pos, previous_right_pos) = chain[right_pos];
         result.push((left_pos, right_pos));
         if previous_right_pos == usize::MAX {
             break;
@@ -1149,6 +1150,12 @@ mod tests {
             find_lcs(&[0, 1, 3, 4, 2, 5, 6]),
             vec![(0, 0), (1, 1), (3, 2), (4, 3), (5, 5), (6, 6)]
         );
+    }
+
+    #[test]
+    fn test_find_lcs_halves_swapped() {
+        // The chain that is completed first wins
+        assert_eq!(find_lcs(&[3, 4, 5, 0, 1, 2]), vec![(3, 0), (4, 1), (5, 2)]);
     }
 
     #[test]
