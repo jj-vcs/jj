@@ -2984,6 +2984,7 @@ dependencies = [
  "prost",
  "smallvec",
  "tempfile",
+ "test-case",
  "thiserror 2.0.21",
  "tracing",
 ]

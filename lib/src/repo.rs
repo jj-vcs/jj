@@ -54,6 +54,7 @@ use jj_core::merged_tree::MergedTree;
 use jj_core::object_id::HexPrefix;
 use jj_core::object_id::PrefixResolution;
 use jj_core::op_heads_store;
+use jj_core::op_heads_store::OpHeadsKey;
 use jj_core::op_heads_store::OpHeadsStore;
 use jj_core::op_heads_store::OpHeadsStoreError;
 use jj_core::op_store;
@@ -389,6 +390,7 @@ impl RepoLoader {
         let op = op_heads_store::resolve_op_heads(
             self.op_heads_store.as_ref(),
             &self.op_store,
+            &OpHeadsKey::Repo,
             async |op_heads| -> Result<Operation, RepoLoaderError> {
                 assert!(op_heads.len() > 1);
                 let transaction_description = Some("reconcile divergent operations");

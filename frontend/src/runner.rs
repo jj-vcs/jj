@@ -33,6 +33,7 @@ use jj_lib::matchers::Matcher;
 use jj_lib::matchers::NothingMatcher;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::op_heads_store;
+use jj_lib::op_heads_store::OpHeadsKey;
 use jj_lib::op_heads_store::OpHeadsStoreError;
 use jj_lib::op_store::OpStoreError;
 use jj_lib::op_store::OperationId;
@@ -1491,6 +1492,7 @@ pub async fn resolve_head_operation(
     op_heads_store::resolve_op_heads(
         repo_loader.op_heads_store().as_ref(),
         repo_loader.op_store(),
+        &OpHeadsKey::Repo,
         async |op_heads| -> Result<Operation, RunnerError> {
             event_handler
                 .event(RunnerEvent::MergingConcurrentOperations {
@@ -1929,7 +1931,7 @@ mod tests {
             );
             assert!(event_handler.0.is_empty(), "events: {:?}", event_handler.0);
             let actual_op_ids = op_heads_store
-                .get_op_heads()
+                .get_op_heads(&OpHeadsKey::Repo)
                 .block_on()
                 .unwrap()
                 .into_iter()
