@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use indoc::indoc;
-
 use crate::common::CommandOutput;
 use crate::common::TestEnvironment;
 use crate::common::TestWorkDir;
@@ -150,55 +148,6 @@ fn test_templater_parse_error() {
     Hint: Did you mean `builtin_config_list`, `builtin_config_list_detailed`, `builtin_draft_commit_description`, `builtin_draft_commit_description_with_diff`, `builtin_evolog_compact`, `builtin_log_comfortable`, `builtin_log_compact`, `builtin_log_compact_full_description`, `builtin_log_detailed`, `builtin_log_node`, `builtin_log_node_ascii`, `builtin_log_oneline`, `builtin_log_redacted`, `builtin_op_log_comfortable`, `builtin_op_log_compact`, `builtin_op_log_node`, `builtin_op_log_node_ascii`, `builtin_op_log_oneline`, `builtin_op_log_redacted`, `builtin_workspace_list`?
     [EOF]
     [exit status: 1]
-    ");
-}
-
-#[test]
-fn test_templater_parse_warning() {
-    let test_env = TestEnvironment::default();
-    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
-    let work_dir = test_env.work_dir("repo");
-
-    let template = indoc! {r#"
-        separate(' ',
-          commit_id.shortest(),
-          change_id.shortest(),
-        )
-    "#};
-    let output = work_dir.run_jj([
-        "log",
-        "-r@",
-        "-T",
-        template,
-        "--config=revsets.short-prefixes=missing",
-        // Avoid warnings from built-in templates parsed on startup.
-        "--config=template-aliases.'format_short_id(id)'='id.short(8)'",
-    ]);
-    insta::assert_snapshot!(output, @"
-    @  e q
-    │
-    ~
-    [EOF]
-    ------- stderr -------
-    Warning: In template expression
-     --> 2:13
-      |
-    2 |   commit_id.shortest(),
-      |             ^------^
-      |
-      = Failed to load short-prefixes index
-    Failed to resolve short-prefixes disambiguation revset
-    Revision `missing` doesn't exist
-    Warning: In template expression
-     --> 3:13
-      |
-    3 |   change_id.shortest(),
-      |             ^------^
-      |
-      = Failed to load short-prefixes index
-    Failed to resolve short-prefixes disambiguation revset
-    Revision `missing` doesn't exist
-    [EOF]
     ");
 }
 
@@ -460,38 +409,6 @@ fn test_templater_alias() {
       = Expected expression of type `Integer`, but actual type is `String`
     [EOF]
     [exit status: 1]
-    ");
-
-    let output = work_dir.run_jj([
-        "log",
-        "-r@",
-        "-Twarn()",
-        "--config=revsets.short-prefixes=missing",
-        // Avoid warnings from built-in templates parsed on startup.
-        "--config=template-aliases.'format_short_id(id)'='id.short(8)'",
-    ]);
-    insta::assert_snapshot!(output, @"
-    #  e
-    │
-    ~
-    [EOF]
-    ------- stderr -------
-    Warning: In template expression
-     --> 1:1
-      |
-    1 | warn()
-      | ^----^
-      |
-      = In alias `warn()`
-     --> 1:11
-      |
-    1 | commit_id.shortest()
-      |           ^------^
-      |
-      = Failed to load short-prefixes index
-    Failed to resolve short-prefixes disambiguation revset
-    Revision `missing` doesn't exist
-    [EOF]
     ");
 }
 

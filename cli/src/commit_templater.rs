@@ -71,6 +71,7 @@ use jj_lib::revset;
 use jj_lib::revset::Revset;
 use jj_lib::revset::RevsetContainingFn;
 use jj_lib::revset::RevsetDiagnostics;
+use jj_lib::revset::RevsetExtensions;
 use jj_lib::revset::RevsetParseContext;
 use jj_lib::revset::RevsetParseError;
 use jj_lib::revset::RevsetStreamExt as _;
@@ -86,7 +87,6 @@ use jj_lib::template_parser;
 use jj_lib::template_parser::ExpressionNode;
 use jj_lib::template_parser::TemplateDiagnostics;
 use jj_lib::template_parser::TemplateParseError;
-use jj_lib::template_parser::TemplateParseResult;
 use jj_lib::trailer;
 use jj_lib::trailer::Trailer;
 use jj_lib::ui_path::RepoPathUiConverter;
@@ -365,7 +365,7 @@ pub struct CommitKeywordCache {
     bookmarks_index: OnceCell<Rc<CommitRefsIndex>>,
     tags_index: OnceCell<Rc<CommitRefsIndex>>,
     git_refs_index: OnceCell<Rc<CommitRefsIndex>>,
-    is_immutable_fn: OnceCell<Rc<RevsetContainingFn<'static>>>,
+    is_immutable_fn: Rc<tokio::sync::OnceCell<Box<RevsetContainingFn<'static>>>>,
 }
 
 impl CommitKeywordCache {
@@ -384,27 +384,33 @@ impl CommitKeywordCache {
             .get_or_init(|| Rc::new(build_commit_refs_index(repo.view().git_refs())))
     }
 
-    pub fn is_immutable_fn(
+    pub fn is_immutable_fn<'repo>(
         &self,
-        language: &CommitTemplateLanguage,
-        span: pest::Span<'_>,
-    ) -> TemplateParseResult<&Rc<RevsetContainingFn<'static>>> {
+        language: &CommitTemplateLanguage<'repo>,
+    ) -> impl AsyncFn(&CommitId) -> Result<bool, UserRevsetEvaluationError> + 'repo {
+        let cache = self.is_immutable_fn.clone();
+        let repo = language.repo;
+        let extensions = language.revset_parse_context.extensions;
+        let id_prefix_context = language.id_prefix_context;
+        let expression = language.immutable_expression.clone();
         // Alternatively, a negated (i.e. visible mutable) set could be computed.
         // It's usually smaller than the immutable set. The revset engine can also
         // optimize "::<recent_heads>" query to use bitset-based implementation.
-        self.is_immutable_fn.get_or_try_init(|| {
-            let expression = &language.immutable_expression;
-            let revset = evaluate_revset_expression(
-                language.repo,
-                &language.revset_parse_context,
-                language.id_prefix_context,
-                expression,
-            )
-            .map_err(|err| {
-                TemplateParseError::expression("Failed to evaluate revset", span).with_source(err)
-            })?;
-            Ok(revset.containing_fn().into())
-        })
+        async move |commit_id: &CommitId| {
+            let is_immutable = cache
+                .get_or_try_init(async || -> Result<_, UserRevsetEvaluationError> {
+                    let revset = evaluate_revset_expression(
+                        repo,
+                        extensions,
+                        id_prefix_context,
+                        &expression,
+                    )
+                    .await?;
+                    Ok(revset.containing_fn())
+                })
+                .await?;
+            Ok(is_immutable(commit_id).await?)
+        }
     }
 }
 
@@ -415,40 +421,34 @@ fn register_functions(table: &mut CommitTemplateSymbolTable<'_>) {
         let [revset_node] = function.expect_exact_arguments()?;
         let revset_property =
             expect_stringify_expression(language, diagnostics, build_ctx, revset_node)?;
-        if let Some(query) = revset_property.extract_static() {
-            let commits: Vec<Commit> =
-                template_parser::catch_aliases(diagnostics, revset_node, |diagnostics, node| {
-                    let revset =
-                        parse_evaluate_static_revset(language, diagnostics, &query, node.span)?;
-                    revset
-                        .stream()
-                        .commits(language.repo.store())
-                        .try_collect()
-                        .block_on()
-                        .map_err(|err| {
-                            TemplateParseError::expression("Failed to evaluate revset", node.span)
-                                .with_source(err)
-                        })
-                })?;
-            Ok(ValueProperty::new(Literal(commits)))
-        } else {
+        let parse_context = &language.revset_parse_context;
+        let evaluate = {
             let repo = language.repo;
-            let revset_parse_context = language.revset_parse_context.clone();
+            let extensions = parse_context.extensions;
             let id_prefix_context = language.id_prefix_context;
-            let out_property = revset_property.and_then(move |query| {
-                let (expression, _) = parse_revset_expression(&revset_parse_context, &query)?;
-                let revset = evaluate_revset_expression(
-                    repo,
-                    &revset_parse_context,
-                    id_prefix_context,
-                    &expression,
-                )?;
-                let commits: Vec<Commit> = revset
-                    .stream()
-                    .commits(repo.store())
-                    .try_collect()
-                    .block_on()?;
-                Ok(commits)
+            async move |expression: &_| -> Result<Vec<Commit>, UserRevsetEvaluationError> {
+                let revset =
+                    evaluate_revset_expression(repo, extensions, id_prefix_context, expression)
+                        .await?;
+                Ok(revset.stream().commits(repo.store()).try_collect().await?)
+            }
+        };
+        if let Some(query) = revset_property.extract_static() {
+            let expression =
+                template_parser::catch_aliases(diagnostics, revset_node, |diagnostics, node| {
+                    parse_static_revset(parse_context, diagnostics, &query, node.span)
+                })?;
+            let cache = tokio::sync::OnceCell::new();
+            let out_property = Literal(()).and_then_async(async move |()| {
+                let commits = cache.get_or_try_init(|| evaluate(&expression)).await?;
+                Ok(commits.clone())
+            });
+            Ok(ValueProperty::new(out_property))
+        } else {
+            let parse_context = parse_context.clone();
+            let out_property = revset_property.and_then_async(async move |query| {
+                let (expression, _) = parse_revset_expression(&parse_context, &query)?;
+                Ok(evaluate(&expression).await?)
             });
             Ok(ValueProperty::new(out_property))
         }
@@ -693,10 +693,7 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
         "immutable",
         |language, _diagnostics, _build_ctx, self_property, function| {
             function.expect_no_arguments()?;
-            let is_immutable = language
-                .keyword_cache
-                .is_immutable_fn(language, function.name_span)?
-                .clone();
+            let is_immutable = language.keyword_cache.is_immutable_fn(language);
             let out_property = self_property
                 .and_then_async(async move |commit| Ok(is_immutable(commit.id()).await?));
             Ok(ValueProperty::new(out_property))
@@ -708,34 +705,41 @@ fn register_commit_methods(table: &mut CommitTemplateSymbolTable<'_>) {
             let [revset_node] = function.expect_exact_arguments()?;
             let revset_property =
                 expect_stringify_expression(language, diagnostics, build_ctx, revset_node)?;
+            let parse_context = &language.revset_parse_context;
+            let evaluate = {
+                let repo = language.repo;
+                let extensions = parse_context.extensions;
+                let id_prefix_context = language.id_prefix_context;
+                async move |expression: &_| -> Result<_, UserRevsetEvaluationError> {
+                    let revset =
+                        evaluate_revset_expression(repo, extensions, id_prefix_context, expression)
+                            .await?;
+                    Ok(revset.containing_fn())
+                }
+            };
             if let Some(query) = revset_property.extract_static() {
-                let revset = template_parser::catch_aliases(
+                let expression = template_parser::catch_aliases(
                     diagnostics,
                     revset_node,
                     |diagnostics, node| {
-                        parse_evaluate_static_revset(language, diagnostics, &query, node.span)
+                        parse_static_revset(parse_context, diagnostics, &query, node.span)
                     },
                 )?;
-                let is_contained = revset.containing_fn();
-                let out_property = self_property
-                    .and_then_async(async move |commit| Ok(is_contained(commit.id()).await?));
+                let cache = tokio::sync::OnceCell::new();
+                let out_property = (self_property).and_then_async(async move |commit| {
+                    let is_contained = cache.get_or_try_init(|| evaluate(&expression)).await?;
+                    Ok(is_contained(commit.id()).await?)
+                });
                 Ok(ValueProperty::new(out_property))
             } else {
-                let repo = language.repo;
-                let revset_parse_context = language.revset_parse_context.clone();
-                let id_prefix_context = language.id_prefix_context;
-                let out_property =
-                    (self_property, revset_property).and_then(move |(commit, query)| {
-                        let (expression, _) =
-                            parse_revset_expression(&revset_parse_context, &query)?;
-                        let revset = evaluate_revset_expression(
-                            repo,
-                            &revset_parse_context,
-                            id_prefix_context,
-                            &expression,
-                        )?;
-                        Ok(revset.containing_fn()(commit.id()).block_on()?)
-                    });
+                let parse_context = parse_context.clone();
+                let out_property = (self_property, revset_property).and_then_async(
+                    async move |(commit, query)| {
+                        let (expression, _) = parse_revset_expression(&parse_context, &query)?;
+                        let is_contained = evaluate(&expression).await?;
+                        Ok(is_contained(commit.id()).await?)
+                    },
+                );
                 Ok(ValueProperty::new(out_property))
             }
         },
@@ -870,48 +874,38 @@ fn parse_revset_expression(
     Ok((expression, diagnostics))
 }
 
-fn evaluate_revset_expression(
-    repo: &dyn Repo,
+fn parse_static_revset(
     revset_parse_context: &RevsetParseContext,
-    id_prefix_context: &IdPrefixContext,
-    expression: &Arc<UserRevsetExpression>,
-) -> Result<Box<dyn Revset>, UserRevsetEvaluationError> {
-    let symbol_resolver = revset_util::default_symbol_resolver(
-        repo,
-        revset_parse_context.extensions.symbol_resolvers(),
-        id_prefix_context,
-    );
-    let revset = expression
-        .resolve_user_expression(repo, &symbol_resolver)
-        .block_on()
-        .map_err(UserRevsetEvaluationError::Resolution)?
-        .evaluate()
-        .map_err(UserRevsetEvaluationError::Evaluation)?;
-    Ok(revset)
-}
-
-fn parse_evaluate_static_revset(
-    language: &CommitTemplateLanguage,
     diagnostics: &mut TemplateDiagnostics,
     query: &str,
     span: pest::Span<'_>,
-) -> Result<Box<dyn Revset>, TemplateParseError> {
-    let (expression, inner_diagnostics) =
-        parse_revset_expression(&language.revset_parse_context, query).map_err(|err| {
+) -> Result<Arc<UserRevsetExpression>, TemplateParseError> {
+    let (expression, inner_diagnostics) = parse_revset_expression(revset_parse_context, query)
+        .map_err(|err| {
             TemplateParseError::expression("In revset expression", span).with_source(err)
         })?;
     diagnostics.extend_with(inner_diagnostics, |diag| {
         TemplateParseError::expression("In revset expression", span).with_source(diag)
     });
-    evaluate_revset_expression(
-        language.repo,
-        &language.revset_parse_context,
-        language.id_prefix_context,
-        &expression,
-    )
-    .map_err(|err| {
-        TemplateParseError::expression("Failed to evaluate revset", span).with_source(err)
-    })
+    Ok(expression)
+}
+
+async fn evaluate_revset_expression(
+    repo: &dyn Repo,
+    extensions: &RevsetExtensions,
+    id_prefix_context: &IdPrefixContext,
+    expression: &Arc<UserRevsetExpression>,
+) -> Result<Box<dyn Revset>, UserRevsetEvaluationError> {
+    let symbol_resolver = revset_util::default_symbol_resolver(
+        repo,
+        extensions.symbol_resolvers(),
+        id_prefix_context,
+    );
+    let revset = expression
+        .resolve_user_expression(repo, &symbol_resolver)
+        .await?
+        .evaluate()?;
+    Ok(revset)
 }
 
 fn register_commit_evolution_entry_methods(table: &mut CommitTemplateSymbolTable<'_>) {
@@ -1569,12 +1563,20 @@ fn register_repo_path_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 }
 
 trait ShortestIdPrefixLen {
-    fn shortest_prefix_len(&self, repo: &dyn Repo, index: &IdPrefixIndex) -> IndexResult<usize>;
+    async fn shortest_prefix_len(
+        &self,
+        repo: &dyn Repo,
+        index: &IdPrefixIndex<'_>,
+    ) -> IndexResult<usize>;
 }
 
 impl ShortestIdPrefixLen for ChangeId {
-    fn shortest_prefix_len(&self, repo: &dyn Repo, index: &IdPrefixIndex) -> IndexResult<usize> {
-        index.shortest_change_prefix_len(repo, self).block_on()
+    async fn shortest_prefix_len(
+        &self,
+        repo: &dyn Repo,
+        index: &IdPrefixIndex<'_>,
+    ) -> IndexResult<usize> {
+        index.shortest_change_prefix_len(repo, self).await
     }
 }
 
@@ -1601,8 +1603,12 @@ fn register_change_id_methods(table: &mut CommitTemplateSymbolTable<'_>) {
 }
 
 impl ShortestIdPrefixLen for CommitId {
-    fn shortest_prefix_len(&self, repo: &dyn Repo, index: &IdPrefixIndex) -> IndexResult<usize> {
-        index.shortest_commit_prefix_len(repo, self).block_on()
+    async fn shortest_prefix_len(
+        &self,
+        repo: &dyn Repo,
+        index: &IdPrefixIndex<'_>,
+    ) -> IndexResult<usize> {
+        index.shortest_commit_prefix_len(repo, self).await
     }
 }
 
@@ -1658,30 +1664,18 @@ where
                 })
                 .transpose()?;
             let repo = language.repo;
-            let index = match language.id_prefix_context.populate(repo).block_on() {
-                Ok(index) => index,
-                Err(err) => {
-                    // Not an error because we can still produce somewhat
-                    // reasonable output.
-                    diagnostics.add_warning(
-                        TemplateParseError::expression(
-                            "Failed to load short-prefixes index",
-                            function.name_span,
-                        )
-                        .with_source(err),
-                    );
-                    IdPrefixIndex::empty()
-                }
-            };
+            let id_prefix_context = language.id_prefix_context;
             // The length of the id printed will be the maximum of the minimum
             // `len` and the length of the shortest unique prefix.
-            let out_property = (self_property, len_property).and_then(move |(id, len)| {
-                let prefix_len = id.shortest_prefix_len(repo, &index)?;
-                let mut hex = id.to_string();
-                hex.truncate(max(prefix_len, len.unwrap_or(0)));
-                let rest = hex.split_off(prefix_len);
-                Ok(ShortestIdPrefix { prefix: hex, rest })
-            });
+            let out_property =
+                (self_property, len_property).and_then_async(async move |(id, len)| {
+                    let index = id_prefix_context.populate(repo).await?;
+                    let prefix_len = id.shortest_prefix_len(repo, &index).await?;
+                    let mut hex = id.to_string();
+                    hex.truncate(max(prefix_len, len.unwrap_or(0)));
+                    let rest = hex.split_off(prefix_len);
+                    Ok(ShortestIdPrefix { prefix: hex, rest })
+                });
             Ok(ValueProperty::new(out_property))
         },
     );
@@ -2560,10 +2554,10 @@ mod tests {
     use jj_lib::fileset::FilesetAliasesMap;
     use jj_lib::revset::RevsetAliasesMap;
     use jj_lib::revset::RevsetExpression;
-    use jj_lib::revset::RevsetExtensions;
     use jj_lib::revset::RevsetWorkspaceContext;
     use jj_lib::template_parser::FunctionCallNode;
     use jj_lib::template_parser::TemplateAliasesMap;
+    use jj_lib::template_parser::TemplateParseResult;
     use testutils::TestRepoBackend;
     use testutils::TestWorkspace;
     use testutils::repo_path_buf;

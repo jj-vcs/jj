@@ -64,9 +64,9 @@ use crate::ui::Ui;
 #[derive(Debug, Error)]
 pub enum UserRevsetEvaluationError {
     #[error(transparent)]
-    Resolution(RevsetResolutionError),
+    Resolution(#[from] RevsetResolutionError),
     #[error(transparent)]
-    Evaluation(RevsetEvaluationError),
+    Evaluation(#[from] RevsetEvaluationError),
 }
 
 /// Wrapper around `UserRevsetExpression` to provide convenient methods.
@@ -129,11 +129,7 @@ impl<'repo> RevsetExpressionEvaluator<'repo> {
 
     /// Evaluates the expression.
     pub async fn evaluate(&self) -> Result<Box<dyn Revset>, UserRevsetEvaluationError> {
-        self.resolve_revset()
-            .await
-            .map_err(UserRevsetEvaluationError::Resolution)?
-            .evaluate()
-            .map_err(UserRevsetEvaluationError::Evaluation)
+        Ok(self.resolve_revset().await?.evaluate()?)
     }
 
     /// Evaluates the expression to an iterator over commit ids. Entries are
