@@ -3256,6 +3256,7 @@ $ jj run -j 4 -- pre-commit run .github/pre-commit.yaml
 * `--passthrough` — Pass through stdout and stderr directly to the terminal
 
    The command's stdout and stderr are connected directly to the terminal (instead of being captured), so programs that behave differently on a TTY (e.g. colored output, progress bars) work as expected. Stdin is not inherited. Only one job is allowed since parallel jobs would interleave their output.
+* `--prune` — Delete any on disk state before running the command. This removes every artifact created by run
 * `--ignore-changes` — Run the command without rewriting any commits.
 
    Each revision is checked out and the command is executed, but changes made to the working copy are discarded. Useful for read-only checks (tests, linters).

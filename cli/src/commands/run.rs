@@ -186,7 +186,7 @@ struct WorkspacePool {
 
 impl WorkspacePool {
     fn new(
-        repo_path: &Path,
+        base_path: &Path,
         size: NonZeroUsize,
         auto_tracking_matcher: Box<dyn Matcher>,
         max_new_file_size: u64,
@@ -194,9 +194,7 @@ impl WorkspacePool {
         sparsity: Option<Vec<RepoPathBuf>>,
         conflict_marker_style: ConflictMarkerStyle,
     ) -> Result<Self, RunError> {
-        // The parent() call is needed to not write under `.jj/repo/`.
-        let base_path = repo_path.parent().unwrap().join("run").join("default");
-        fs::create_dir_all(&base_path)?;
+        let base_path = base_path.to_path_buf();
         Ok(Self {
             base_path,
             size,
@@ -712,6 +710,11 @@ pub struct RunArgs {
     #[arg(long)]
     passthrough: bool,
 
+    /// Delete any on disk state before running the command. This removes every artifact
+    /// created by run
+    #[arg(long)]
+    prune: bool,
+
     /// Run the command without rewriting any commits.
     ///
     /// Each revision is checked out and the command is executed, but changes
@@ -870,7 +873,7 @@ pub async fn cmd_run(
     let (sender_tx, mut receiver) = mpsc::channel(jobs.get());
 
     let pool = Arc::new(WorkspacePool::new(
-        &repo_path,
+        &base_path,
         jobs,
         auto_tracking_matcher,
         max_new_file_size,
@@ -962,6 +965,10 @@ pub async fn cmd_run(
 
     // The operation was a no-op, bail.
     if args.ignore_changes || rewritten_commits.is_empty() {
+        if args.prune {
+            fs::remove_dir_all(&base_path)?;
+            writeln!(ui.status(), "Removed all run artifacts")?;
+        }
         tx.finish(ui, "run: nothing changed").await?;
 
         if command_error_count > 0 {
@@ -1030,6 +1037,11 @@ pub async fn cmd_run(
         } else {
             writeln!(ui.status(), "Rebased {num_rebased} descendant commits.")?;
         }
+    }
+    if args.prune {
+        // TODO: in the future this shouldn't remove the workspace store and pool.
+        fs::remove_dir_all(&base_path)?;
+        writeln!(ui.status(), "Removed all run artifacts")?;
     }
     tx.finish(ui, format!("run: rewrite {count} commits"))
         .await?;

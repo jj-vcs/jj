@@ -2318,3 +2318,144 @@ fn test_run_sparse() {
     [EOF]
     ");
 }
+
+/// Show that `jj run --prune -- <args>` leaves no artifacts behind even though the first
+/// command failed and left build artifacts in the pool. It also shows that the deletion happens
+/// after running the actual commands and updating the commits.
+#[test]
+fn test_run_prune_leaves_no_artifacts() {
+    let test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let fake_formatter = assert_cmd::cargo::cargo_bin("fake-formatter");
+    assert!(fake_formatter.is_file());
+    let fake_formatter_path = fake_formatter.to_string_lossy().into_owned();
+    let work_dir = test_env.work_dir("repo");
+
+    work_dir.write_file(".gitignore", "cache/\n");
+    work_dir.write_file("seed.txt", "seed");
+    work_dir.run_jj(&["commit", "-m", "seed"]).success();
+
+    // Failing command writes an ignored artifact and a non-ignored stray file.
+    let first = work_dir.run_jj(&[
+        "run",
+        "--config",
+        "run.jobs=1",
+        "-r",
+        "@-",
+        "--",
+        "sh",
+        "-c",
+        &format!(
+            "mkdir -p cache && echo artifact > cache/artifact.txt && touch stray.txt && \
+             {fake_formatter_path} --fail"
+        ),
+    ]);
+    assert!(!first.status.success(), "expected first run to fail");
+
+    let slot_state = work_dir.root().join(".jj/run/default/1/state/tree_state");
+    assert!(
+        slot_state.exists(),
+        "tree_state must be persisted even after failure"
+    );
+
+    // Succeeding second run: ignored artifact must still be present on disk;
+    // the non-ignored stray.txt must have been cleaned up (not leaked into
+    // the new commit).
+    let output = work_dir
+        .run_jj(&[
+            "run",
+            "--config",
+            "run.jobs=1",
+            "--prune",
+            "-r",
+            "@-",
+            "--",
+            "sh",
+            "-c",
+            "if [ -f cache/artifact.txt ]; then cp cache/artifact.txt result.txt; else echo \
+             MISSING > result.txt; fi",
+        ])
+        .success();
+
+    assert_snapshot!(
+        work_dir.run_jj(&["file", "show", "-r", "@-", "result.txt"]),@"
+    artifact
+    [EOF]
+    "
+    );
+    assert_snapshot!(
+        work_dir
+        .run_jj(&["file", "list", "-r", "@-"]),
+        @"
+    .gitignore
+    result.txt
+    seed.txt
+    [EOF]
+    "
+    );
+    assert!(
+        !slot_state.exists(),
+        "tree state should be cleaned up after `--prune`"
+    );
+    assert_snapshot!(output.stderr, @"
+    Rewrote 1 commits.
+    Rebased 1 descendant commits.
+    Removed all run artifacts
+    Working copy  (@) now at: rlvkpnrz aedf76e2 (empty) (no description set)
+    Parent commit (@-)      : qpvuntsm 48049e5c seed
+    Added 1 files, modified 0 files, removed 0 files
+    [EOF]
+    ");
+}
+
+/// Shows that `--prune` removes all artifacts even if the command was a no-op.
+#[test]
+fn test_run_prune_noop() {
+    let mut test_env = TestEnvironment::default();
+    test_env.run_jj_in(".", ["git", "init", "repo"]).success();
+    let fake_formatter = assert_cmd::cargo::cargo_bin("fake-formatter");
+    assert!(fake_formatter.is_file());
+    let fake_formatter_path = fake_formatter.to_string_lossy().into_owned();
+    test_env.add_paths_to_normalize(fake_formatter.clone(), "$FAKE_FORMATTER_PATH");
+    let work_dir = test_env.work_dir("repo");
+    work_dir.write_file("A.txt", "A");
+    work_dir.run_jj(&["commit", "-m", "A"]).success();
+    work_dir.write_file("b.txt", "b");
+    work_dir.run_jj(&["commit", "-m", "B"]).success();
+    work_dir.write_file("c.txt", "test to replace");
+    work_dir.run_jj(&["commit", "-m", "C"]).success();
+    insta::assert_snapshot!(get_log_output(&work_dir), @"
+    @  zsuskulnrvyrovkzqrwmxqlsskqntxvp
+    ○  kkmpptxzrspxrzommnulwmwkkqwworplC
+    │
+    ○  rlvkpnrzqnoowoytxnquwvuryrwnrmlpB
+    │
+    ○  qpvuntsmwlqtpsluzzsnyyzlmlwvmlnuA
+    │
+    ◆  zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
+    [EOF]
+    ");
+    // `--stdout foo` writes to the subprocess's stdout, which `jj run` buffers
+    // and emits to its own stdout. No tracked files in the working copy change,
+    // so no commits get rewritten. Using a fixed string keeps the per-commit
+    // output identical, so the concatenated stdout is stable regardless of the
+    // (non-deterministic) order in which the parallel jobs finish.
+    let output = work_dir
+        .run_jj(&[
+            "run",
+            "--prune",
+            "-r",
+            "..@",
+            "--",
+            &fake_formatter_path,
+            "--stdout",
+            "foo",
+        ])
+        .success();
+    insta::assert_snapshot!(output.stdout, @"foofoofoofoo[EOF]");
+    insta::assert_snapshot!(output.stderr, @"
+    Removed all run artifacts
+    Nothing changed.
+    [EOF]
+    ");
+}
