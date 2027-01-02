@@ -343,6 +343,25 @@ impl FileState {
         }
     }
 
+    /// Returns true if the file on disk must be compared with the tree in the
+    /// next snapshot, even if an fsmonitor doesn't list the file.
+    ///
+    /// This is the case for:
+    ///
+    /// * Files skipped during checkout (see [`Self::placeholder`]).
+    /// * Files that [`TreeState::reset`] detected as changed and set a
+    ///   zero mtime for.
+    ///
+    /// In the latter case, the symlink and executable bits are retained.
+    fn needs_recheck(&self) -> bool {
+        match self.file_type {
+            FileType::Normal { .. } | FileType::Symlink => {
+                self.mtime == MillisSinceEpoch(0) && self.size == 0
+            }
+            FileType::GitSubmodule => false,
+        }
+    }
+
     fn for_file(
         exec_bit: ExecBit,
         size: u64,
@@ -1530,7 +1549,7 @@ impl TreeState {
             Some(changed_files) => {
                 let (repo_paths, gitignore_prefixes) = trace_span!("processing fsmonitor paths")
                     .in_scope(|| {
-                        let repo_paths = changed_files
+                        let mut repo_paths = changed_files
                             .iter()
                             .filter_map(|path| RepoPathBuf::from_relative_path(path).ok())
                             .collect_vec();
@@ -1544,6 +1563,18 @@ impl TreeState {
                                     .then(|| parent.to_owned())
                             })
                             .collect_vec();
+                        // The fsmonitor only lists files that changed since the
+                        // last snapshot. If a file was skipped during checkout,
+                        // it didn't change on disk, but it can still differ
+                        // from the new tree. So we have to look at it even
+                        // though the monitor doesn't list it.
+                        repo_paths.extend(
+                            self.file_states
+                                .all()
+                                .iter()
+                                .filter(|(_, state)| state.needs_recheck())
+                                .map(|(path, _)| path.to_owned()),
+                        );
                         (repo_paths, gitignore_prefixes)
                     });
 
