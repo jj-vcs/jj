@@ -320,6 +320,7 @@ impl StringPattern {
             Self::ExactI(literal) => {
                 regex::bytes::RegexBuilder::new(&format!("^{}$", regex::escape(literal)))
                     .case_insensitive(true)
+                    .unicode(false)
                     .build()
                     .expect("impossible to fail to compile regex of literal")
             }
@@ -328,6 +329,7 @@ impl StringPattern {
                 .expect("impossible to fail to compile regex of literal"),
             Self::SubstringI(literal) => regex::bytes::RegexBuilder::new(&regex::escape(literal))
                 .case_insensitive(true)
+                .unicode(false)
                 .build()
                 .expect("impossible to fail to compile regex of literal"),
             Self::Glob(glob_pattern) => glob_pattern.to_regex(),
@@ -708,14 +710,19 @@ mod tests {
         assert!(!check(StringPattern::exact("a"), "aa"));
         assert!(!check(StringPattern::exact("a"), "aa"));
         assert!(check(StringPattern::exact_i("a"), "A"));
+        assert!(check(StringPattern::exact_i("josÉ"), "JOSÉ"));
+        assert!(!check(StringPattern::exact_i("josé"), "JOSÉ"));
         assert!(check(StringPattern::substring("$a"), "$abc"));
         assert!(!check(StringPattern::substring("$a"), "$Abc"));
         assert!(check(StringPattern::substring_i("$a"), "$Abc"));
+        assert!(check(StringPattern::substring_i("sÉ"), "JOSÉ"));
+        assert!(!check(StringPattern::substring_i("sé"), "JOSÉ"));
         assert!(!check(StringPattern::glob("a").unwrap(), "A"));
         assert!(check(StringPattern::glob_i("a").unwrap(), "A"));
         assert!(check(StringPattern::regex("^a{1,3}").unwrap(), "abcde"));
         assert!(!check(StringPattern::regex("^a{1,3}").unwrap(), "Abcde"));
         assert!(check(StringPattern::regex_i("^a{1,3}").unwrap(), "Abcde"));
+        assert!(check(StringPattern::regex_i("josé").unwrap(), "JOSÉ"));
     }
 
     #[test]
