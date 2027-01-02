@@ -24,6 +24,7 @@ use jj_working_copy::working_copy::WorkingCopy as _;
 use pollster::FutureExt as _;
 use testutils::TestResult;
 use testutils::TestWorkspace;
+use testutils::assert_tree_eq;
 use testutils::commit_with_tree;
 use testutils::create_tree;
 use testutils::create_tree_with;
@@ -476,5 +477,200 @@ fn test_sparse_commit_gitignore_symlink_not_followed() -> TestResult {
             dir1_subdir1_file1_path,
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn test_sparse_set_patterns_file_replaced_by_dir() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let working_copy_path = test_workspace.workspace.workspace_root().to_owned();
+
+    let file_path = repo_path("f");
+    let dir_file_path = repo_path("d/g");
+    let keep_dir_path = repo_path("keep");
+    let keep_file_path = repo_path("keep/h");
+
+    let tree = create_tree(
+        &repo,
+        &[
+            (file_path, "x"),
+            (dir_file_path, "y"),
+            (keep_file_path, "k"),
+        ],
+    );
+    let commit = commit_with_tree(repo.store(), tree.clone());
+    test_workspace
+        .workspace
+        .check_out(repo.op_id().clone(), None, &commit)
+        .block_on()?;
+
+    // Replace tracked file `f` with a directory without snapshotting.
+    let file_disk_path = file_path.to_fs_path_unchecked(&working_copy_path);
+    std::fs::remove_file(&file_disk_path)?;
+    std::fs::create_dir(&file_disk_path)?;
+    std::fs::write(file_disk_path.join("new"), "z")?;
+
+    let mut locked_ws = test_workspace
+        .workspace
+        .start_working_copy_mutation()
+        .block_on()?;
+    let stats = locked_ws
+        .locked_wc()
+        .set_sparse_patterns(to_owned_path_vec(&[keep_dir_path]))
+        .block_on()?;
+    assert_eq!(
+        stats,
+        CheckoutStats {
+            updated_files: 0,
+            added_files: 0,
+            removed_files: 2,
+            skipped_files: 1,
+        }
+    );
+    locked_ws.finish(repo.op_id().clone()).block_on()?;
+
+    assert!(file_disk_path.join("new").is_file());
+    assert!(
+        !dir_file_path
+            .to_fs_path_unchecked(&working_copy_path)
+            .exists()
+    );
+    let wc: &LocalWorkingCopy = test_workspace
+        .workspace
+        .working_copy()
+        .downcast_ref()
+        .unwrap();
+    assert_eq!(
+        wc.file_states()?.paths().collect_vec(),
+        vec![keep_file_path]
+    );
+
+    let snapshotted_tree = test_workspace.snapshot()?;
+    assert_tree_eq!(snapshotted_tree, tree);
+    Ok(())
+}
+
+#[test]
+fn test_sparse_set_patterns_dir_replaced_by_file() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let working_copy_path = test_workspace.workspace.workspace_root().to_owned();
+
+    let file_path = repo_path("f");
+    let dir_path = repo_path("d");
+    let dir_file_path = repo_path("d/g");
+    let keep_dir_path = repo_path("keep");
+    let keep_file_path = repo_path("keep/h");
+
+    let tree = create_tree(
+        &repo,
+        &[
+            (file_path, "x"),
+            (dir_file_path, "y"),
+            (keep_file_path, "k"),
+        ],
+    );
+    let commit = commit_with_tree(repo.store(), tree.clone());
+    test_workspace
+        .workspace
+        .check_out(repo.op_id().clone(), None, &commit)
+        .block_on()?;
+
+    // Replace tracked directory `d` with a regular file without snapshotting.
+    let dir_disk_path = dir_path.to_fs_path_unchecked(&working_copy_path);
+    std::fs::remove_dir_all(&dir_disk_path)?;
+    std::fs::write(&dir_disk_path, "z")?;
+
+    let mut locked_ws = test_workspace
+        .workspace
+        .start_working_copy_mutation()
+        .block_on()?;
+    let stats = locked_ws
+        .locked_wc()
+        .set_sparse_patterns(to_owned_path_vec(&[keep_dir_path]))
+        .block_on()?;
+    assert_eq!(
+        stats,
+        CheckoutStats {
+            updated_files: 0,
+            added_files: 0,
+            removed_files: 2,
+            skipped_files: 1,
+        }
+    );
+    locked_ws.finish(repo.op_id().clone()).block_on()?;
+
+    assert_eq!(std::fs::read_to_string(&dir_disk_path)?, "z");
+    assert!(!file_path.to_fs_path_unchecked(&working_copy_path).exists());
+    let wc: &LocalWorkingCopy = test_workspace
+        .workspace
+        .working_copy()
+        .downcast_ref()
+        .unwrap();
+    assert_eq!(
+        wc.file_states()?.paths().collect_vec(),
+        vec![keep_file_path]
+    );
+
+    let snapshotted_tree = test_workspace.snapshot()?;
+    assert_tree_eq!(snapshotted_tree, tree);
+    Ok(())
+}
+
+#[test]
+fn test_sparse_set_patterns_empty_with_replaced_paths() -> TestResult {
+    let mut test_workspace = TestWorkspace::init();
+    let repo = test_workspace.repo.clone();
+    let working_copy_path = test_workspace.workspace.workspace_root().to_owned();
+
+    let file_path = repo_path("f");
+    let dir_path = repo_path("d");
+    let dir_file_path = repo_path("d/g");
+
+    let tree = create_tree(&repo, &[(file_path, "x"), (dir_file_path, "y")]);
+    let commit = commit_with_tree(repo.store(), tree.clone());
+    test_workspace
+        .workspace
+        .check_out(repo.op_id().clone(), None, &commit)
+        .block_on()?;
+
+    let file_disk_path = file_path.to_fs_path_unchecked(&working_copy_path);
+    std::fs::remove_file(&file_disk_path)?;
+    std::fs::create_dir(&file_disk_path)?;
+    let dir_disk_path = dir_path.to_fs_path_unchecked(&working_copy_path);
+    std::fs::remove_dir_all(&dir_disk_path)?;
+    std::fs::write(&dir_disk_path, "z")?;
+
+    let mut locked_ws = test_workspace
+        .workspace
+        .start_working_copy_mutation()
+        .block_on()?;
+    let stats = locked_ws
+        .locked_wc()
+        .set_sparse_patterns(vec![])
+        .block_on()?;
+    assert_eq!(
+        stats,
+        CheckoutStats {
+            updated_files: 0,
+            added_files: 0,
+            removed_files: 2,
+            skipped_files: 2,
+        }
+    );
+    locked_ws.finish(repo.op_id().clone()).block_on()?;
+
+    let wc: &LocalWorkingCopy = test_workspace
+        .workspace
+        .working_copy()
+        .downcast_ref()
+        .unwrap();
+    assert!(wc.file_states()?.is_empty());
+    assert!(file_disk_path.is_dir());
+    assert_eq!(std::fs::read_to_string(&dir_disk_path)?, "z");
+
+    let snapshotted_tree = test_workspace.snapshot()?;
+    assert_tree_eq!(snapshotted_tree, tree);
     Ok(())
 }
