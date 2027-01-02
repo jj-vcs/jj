@@ -145,7 +145,7 @@ fn test_chmod_regular_conflict() {
     Parent commit (@-)      : zsuskuln eb0ba805 n | n
     Added 0 files, modified 1 files, removed 0 files
     Warning: There are unresolved conflicts at these paths:
-    file    2-sided conflict including an executable
+    file    2-sided conflict
     [EOF]
     ");
 }
@@ -272,7 +272,7 @@ fn test_chmod_file_dir_deletion_conflicts() {
     Parent commit (@-)      : royxmykx d7d39332 deletion | deletion
     Added 0 files, modified 1 files, removed 0 files
     Warning: There are unresolved conflicts at these paths:
-    file    2-sided conflict including 1 deletion and an executable
+    file    2-sided conflict including 1 deletion
     New conflicts appeared in 1 commits:
       kmkuslsw b468931e file_deletion | (conflict) file_deletion
     Hint: To resolve the conflicts, start by creating a commit on top of
