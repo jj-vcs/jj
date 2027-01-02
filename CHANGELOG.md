@@ -114,6 +114,10 @@ Changes that have not been released yet are described in the
   working-copy commit created by `jj workspace add`.
 
 ### Fixed bugs
+* `jj run` now captures subprocess output through temporary files on NetBSD,
+  where Tokio cannot poll child output pipes.
+  [#10342](https://github.com/jj-vcs/jj/issues/10342)
+
 
 * In colocated workspaces, `--ignore-working-copy` and `--at-op` now prevent
   changes from being exported to Git HEAD and refs.
