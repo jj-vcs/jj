@@ -33,6 +33,25 @@ use smallvec::smallvec_inline;
 use crate::content_hash::ContentHash;
 use crate::content_hash::DigestUpdate;
 
+/// Index key for [Diff].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DiffType {
+    /// The key to [Diff::before]
+    Before,
+    /// The key to [Diff::after]
+    After,
+}
+
+impl DiffType {
+    /// Returns the static string representation of the enum.
+    pub fn to_str(&self) -> &'static str {
+        match self {
+            Self::Before => "before",
+            Self::After => "after",
+        }
+    }
+}
+
 /// A generic diff/transition from one value to another.
 ///
 /// This is not a diff in the `patch(1)` sense. See `diff::ContentDiff` for
@@ -45,13 +64,21 @@ pub struct Diff<T> {
     pub after: T,
 }
 
+impl<T: Default> Default for Diff<T> {
+    fn default() -> Self {
+        Self::new(Default::default(), Default::default())
+    }
+}
+
 impl<T> Diff<T> {
     /// Create a new diff
     pub fn new(before: T, after: T) -> Self {
         Self { before, after }
     }
 
-    /// Apply a function to both values
+    /// Applies a function to both values.
+    ///
+    /// Consumes this [`Diff`] and returns the function outputs as a new [`Diff`].
     pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Diff<U> {
         Diff {
             before: f(self.before),
@@ -59,7 +86,17 @@ impl<T> Diff<T> {
         }
     }
 
-    /// Combine a `Diff<T>` and a `Diff<U>` into a `Diff<(T, U)>`.
+    /// Applies a function to both values, keyed by the [`DiffType`] of each.
+    ///
+    /// Consumes this [`Diff`] and returns the function outputs as a new [`Diff`].
+    pub fn map_keyed<U>(self, mut f: impl FnMut(DiffType, T) -> U) -> Diff<U> {
+        Diff {
+            before: f(DiffType::Before, self.before),
+            after: f(DiffType::After, self.after),
+        }
+    }
+
+    /// Combines a `Diff<T>` and a `Diff<U>` into a `Diff<(T, U)>`.
     pub fn zip<U>(self, other: Diff<U>) -> Diff<(T, U)> {
         Diff {
             before: (self.before, other.before),
@@ -75,12 +112,17 @@ impl<T> Diff<T> {
         }
     }
 
-    /// Convert a `&Diff<T>` into a `Diff<&T>`.
+    /// Converts a `&Diff<T>` into a `Diff<&T>`.
     pub fn as_ref(&self) -> Diff<&T> {
         Diff {
             before: &self.before,
             after: &self.after,
         }
+    }
+
+    /// Converts a `&mut Diff<T>` into a `Diff<&mut T>`.
+    pub fn as_mut(&mut self) -> Diff<&mut T> {
+        Diff::new(&mut self.before, &mut self.after)
     }
 
     /// Converts a `Diff<T>` or `&Diff<T>` to `Diff<&T::Target>`. (e.g.
@@ -92,9 +134,18 @@ impl<T> Diff<T> {
         self.as_ref().map(Deref::deref)
     }
 
-    /// Convert a diff into an array `[before, after]`.
+    /// Converts a diff into an array `[before, after]`.
     pub fn into_array(self) -> [T; 2] {
         [self.before, self.after]
+    }
+
+    /// Converts a diff into an iterator enumerated by [DiffType].
+    pub fn enumerate(self) -> impl Iterator<Item = (DiffType, T)> {
+        [
+            (DiffType::Before, self.before),
+            (DiffType::After, self.after),
+        ]
+        .into_iter()
     }
 }
 
@@ -103,6 +154,59 @@ impl<T: Eq> Diff<T> {
     /// not equal
     pub fn is_changed(&self) -> bool {
         self.before != self.after
+    }
+}
+
+impl<T> std::ops::Index<DiffType> for Diff<T> {
+    type Output = T;
+
+    fn index(&self, index: DiffType) -> &Self::Output {
+        match index {
+            DiffType::Before => &self.before,
+            DiffType::After => &self.after,
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<DiffType> for Diff<T> {
+    fn index_mut(&mut self, index: DiffType) -> &mut Self::Output {
+        match index {
+            DiffType::Before => &mut self.before,
+            DiffType::After => &mut self.after,
+        }
+    }
+}
+
+impl<T> IntoIterator for Diff<T> {
+    type Item = T;
+    type IntoIter = std::array::IntoIter<T, 2>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.into_array().into_iter()
+    }
+}
+
+impl<T, Collection> Extend<(DiffType, T)> for Diff<Collection>
+where
+    Collection: Extend<T>,
+{
+    fn extend<I: IntoIterator<Item = (DiffType, T)>>(&mut self, iter: I) {
+        for (diff_type, item) in iter {
+            self[diff_type].extend(Some(item));
+        }
+    }
+}
+
+impl<T, Collection> FromIterator<(DiffType, T)> for Diff<Collection>
+where
+    Collection: Default + Extend<T> + FromIterator<T>,
+{
+    fn from_iter<I: IntoIterator<Item = (DiffType, T)>>(iter: I) -> Self {
+        let (before, after) =
+            itertools::Itertools::partition_map(iter.into_iter(), |(side, item)| match side {
+                DiffType::Before => itertools::Either::Left(item),
+                DiffType::After => itertools::Either::Right(item),
+            });
+        Self::new(before, after)
     }
 }
 
@@ -775,9 +879,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_difftype_tostr() {
+        assert_eq!(DiffType::Before.to_str(), "before");
+        assert_eq!(DiffType::After.to_str(), "after");
+    }
+
+    #[test]
+    fn test_diff_default() {
+        let diff = Diff::<usize>::default();
+        assert_eq!(diff.before, usize::default());
+        assert_eq!(diff.after, usize::default());
+    }
+
+    #[test]
     fn test_diff_map() {
         let diff = Diff::new(1, 2);
         assert_eq!(diff.map(|x| x + 2), Diff::new(3, 4));
+    }
+
+    #[test]
+    fn test_diff_map_keyed() {
+        let diff = Diff::new(1, 2);
+        assert_eq!(
+            diff.map_keyed(|side, x| match side {
+                DiffType::Before => x + 1,
+                DiffType::After => x + 2,
+            }),
+            Diff::new(2, 4)
+        );
     }
 
     #[test]
@@ -800,9 +929,46 @@ mod tests {
     }
 
     #[test]
+    fn test_diff_as_mut() {
+        let mut diff = Diff::new(1, 2);
+        assert_eq!(diff.as_mut(), Diff::new(&mut 1, &mut 2));
+    }
+
+    #[test]
     fn test_diff_into_array() {
         let diff = Diff::new(1, 2);
         assert_eq!(diff.into_array(), [1, 2]);
+    }
+
+    #[test]
+    fn test_diff_into_iter() {
+        let mut iter = Diff::new(1, 2).into_iter();
+        assert_eq!(iter.next(), Some(1));
+        assert_eq!(iter.next(), Some(2));
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn test_diff_enumerate() {
+        let mut iter = Diff::new(1, 2).enumerate();
+        assert_eq!(iter.next(), Some((DiffType::Before, 1)));
+        assert_eq!(iter.next(), Some((DiffType::After, 2)));
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn test_diff_index() {
+        let diff = Diff::new(1, 2);
+        assert_eq!(diff[DiffType::Before], 1);
+        assert_eq!(diff[DiffType::After], 2);
+    }
+
+    #[test]
+    fn test_diff_index_mut() {
+        let mut diff = Diff::new(1, 2);
+        diff[DiffType::Before] = 3;
+        diff[DiffType::After] = 4;
+        assert_eq!(diff, Diff::new(3, 4));
     }
 
     #[test]
@@ -816,6 +982,19 @@ mod tests {
             Merge::from_diffs(1, [Diff::new(2, 3), Diff::new(4, 5)]),
             Merge::from_vec(vec![1, 2, 3, 4, 5])
         );
+    }
+
+    #[test]
+    fn test_diff_fromiter() {
+        let diff = [
+            (DiffType::Before, 1),
+            (DiffType::After, 6),
+            (DiffType::After, 5),
+            (DiffType::Before, 0),
+        ]
+        .into_iter()
+        .collect::<Diff<Vec<_>>>();
+        assert_eq!(diff, Diff::new(vec![1, 0], vec![6, 5]));
     }
 
     fn c<T: Clone>(terms: &[T]) -> Merge<T> {
