@@ -72,6 +72,7 @@ use jj_core::conflicts::MaterializedTreeValue;
 use jj_core::conflicts::choose_materialized_conflict_marker_len;
 use jj_core::conflicts::materialize_merge_result_to_bytes;
 use jj_core::conflicts::materialize_tree_value;
+use jj_core::conflicts::try_materialize_file_conflict_value;
 use jj_core::matchers::DifferenceMatcher;
 use jj_core::matchers::EverythingMatcher;
 use jj_core::matchers::FilesMatcher;
@@ -2674,6 +2675,7 @@ impl TreeState {
             if after.is_absent() {
                 deleted_files.insert(path);
             } else {
+                let mut materialized_conflict_data = None;
                 let file_type = match after.into_resolved() {
                     Ok(value) => match value.unwrap() {
                         TreeValue::File {
@@ -2695,7 +2697,26 @@ impl TreeState {
                             panic!("unexpected tree entry in diff at {path:?}");
                         }
                     },
-                    Err(_values) => {
+                    Err(values) => {
+                        // Remember the marker length that checkout would use for
+                        // this conflict, so the next snapshot can parse the file
+                        // if it was materialized with longer markers.
+                        if let Some(file) = try_materialize_file_conflict_value(
+                            &self.store,
+                            &path,
+                            &values,
+                            new_tree.labels(),
+                        )
+                        .await?
+                        {
+                            let conflict_marker_len =
+                                choose_materialized_conflict_marker_len(&file.contents);
+                            materialized_conflict_data = Some(MaterializedConflictData {
+                                conflict_marker_len: conflict_marker_len
+                                    .try_into()
+                                    .unwrap_or(u32::MAX),
+                            });
+                        }
                         // TODO: Try to set the executable bit based on the conflict
                         FileType::Normal {
                             exec_bit: ExecBit(false),
@@ -2706,7 +2727,7 @@ impl TreeState {
                     file_type,
                     mtime: MillisSinceEpoch(0),
                     size: 0,
-                    materialized_conflict_data: None,
+                    materialized_conflict_data,
                 };
                 changed_file_states.push((path, file_state));
             }
