@@ -96,8 +96,11 @@ formal_parameters = {
 pattern = { strict_identifier ~ pattern_kind_op ~ pattern_value_expression }
 pattern_value_expression = { neighbors_expression }
 
+remote_bookmark = { "remote_bookmark(" ~ whitespace* ~ symbol ~ at_op ~ symbol ~ whitespace* ~ ")" }
+
 primary = {
   "(" ~ whitespace* ~ expression ~ whitespace* ~ ")"
+  | remote_bookmark
   | function
   | pattern
   // "@" operator cannot be nested

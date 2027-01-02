@@ -181,11 +181,12 @@ fn write_repo_presets(
         .expect("initial repo config shouldn't have invalid values");
     }
     if let Some(symbol) = presets.trunk {
-        file.set_value(TRUNK_CONFIG_NAME, symbol.to_string())
+        let expression = format!("remote_bookmark({symbol})");
+        file.set_value(TRUNK_CONFIG_NAME, expression.as_str())
             .expect("initial repo config shouldn't have invalid values");
         writeln!(
             ui.status(),
-            "Setting the revset alias `trunk()` to `{symbol}`.",
+            "Setting the revset alias `trunk()` to `{expression}`.",
         )?;
     }
     file.save()?;
@@ -211,16 +212,20 @@ fn rename_remote_in_repo_config(
         remotes_table.insert(new_remote.as_str(), old_item);
     }
 
-    // trunk = <name>@<old_remote> -> <name>@<new_remote>
-    if let Some(old_symbol) = get_trunk_symbol(file.layer())
+    if let Some((old_symbol, is_bookmark)) = get_trunk_symbol(file.layer())
         && old_symbol.remote == old_remote
     {
         let new_symbol = old_symbol.name.to_remote_symbol(new_remote);
-        file.set_value(TRUNK_CONFIG_NAME, new_symbol.to_string())
+        let expression = if is_bookmark {
+            format!("remote_bookmark({new_symbol})")
+        } else {
+            new_symbol.to_string()
+        };
+        file.set_value(TRUNK_CONFIG_NAME, expression.as_str())
             .expect("old value was string");
         writeln!(
             ui.status(),
-            "Updating the revset alias `trunk()` to `{new_symbol}`.",
+            "Updating the revset alias `trunk()` to `{expression}`.",
         )?;
     }
 
@@ -245,8 +250,7 @@ fn remove_remote_from_repo_config(
         remotes_table.remove(old_remote.as_str());
     }
 
-    // trunk = <name>@<old_remote>
-    if let Some(old_symbol) = get_trunk_symbol(file.layer())
+    if let Some((old_symbol, _)) = get_trunk_symbol(file.layer())
         && old_symbol.remote == old_remote
     {
         file.delete_value(TRUNK_CONFIG_NAME)
@@ -261,15 +265,13 @@ fn remove_remote_from_repo_config(
     Ok(())
 }
 
-fn get_trunk_symbol(layer: &ConfigLayer) -> Option<RemoteRefSymbolBuf> {
-    if let Ok(Some(trunk_item)) = layer.look_up_item(TRUNK_CONFIG_NAME)
-        && let Some(trunk_str) = trunk_item.as_str()
-        && let Ok(revset::ExpressionKind::RemoteSymbol(symbol)) =
-            revset::parse_program(trunk_str).map(|node| node.kind)
-    {
-        Some(symbol)
-    } else {
-        None
+fn get_trunk_symbol(layer: &ConfigLayer) -> Option<(RemoteRefSymbolBuf, bool)> {
+    let trunk = layer.look_up_item(TRUNK_CONFIG_NAME).ok()??.as_str()?;
+    match revset::parse_program(trunk).ok()?.kind {
+        // Keep the lookup semantics of an existing alias when renaming the remote.
+        revset::ExpressionKind::RemoteSymbol(symbol) => Some((symbol, false)),
+        revset::ExpressionKind::RemoteBookmark(symbol) => Some((symbol, true)),
+        _ => None,
     }
 }
 

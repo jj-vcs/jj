@@ -311,7 +311,7 @@ fn test_git_init_external_import_trunk(bare: bool) -> TestResult {
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
     Done importing changes from the underlying Git repo.
-    Setting the revset alias `trunk()` to `trunk@origin`.
+    Setting the revset alias `trunk()` to `remote_bookmark(trunk@origin)`.
     Working copy  (@) now at: sqpuoqvx ed6b5138 (empty) (no description set)
     Parent commit (@-)      : nntyzxmz e80a42cc my-bookmark trunk@origin | My commit message
     Added 1 files, modified 0 files, removed 0 files
@@ -325,7 +325,7 @@ fn test_git_init_external_import_trunk(bare: bool) -> TestResult {
     let output = work_dir.run_jj(["config", "list", "--repo", "revset-aliases.\"trunk()\""]);
     insta::allow_duplicates! {
         insta::assert_snapshot!(output, @r#"
-        revset-aliases."trunk()" = "trunk@origin"
+        revset-aliases."trunk()" = "remote_bookmark(trunk@origin)"
         [EOF]
         "#);
     }
@@ -387,7 +387,7 @@ fn test_git_init_external_import_trunk_upstream_takes_precedence() -> TestResult
     insta::assert_snapshot!(output, @r#"
     ------- stderr -------
     Done importing changes from the underlying Git repo.
-    Setting the revset alias `trunk()` to `develop@upstream`.
+    Setting the revset alias `trunk()` to `remote_bookmark(develop@upstream)`.
     Working copy  (@) now at: sqpuoqvx ed6b5138 (empty) (no description set)
     Parent commit (@-)      : nntyzxmz e80a42cc develop@upstream my-bookmark trunk@origin | My commit message
     Added 1 files, modified 0 files, removed 0 files
@@ -401,7 +401,7 @@ fn test_git_init_external_import_trunk_upstream_takes_precedence() -> TestResult
     let output = work_dir.run_jj(["config", "list", "--repo", "revset-aliases.\"trunk()\""]);
     insta::allow_duplicates! {
         insta::assert_snapshot!(output, @r#"
-        revset-aliases."trunk()" = "develop@upstream"
+        revset-aliases."trunk()" = "remote_bookmark(develop@upstream)"
         [EOF]
         "#);
     }
